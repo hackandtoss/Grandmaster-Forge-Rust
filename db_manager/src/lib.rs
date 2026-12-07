@@ -39,6 +39,10 @@ CREATE TABLE IF NOT EXISTS positions (
     played_move TEXT NOT NULL,
     centipawn_loss INTEGER,
     mistake_class TEXT,
+    best_move TEXT,
+    tactical_theme TEXT,
+    tactical_note TEXT,
+    eval_cp INTEGER,
     FOREIGN KEY(game_id) REFERENCES games(id)
 );
 "#,
@@ -165,6 +169,27 @@ CREATE TABLE IF NOT EXISTS review_events (
     created_at TEXT NOT NULL
 );
 "#,
+    r#"
+CREATE TABLE IF NOT EXISTS app_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+"#,
+    "CREATE INDEX IF NOT EXISTS idx_course_chapters_course ON course_chapters(course_id, sort_order, title COLLATE NOCASE, id);",
+    "CREATE INDEX IF NOT EXISTS idx_course_lines_chapter ON course_lines(chapter_id, sort_order, title COLLATE NOCASE, id);",
+    "CREATE INDEX IF NOT EXISTS idx_course_line_moves_move ON course_line_moves(move_id);",
+    "CREATE INDEX IF NOT EXISTS idx_review_events_target ON review_events(target_type, target_id, created_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_repertoire_moves_due ON repertoire_moves(is_my_move, srs_due_date);",
+    "CREATE INDEX IF NOT EXISTS idx_repertoire_moves_child ON repertoire_moves(child_id);",
+    "CREATE INDEX IF NOT EXISTS idx_repertoire_moves_source_due ON repertoire_moves(source, is_my_move, srs_due_date);",
+    "CREATE INDEX IF NOT EXISTS idx_positions_game_ply ON positions(game_id, ply);",
+    "CREATE INDEX IF NOT EXISTS idx_positions_mistake ON positions(mistake_class);",
+    "CREATE INDEX IF NOT EXISTS idx_positions_unreviewed ON positions(game_id) WHERE centipawn_loss IS NULL;",
+    "CREATE INDEX IF NOT EXISTS idx_opening_tree_parent ON opening_tree(parent_id, master_games DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_training_events_user_kind ON training_events(user_id, kind, created_at DESC);",
+    "CREATE INDEX IF NOT EXISTS idx_puzzles_difficulty ON puzzles(difficulty);",
+    "CREATE INDEX IF NOT EXISTS idx_review_events_type ON review_events(target_type, created_at);",
+    "CREATE INDEX IF NOT EXISTS idx_opening_tree_fen ON opening_tree(fen);",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,6 +217,10 @@ pub struct PositionRecord {
     pub played_move: String,
     pub centipawn_loss: Option<i32>,
     pub mistake_class: Option<String>,
+    pub best_move: Option<String>,
+    pub tactical_theme: Option<String>,
+    pub tactical_note: Option<String>,
+    pub eval_cp: Option<i32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -302,6 +331,27 @@ pub struct CourseProgress {
     pub weak_lines: u32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CourseDetailRow {
+    pub id: String,
+    pub title: String,
+    pub status: String,
+    pub move_count: usize,
+    pub is_chapter: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CourseTargetRow {
+    pub course_id: String,
+    pub course_title: String,
+    pub course_side: String,
+    pub chapter_id: String,
+    pub chapter_title: String,
+}
+
+/// Minimum FSRS stability (in days) required to consider an FSRS-graded move mastered.
+pub const MASTERY_STABILITY_DAYS: f64 = 14.0;
+
 /// SM-2 ease (~1.3 hard .. 3.0 easy) -> FSRS difficulty (10 hard .. 1 easy), monotone, clamped.
 pub fn ease_to_difficulty(ease: f32) -> f64 {
     (10.0 - (ease as f64 - 1.3) * (9.0 / 1.7)).clamp(1.0, 10.0)
@@ -338,12 +388,51 @@ pub struct SqliteStore {
 impl SqliteStore {
     pub fn new(path: &str) -> Result<Self, String> {
         let conn = rusqlite::Connection::open(path).map_err(|e| e.to_string())?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = NORMAL;
+             PRAGMA busy_timeout = 5000;",
+        )
+        .map_err(|e| e.to_string())?;
         Ok(Self { conn })
     }
 
     pub fn new_in_memory() -> Result<Self, String> {
         let conn = rusqlite::Connection::open_in_memory().map_err(|e| e.to_string())?;
+        conn.execute_batch("PRAGMA foreign_keys = ON;")
+            .map_err(|e| e.to_string())?;
         Ok(Self { conn })
+    }
+
+    /// Execute `f` inside a named SQLite savepoint so multi-step mutations commit
+    /// or roll back atomically (safe to nest with inner savepoints).
+    pub fn run_in_savepoint<T, F>(&mut self, f: F) -> Result<T, String>
+    where
+        F: FnOnce(&mut Self) -> Result<T, String>,
+    {
+        static SP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let sp = format!(
+            "sp_{}",
+            SP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        self.conn
+            .execute_batch(&format!("SAVEPOINT {sp};"))
+            .map_err(|e| e.to_string())?;
+        match f(self) {
+            Ok(val) => {
+                self.conn
+                    .execute_batch(&format!("RELEASE SAVEPOINT {sp};"))
+                    .map_err(|e| e.to_string())?;
+                Ok(val)
+            }
+            Err(err) => {
+                let _ = self.conn.execute_batch(&format!(
+                    "ROLLBACK TO SAVEPOINT {sp}; RELEASE SAVEPOINT {sp};"
+                ));
+                Err(err)
+            }
+        }
     }
 
     pub fn insert_game(&mut self, game: &GameRecord) -> Result<(), String> {
@@ -391,8 +480,61 @@ impl SqliteStore {
         Ok(games)
     }
 
+    pub fn get_game_by_id(&self, game_id: &str) -> Result<Option<GameRecord>, String> {
+        match self.conn.query_row(
+            "SELECT id, source, white, black, result, eco, pgn, played_at FROM games WHERE id = ?1",
+            [game_id],
+            |row| {
+                Ok(GameRecord {
+                    id: row.get(0)?,
+                    source: row.get(1)?,
+                    white: row.get(2)?,
+                    black: row.get(3)?,
+                    result: row.get(4)?,
+                    eco: row.get(5)?,
+                    pgn: row.get(6)?,
+                    played_at: row.get(7)?,
+                })
+            },
+        ) {
+            Ok(g) => Ok(Some(g)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn get_latest_game(&self) -> Result<Option<GameRecord>, String> {
+        match self.conn.query_row(
+            "SELECT id, source, white, black, result, eco, pgn, played_at
+             FROM games ORDER BY played_at DESC, rowid DESC LIMIT 1",
+            [],
+            |row| {
+                Ok(GameRecord {
+                    id: row.get(0)?,
+                    source: row.get(1)?,
+                    white: row.get(2)?,
+                    black: row.get(3)?,
+                    result: row.get(4)?,
+                    eco: row.get(5)?,
+                    pgn: row.get(6)?,
+                    played_at: row.get(7)?,
+                })
+            },
+        ) {
+            Ok(g) => Ok(Some(g)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
     pub fn get_positions_for_game(&self, game_id: &str) -> Result<Vec<PositionRecord>, String> {
-        let mut stmt = self.conn.prepare("SELECT id, game_id, ply, fen, played_move, centipawn_loss, mistake_class FROM positions WHERE game_id = ?1 ORDER BY ply ASC")
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, game_id, ply, fen, played_move, centipawn_loss, mistake_class,
+                        best_move, tactical_theme, tactical_note, eval_cp
+                 FROM positions WHERE game_id = ?1 ORDER BY ply ASC",
+            )
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([game_id], |row| {
@@ -404,6 +546,10 @@ impl SqliteStore {
                     played_move: row.get(4)?,
                     centipawn_loss: row.get(5)?,
                     mistake_class: row.get(6)?,
+                    best_move: row.get(7)?,
+                    tactical_theme: row.get(8)?,
+                    tactical_note: row.get(9)?,
+                    eval_cp: row.get(10)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -453,94 +599,13 @@ impl SqliteStore {
         Ok(lines)
     }
 
-    pub fn get_lines_from_position(
-        &self,
-        start_fen: &str,
-        user_id: &str,
-    ) -> Result<Vec<OpeningLineRecord>, String> {
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT id, user_id, opening_name, start_fen, line_uci, source, confidence,
-                    COALESCE(srs_interval, 1.0), COALESCE(srs_ease, 2.5),
-                    COALESCE(srs_reps, 0), COALESCE(srs_due_date, ''),
-                    COALESCE(side, 'White')
-             FROM opening_lines WHERE start_fen = ?1 AND user_id = ?2",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(rusqlite::params![start_fen, user_id], |row| {
-                let line_uci_str: String = row.get(4)?;
-                Ok(OpeningLineRecord {
-                    id: row.get(0)?,
-                    user_id: row.get(1)?,
-                    opening_name: row.get(2)?,
-                    start_fen: row.get(3)?,
-                    line_uci: parse_line_uci(&line_uci_str),
-                    source: row.get(5)?,
-                    confidence: row.get(6)?,
-                    srs_interval: row.get::<_, f64>(7).unwrap_or(1.0) as f32,
-                    srs_ease: row.get::<_, f64>(8).unwrap_or(2.5) as f32,
-                    srs_reps: row.get::<_, u32>(9).unwrap_or(0),
-                    srs_due_date: row.get::<_, String>(10).unwrap_or_default(),
-                    side: row
-                        .get::<_, String>(11)
-                        .unwrap_or_else(|_| "White".to_string()),
-                })
-            })
-            .map_err(|e| e.to_string())?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    pub fn get_due_opening_lines(
-        &self,
-        user_id: &str,
-        today: &str,
-    ) -> Result<Vec<OpeningLineRecord>, String> {
-        let mut stmt = self.conn.prepare(
-            "SELECT id, user_id, opening_name, start_fen, line_uci, source, confidence,
-                    COALESCE(srs_interval, 1.0), COALESCE(srs_ease, 2.5),
-                    COALESCE(srs_reps, 0), COALESCE(srs_due_date, ''),
-                    COALESCE(side, 'White')
-             FROM opening_lines
-             WHERE user_id = ?1 AND (srs_due_date IS NULL OR srs_due_date = '' OR srs_due_date <= ?2)
-             ORDER BY srs_due_date ASC",
-        ).map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map(rusqlite::params![user_id, today], |row| {
-                let line_uci_str: String = row.get(4)?;
-                Ok(OpeningLineRecord {
-                    id: row.get(0)?,
-                    user_id: row.get(1)?,
-                    opening_name: row.get(2)?,
-                    start_fen: row.get(3)?,
-                    line_uci: parse_line_uci(&line_uci_str),
-                    source: row.get(5)?,
-                    confidence: row.get(6)?,
-                    srs_interval: row.get::<_, f64>(7).unwrap_or(1.0) as f32,
-                    srs_ease: row.get::<_, f64>(8).unwrap_or(2.5) as f32,
-                    srs_reps: row.get::<_, u32>(9).unwrap_or(0),
-                    srs_due_date: row.get::<_, String>(10).unwrap_or_default(),
-                    side: row
-                        .get::<_, String>(11)
-                        .unwrap_or_else(|_| "White".to_string()),
-                })
-            })
-            .map_err(|e| e.to_string())?;
-        let mut lines = Vec::new();
-        for r in rows {
-            lines.push(r.map_err(|e| e.to_string())?);
-        }
-        Ok(lines)
-    }
-
     pub fn update_game_accuracy(
         &mut self,
         game_id: &str,
-        overall: f32,
-        opening: f32,
-        middlegame: f32,
-        endgame: f32,
+        overall: Option<f32>,
+        opening: Option<f32>,
+        middlegame: Option<f32>,
+        endgame: Option<f32>,
     ) -> Result<(), String> {
         self.conn
             .execute(
@@ -560,41 +625,91 @@ impl SqliteStore {
                 [],
                 |row| row.get(0),
             )
-            .unwrap_or(0);
+            .map_err(|e| e.to_string())?;
         Ok(count)
     }
 
-    pub fn get_blunder_hotspots_count(&self) -> Result<u32, String> {
-        let count: u32 = self
+    /// Returns a map of `game_id -> accuracy_overall` for every game that has
+    /// at least one analyzed position (classified move or centipawn loss).
+    pub fn get_reviewed_games_map(
+        &self,
+    ) -> Result<std::collections::HashMap<String, Option<f32>>, String> {
+        let mut stmt = self
             .conn
-            .query_row(
-                "SELECT COUNT(*) FROM positions WHERE mistake_class IN ('Mistake', 'Blunder')",
-                [],
-                |row| row.get(0),
+            .prepare(
+                "SELECT g.id, g.accuracy_overall
+                 FROM games g
+                 WHERE EXISTS (
+                     SELECT 1 FROM positions p
+                     WHERE p.game_id = g.id
+                       AND (p.mistake_class IS NOT NULL OR p.centipawn_loss IS NOT NULL)
+                 )",
             )
-            .unwrap_or(0);
-        Ok(count)
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                let id: String = row.get(0)?;
+                let acc: Option<f64> = row.get(1)?;
+                Ok((id, acc.map(|v| v as f32)))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut map = std::collections::HashMap::new();
+        for row in rows {
+            let (id, acc) = row.map_err(|e| e.to_string())?;
+            map.insert(id, acc);
+        }
+        Ok(map)
     }
 
-    pub fn get_opening_due_count(&self, user_id: &str) -> Result<u32, String> {
-        let count: u32 = self
-            .conn
+    /// Count user-owned mistake-tree edges currently due for spaced repetition.
+    /// Unlike all-time historical blunder counts, this resolves as the user drills them.
+    pub fn get_due_mistake_count(&self, today: &str) -> Result<u32, String> {
+        self.conn
             .query_row(
-                "SELECT COUNT(*) FROM opening_lines WHERE user_id = ?1 AND confidence < 0.8",
-                rusqlite::params![user_id],
+                "SELECT COUNT(*) FROM repertoire_moves
+                 WHERE source = 'mistake' AND is_my_move = 1
+                   AND (srs_due_date IS NULL OR srs_due_date = '' OR srs_due_date <= ?1)",
+                rusqlite::params![today],
                 |row| row.get(0),
             )
-            .unwrap_or(0);
-        Ok(count)
+            .map_err(|e| e.to_string())
     }
 
     pub fn get_puzzle_rating(&self, user_id: &str) -> Result<i32, String> {
-        let rating: i32 = self.conn.query_row(
-            "SELECT score_delta FROM training_events WHERE user_id = ?1 AND kind = 'puzzle' ORDER BY created_at DESC LIMIT 1",
+        match self.conn.query_row(
+            "SELECT score_delta FROM training_events
+             WHERE user_id = ?1 AND kind = 'puzzle'
+             ORDER BY created_at DESC, rowid DESC LIMIT 1",
             rusqlite::params![user_id],
-            |row| row.get(0),
-        ).unwrap_or(1500);
-        Ok(rating)
+            |row| row.get::<_, f64>(0),
+        ) {
+            Ok(rating) => Ok(rating.round() as i32),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(1500),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn get_setting(&self, key: &str) -> Result<Option<String>, String> {
+        match self.conn.query_row(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            [key],
+            |row| row.get::<_, String>(0),
+        ) {
+            Ok(v) => Ok(Some(v)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    pub fn set_setting(&mut self, key: &str, value: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO app_settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                rusqlite::params![key, value],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     pub fn is_game_synced(&self, game_id: &str) -> bool {
@@ -623,20 +738,42 @@ impl SqliteStore {
     }
 
     pub fn get_next_puzzle(&self, max_difficulty: i32) -> Result<Option<PuzzleRecord>, String> {
+        self.get_next_puzzle_excluding(max_difficulty, None)
+    }
+
+    pub fn get_next_puzzle_excluding(
+        &self,
+        max_difficulty: i32,
+        exclude_id: Option<&str>,
+    ) -> Result<Option<PuzzleRecord>, String> {
+        let map_row = |row: &rusqlite::Row| {
+            Ok(PuzzleRecord {
+                id: row.get(0)?,
+                fen: row.get(1)?,
+                solution_uci: row.get(2)?,
+                theme: row.get(3)?,
+                difficulty: row.get(4)?,
+            })
+        };
+        if let Some(ex) = exclude_id {
+            match self.conn.query_row(
+                "SELECT id, fen, solution_uci, theme, difficulty FROM puzzles
+                 WHERE difficulty <= ?1 AND id <> ?2
+                 ORDER BY RANDOM() LIMIT 1",
+                rusqlite::params![max_difficulty, ex],
+                map_row,
+            ) {
+                Ok(p) => return Ok(Some(p)),
+                Err(rusqlite::Error::QueryReturnedNoRows) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
         let result = self.conn.query_row(
             "SELECT id, fen, solution_uci, theme, difficulty FROM puzzles
              WHERE difficulty <= ?1
              ORDER BY RANDOM() LIMIT 1",
             rusqlite::params![max_difficulty],
-            |row| {
-                Ok(PuzzleRecord {
-                    id: row.get(0)?,
-                    fen: row.get(1)?,
-                    solution_uci: row.get(2)?,
-                    theme: row.get(3)?,
-                    difficulty: row.get(4)?,
-                })
-            },
+            map_row,
         );
         match result {
             Ok(p) => Ok(Some(p)),
@@ -645,13 +782,217 @@ impl SqliteStore {
         }
     }
 
+    pub fn get_next_puzzle_matching_theme(
+        &self,
+        max_difficulty: i32,
+        theme_hint: Option<&str>,
+        exclude_id: Option<&str>,
+    ) -> Result<Option<PuzzleRecord>, String> {
+        if let Some(hint) = theme_hint.map(str::trim).filter(|h| !h.is_empty()) {
+            let normalized = hint.to_ascii_lowercase();
+            let needle = match normalized.as_str() {
+                "back_rank_weakness" | "back_rank" | "backrank" => "%backrank%".to_string(),
+                "hanging_piece" | "hanging" | "missed_capture" => "%hanging%".to_string(),
+                "fork" | "missed_fork" => "%fork%".to_string(),
+                "pin" | "missed_pin" => "%pin%".to_string(),
+                "skewer" | "missed_skewer" => "%skewer%".to_string(),
+                "smothered" | "smothered_mate" => "%smothered%".to_string(),
+                other => format!("%{other}%"),
+            };
+            let compact_needle = needle.replace('_', "");
+            let map_row = |row: &rusqlite::Row| {
+                Ok(PuzzleRecord {
+                    id: row.get(0)?,
+                    fen: row.get(1)?,
+                    solution_uci: row.get(2)?,
+                    theme: row.get(3)?,
+                    difficulty: row.get(4)?,
+                })
+            };
+            let found = if let Some(ex) = exclude_id {
+                self.conn.query_row(
+                    "SELECT id, fen, solution_uci, theme, difficulty FROM puzzles
+                     WHERE difficulty <= ?1
+                       AND id <> ?2
+                       AND (LOWER(theme) LIKE ?3 OR LOWER(REPLACE(theme, '_', '')) LIKE ?4)
+                     ORDER BY RANDOM() LIMIT 1",
+                    rusqlite::params![max_difficulty, ex, needle, compact_needle],
+                    map_row,
+                )
+            } else {
+                self.conn.query_row(
+                    "SELECT id, fen, solution_uci, theme, difficulty FROM puzzles
+                     WHERE difficulty <= ?1
+                       AND (LOWER(theme) LIKE ?2 OR LOWER(REPLACE(theme, '_', '')) LIKE ?3)
+                     ORDER BY RANDOM() LIMIT 1",
+                    rusqlite::params![max_difficulty, needle, compact_needle],
+                    map_row,
+                )
+            };
+            match found {
+                Ok(p) => return Ok(Some(p)),
+                Err(rusqlite::Error::QueryReturnedNoRows) => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        self.get_next_puzzle_excluding(max_difficulty, exclude_id)
+    }
+
+    fn map_puzzle_row(row: &rusqlite::Row) -> rusqlite::Result<PuzzleRecord> {
+        Ok(PuzzleRecord {
+            id: row.get(0)?,
+            fen: row.get(1)?,
+            solution_uci: row.get(2)?,
+            theme: row.get(3)?,
+            difficulty: row.get(4)?,
+        })
+    }
+
+    /// Every puzzle, ordered by id (deterministic).
+    pub fn get_all_puzzles(&self) -> Result<Vec<PuzzleRecord>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, fen, solution_uci, theme, difficulty FROM puzzles ORDER BY id")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], Self::map_puzzle_row)
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn get_puzzle(&self, id: &str) -> Result<Option<PuzzleRecord>, String> {
+        match self.conn.query_row(
+            "SELECT id, fen, solution_uci, theme, difficulty FROM puzzles WHERE id = ?1",
+            rusqlite::params![id],
+            Self::map_puzzle_row,
+        ) {
+            Ok(p) => Ok(Some(p)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Review events of one target type, oldest first (`created_at`, then insertion order).
+    pub fn get_review_events_by_type(
+        &self,
+        target_type: &str,
+    ) -> Result<Vec<ReviewEventRecord>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, user_id, target_type, target_id, rating, source,
+                        course_id, line_id, move_id, created_at
+                 FROM review_events
+                 WHERE target_type = ?1
+                 ORDER BY created_at ASC, rowid ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![target_type], |row| {
+                Ok(ReviewEventRecord {
+                    id: row.get(0)?,
+                    user_id: row.get(1)?,
+                    target_type: row.get(2)?,
+                    target_id: row.get(3)?,
+                    rating: row.get(4)?,
+                    source: row.get(5)?,
+                    course_id: row.get(6)?,
+                    line_id: row.get(7)?,
+                    move_id: row.get(8)?,
+                    created_at: row.get(9)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn opening_tree_count(&self) -> Result<i64, String> {
+        self.conn
+            .query_row("SELECT COUNT(*) FROM opening_tree", [], |row| row.get(0))
+            .map_err(|e| e.to_string())
+    }
+
+    /// Opening-tree nodes whose position (the FEN AFTER `move_uci`) equals `fen`
+    /// under `normalize_fen`. Several nodes can match (transpositions).
+    pub fn get_opening_tree_nodes_at_fen(&self, fen: &str) -> Result<Vec<OpeningNode>, String> {
+        let norm = normalize_fen(fen);
+        let prefix: Vec<&str> = norm.split_whitespace().take(4).collect();
+        // GLOB is case-sensitive (piece case matters) and prefix-indexable.
+        let pattern = format!("{} *", prefix.join(" "));
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT id, parent_id, move_uci, move_san, fen, eco, opening_name,
+                        master_games, white_wins, draws, black_wins
+                 FROM opening_tree WHERE fen GLOB ?1 ORDER BY master_games DESC, id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![pattern], Self::map_opening_node)
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    fn map_opening_node(row: &rusqlite::Row) -> rusqlite::Result<OpeningNode> {
+        Ok(OpeningNode {
+            id: row.get(0)?,
+            parent_id: row.get(1)?,
+            move_uci: row.get(2)?,
+            move_san: row.get(3)?,
+            fen: row.get(4)?,
+            eco: row.get(5)?,
+            opening_name: row.get(6)?,
+            master_games: row.get(7)?,
+            white_wins: row.get(8)?,
+            draws: row.get(9)?,
+            black_wins: row.get(10)?,
+        })
+    }
+
+    /// Moves available from `fen` in the opening tree, matched by normalized FEN
+    /// (the standard start position yields the root moves). Ordered by games desc.
+    pub fn get_opening_tree_children_for_fen(&self, fen: &str) -> Result<Vec<OpeningNode>, String> {
+        const START: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let norm = normalize_fen(fen);
+        let mut out = if norm == normalize_fen(START) {
+            self.get_children(None)?
+        } else {
+            let mut all = Vec::new();
+            for node in self.get_opening_tree_nodes_at_fen(&norm)? {
+                all.extend(self.get_children(Some(&node.id))?);
+            }
+            all
+        };
+        out.sort_by(|a, b| {
+            b.master_games
+                .cmp(&a.master_games)
+                .then_with(|| a.move_uci.cmp(&b.move_uci))
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        Ok(out)
+    }
+
     pub fn insert_opening_node(&mut self, node: &OpeningNode) -> Result<(), String> {
         self.conn
             .execute(
-                "INSERT OR REPLACE INTO opening_tree
+                "INSERT INTO opening_tree
                  (id, parent_id, move_uci, move_san, fen, eco, opening_name,
                   master_games, white_wins, draws, black_wins)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT(id) DO UPDATE SET
+                    parent_id = excluded.parent_id,
+                    move_uci = excluded.move_uci,
+                    move_san = excluded.move_san,
+                    fen = excluded.fen,
+                    eco = COALESCE(excluded.eco, opening_tree.eco),
+                    opening_name = COALESCE(excluded.opening_name, opening_tree.opening_name),
+                    master_games = excluded.master_games,
+                    white_wins = excluded.white_wins,
+                    draws = excluded.draws,
+                    black_wins = excluded.black_wins",
                 rusqlite::params![
                     node.id,
                     node.parent_id,
@@ -700,7 +1041,8 @@ impl SqliteStore {
             let rows = stmt
                 .query_map(rusqlite::params![pid], map_row)
                 .map_err(|e| e.to_string())?;
-            rows.filter_map(|r| r.ok()).collect()
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?
         } else {
             let mut stmt = self
                 .conn
@@ -709,30 +1051,49 @@ impl SqliteStore {
             ))
                 .map_err(|e| e.to_string())?;
             let rows = stmt.query_map([], map_row).map_err(|e| e.to_string())?;
-            rows.filter_map(|r| r.ok()).collect()
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?
         };
 
         Ok(nodes)
     }
 
     pub fn run_migrations(&mut self) -> Result<(), String> {
-        let migrations = [
+        let opening_lines_migrations = [
             "ALTER TABLE opening_lines ADD COLUMN srs_interval REAL DEFAULT 1.0",
             "ALTER TABLE opening_lines ADD COLUMN srs_ease REAL DEFAULT 2.5",
             "ALTER TABLE opening_lines ADD COLUMN srs_reps INTEGER DEFAULT 0",
             "ALTER TABLE opening_lines ADD COLUMN srs_due_date TEXT DEFAULT ''",
             "ALTER TABLE opening_lines ADD COLUMN side TEXT DEFAULT 'White'",
+        ];
+        if self.opening_lines_table_exists() {
+            for sql in &opening_lines_migrations {
+                if let Err(e) = self.conn.execute(sql, []) {
+                    if !e.to_string().contains("duplicate column name") {
+                        return Err(e.to_string());
+                    }
+                }
+            }
+        }
+        let table_migrations = [
             "ALTER TABLE games ADD COLUMN accuracy_overall REAL",
             "ALTER TABLE games ADD COLUMN accuracy_opening REAL",
             "ALTER TABLE games ADD COLUMN accuracy_middlegame REAL",
             "ALTER TABLE games ADD COLUMN accuracy_endgame REAL",
+            "ALTER TABLE positions ADD COLUMN best_move TEXT",
+            "ALTER TABLE positions ADD COLUMN tactical_theme TEXT",
+            "ALTER TABLE positions ADD COLUMN tactical_note TEXT",
+            "ALTER TABLE positions ADD COLUMN eval_cp INTEGER",
         ];
-        for sql in &migrations {
-            // Ignore "duplicate column" errors — migration already applied
-            let _ = self.conn.execute(sql, []);
+        for sql in &table_migrations {
+            if let Err(e) = self.conn.execute(sql, []) {
+                if !e.to_string().contains("duplicate column name") {
+                    return Err(e.to_string());
+                }
+            }
         }
 
-        // Move lichess_sync rows into the per-source game_sync ledger, then drop it.
+        // Move lichess_sync rows into the per-source game_sync ledger atomically, then drop it.
         let has_old: i64 = self
             .conn
             .query_row(
@@ -740,38 +1101,70 @@ impl SqliteStore {
                 [],
                 |row| row.get(0),
             )
-            .unwrap_or(0);
+            .map_err(|e| e.to_string())?;
         if has_old > 0 {
-            let _ = self.conn.execute(
+            let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+            tx.execute(
                 "INSERT OR IGNORE INTO game_sync (source, external_id, synced_at)
                  SELECT 'lichess', game_id, synced_at FROM lichess_sync",
                 [],
-            );
-            let _ = self.conn.execute("DROP TABLE lichess_sync", []);
+            )
+            .map_err(|e| e.to_string())?;
+            tx.execute("DROP TABLE lichess_sync", [])
+                .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
         }
 
         Ok(())
     }
 
-    pub fn opening_lines_table_exists(&self) -> bool {
+    fn table_exists(&self, name: &str) -> bool {
         self.conn
             .query_row(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='opening_lines'",
-                [],
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?1",
+                [name],
                 |row| row.get::<_, i64>(0),
             )
             .unwrap_or(0)
             > 0
     }
 
+    pub fn opening_lines_table_exists(&self) -> bool {
+        self.table_exists("opening_lines")
+    }
+
     pub fn retire_opening_lines(&mut self) -> Result<(), String> {
         if self.opening_lines_table_exists() {
-            self.conn
-                .execute(
-                    "ALTER TABLE opening_lines RENAME TO opening_lines_legacy",
-                    [],
-                )
-                .map_err(|e| e.to_string())?;
+            if self.table_exists("opening_lines_legacy") {
+                let remaining: i64 = self
+                    .conn
+                    .query_row("SELECT COUNT(*) FROM opening_lines", [], |row| row.get(0))
+                    .map_err(|e| e.to_string())?;
+                if remaining == 0 {
+                    self.conn
+                        .execute("DROP TABLE opening_lines", [])
+                        .map_err(|e| e.to_string())?;
+                } else {
+                    // Preserve any unmigrated rows in opening_lines_legacy before dropping.
+                    let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+                    tx.execute(
+                        "INSERT OR IGNORE INTO opening_lines_legacy
+                         SELECT * FROM opening_lines",
+                        [],
+                    )
+                    .map_err(|e| e.to_string())?;
+                    tx.execute("DROP TABLE opening_lines", [])
+                        .map_err(|e| e.to_string())?;
+                    tx.commit().map_err(|e| e.to_string())?;
+                }
+            } else {
+                self.conn
+                    .execute(
+                        "ALTER TABLE opening_lines RENAME TO opening_lines_legacy",
+                        [],
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
         }
         Ok(())
     }
@@ -814,7 +1207,8 @@ impl SqliteStore {
         let norm = normalize_fen(fen);
         self.conn
             .execute(
-                "INSERT OR IGNORE INTO repertoire_nodes (fen, side) VALUES (?1, ?2)",
+                "INSERT INTO repertoire_nodes (fen, side) VALUES (?1, ?2)
+                 ON CONFLICT(fen, side) DO NOTHING",
                 rusqlite::params![norm, side],
             )
             .map_err(|e| e.to_string())?;
@@ -839,9 +1233,10 @@ impl SqliteStore {
         let inserted = self
             .conn
             .execute(
-                "INSERT OR IGNORE INTO repertoire_moves
+                "INSERT INTO repertoire_moves
                  (parent_id, child_id, uci, san, is_my_move, source)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(parent_id, uci) DO NOTHING",
                 rusqlite::params![parent_id, child_id, uci, san, is_my_move as i64, source],
             )
             .map_err(|e| e.to_string())?;
@@ -874,7 +1269,98 @@ impl SqliteStore {
         let rows = stmt
             .query_map(rusqlite::params![norm, side], Self::map_rep_move)
             .map_err(|e| e.to_string())?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Return repertoire moves from `fen` for `side` belonging strictly to a specific course.
+    /// Useful for Focused Prep bot deviation checks when training a single course.
+    pub fn get_repertoire_moves_for_course(
+        &self,
+        fen: &str,
+        side: &str,
+        course_id: &str,
+    ) -> Result<Vec<RepertoireMoveRecord>, String> {
+        let norm = normalize_fen(fen);
+        let mut stmt = self
+            .conn
+            .prepare(&format!(
+                "SELECT DISTINCT {} FROM repertoire_moves m
+                 JOIN repertoire_nodes n ON n.id = m.parent_id
+                 JOIN course_line_moves clm ON clm.move_id = m.id
+                 JOIN course_lines cl ON cl.id = clm.line_id
+                 JOIN course_chapters ch ON ch.id = cl.chapter_id
+                 WHERE n.fen = ?1 AND n.side = ?2 AND ch.course_id = ?3",
+                Self::REP_MOVE_COLS
+            ))
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![norm, side, course_id], Self::map_rep_move)
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Return opponent book moves (`is_my_move = 0`) from `fen` paired with their
+    /// line-coverage weight (`COUNT(DISTINCT line_id)`, at least 1).
+    /// When `course_id` is `Some(cid)`, only opponent moves belonging to that course
+    /// are returned and weighted by how many lines in that course pass through them.
+    pub fn get_weighted_opponent_moves(
+        &self,
+        fen: &str,
+        side: &str,
+        course_id: Option<&str>,
+    ) -> Result<Vec<(RepertoireMoveRecord, u32)>, String> {
+        let norm = normalize_fen(fen);
+        if let Some(cid) = course_id {
+            let mut stmt = self
+                .conn
+                .prepare(&format!(
+                    "SELECT {}, COUNT(DISTINCT clm.line_id) AS weight
+                     FROM repertoire_moves m
+                     JOIN repertoire_nodes n ON n.id = m.parent_id
+                     JOIN course_line_moves clm ON clm.move_id = m.id
+                     JOIN course_lines cl ON cl.id = clm.line_id
+                     JOIN course_chapters ch ON ch.id = cl.chapter_id
+                     WHERE n.fen = ?1 AND n.side = ?2 AND m.is_my_move = 0 AND ch.course_id = ?3
+                     GROUP BY m.id
+                     ORDER BY weight DESC, m.id ASC",
+                    Self::REP_MOVE_COLS
+                ))
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(rusqlite::params![norm, side, cid], |row| {
+                    let rec = Self::map_rep_move(row)?;
+                    let w = row.get::<_, i64>(16)?.max(1) as u32;
+                    Ok((rec, w))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
+        } else {
+            let mut stmt = self
+                .conn
+                .prepare(&format!(
+                    "SELECT {}, MAX(1, COUNT(DISTINCT clm.line_id)) AS weight
+                     FROM repertoire_moves m
+                     JOIN repertoire_nodes n ON n.id = m.parent_id
+                     LEFT JOIN course_line_moves clm ON clm.move_id = m.id
+                     WHERE n.fen = ?1 AND n.side = ?2 AND m.is_my_move = 0
+                     GROUP BY m.id
+                     ORDER BY weight DESC, m.id ASC",
+                    Self::REP_MOVE_COLS
+                ))
+                .map_err(|e| e.to_string())?;
+            let rows = stmt
+                .query_map(rusqlite::params![norm, side], |row| {
+                    let rec = Self::map_rep_move(row)?;
+                    let w = row.get::<_, i64>(16)?.max(1) as u32;
+                    Ok((rec, w))
+                })
+                .map_err(|e| e.to_string())?;
+            rows.collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())
+        }
     }
 
     pub fn get_due_repertoire_moves(
@@ -888,14 +1374,16 @@ impl SqliteStore {
                  JOIN repertoire_nodes n ON n.id = m.parent_id
                  WHERE m.is_my_move = 1
                    AND (m.srs_due_date IS NULL OR m.srs_due_date = '' OR m.srs_due_date <= ?1)
-                 ORDER BY m.srs_due_date ASC",
+                 ORDER BY CASE WHEN m.srs_due_date IS NULL OR m.srs_due_date = '' THEN 1 ELSE 0 END,
+                          m.srs_due_date ASC",
                 Self::REP_MOVE_COLS
             ))
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map(rusqlite::params![today], Self::map_rep_move)
             .map_err(|e| e.to_string())?;
-        Ok(rows.filter_map(|r| r.ok()).collect())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     pub fn get_due_repertoire_move_count(&self, today: &str) -> Result<u32, String> {
@@ -903,8 +1391,38 @@ impl SqliteStore {
             .query_row(
                 "SELECT COUNT(*) FROM repertoire_moves
                  WHERE is_my_move = 1
+                   AND source <> 'mistake'
                    AND (srs_due_date IS NULL OR srs_due_date = '' OR srs_due_date <= ?1)",
                 rusqlite::params![today],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn get_review_due_move_count(&self, today: &str) -> Result<u32, String> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM repertoire_moves
+                 WHERE is_my_move = 1
+                   AND source <> 'mistake'
+                   AND (COALESCE(srs_reps, 0) > 0 OR (fsrs_last_review IS NOT NULL AND fsrs_last_review <> ''))
+                   AND (srs_due_date IS NULL OR srs_due_date = '' OR srs_due_date <= ?1)",
+                rusqlite::params![today],
+                |row| row.get(0),
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    pub fn get_undiscovered_move_count(&self) -> Result<u32, String> {
+        self.conn
+            .query_row(
+                "SELECT COUNT(*) FROM repertoire_moves
+                 WHERE is_my_move = 1
+                   AND source <> 'mistake'
+                   AND COALESCE(srs_reps, 0) = 0
+                   AND (fsrs_last_review IS NULL OR fsrs_last_review = '')
+                   AND (srs_due_date IS NULL OR srs_due_date = '')",
+                [],
                 |row| row.get(0),
             )
             .map_err(|e| e.to_string())
@@ -945,9 +1463,8 @@ impl SqliteStore {
                 .query_row(
                     "SELECT EXISTS(
                         SELECT 1 FROM course_lines cl
-                        JOIN course_chapters cc ON cc.id = cl.chapter_id
-                        JOIN courses c ON c.id = cc.course_id
-                        WHERE c.side = ?1)",
+                        JOIN repertoire_nodes rn ON rn.id = cl.root_node_id
+                        WHERE rn.side = ?1)",
                     [side],
                     |row| row.get(0),
                 )
@@ -1099,6 +1616,48 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Atomically persist an edge's updated FSRS schedule and its normalized review event.
+    #[allow(clippy::too_many_arguments)]
+    pub fn update_repertoire_move_fsrs_with_event(
+        &mut self,
+        move_id: i64,
+        stability: f64,
+        difficulty: f64,
+        last_review: &str,
+        reps: u32,
+        due_date: &str,
+        event: &ReviewEventRecord,
+    ) -> Result<(), String> {
+        let tx = self.conn.savepoint().map_err(|e| e.to_string())?;
+        tx.execute(
+            "UPDATE repertoire_moves
+             SET fsrs_stability = ?1, fsrs_difficulty = ?2, fsrs_last_review = ?3,
+                 srs_reps = ?4, srs_due_date = ?5
+             WHERE id = ?6",
+            rusqlite::params![stability, difficulty, last_review, reps, due_date, move_id],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.execute(
+            "INSERT INTO review_events
+             (id, user_id, target_type, target_id, rating, source, course_id, line_id, move_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            rusqlite::params![
+                event.id,
+                event.user_id,
+                event.target_type,
+                event.target_id,
+                event.rating,
+                event.source,
+                event.course_id,
+                event.line_id,
+                event.move_id,
+                event.created_at
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     /// Seed FSRS state for edges that have SM-2 history but no FSRS state yet.
     /// Conservative: stability = old interval, due dates untouched, last review
     /// backdated by the interval. Idempotent (WHERE fsrs_stability IS NULL).
@@ -1107,13 +1666,13 @@ impl SqliteStore {
         self.conn
             .execute(
                 "UPDATE repertoire_moves SET
-                    fsrs_stability = MAX(srs_interval, 0.1),
-                    fsrs_difficulty = MIN(MAX(10.0 - (srs_ease - 1.3) * (9.0 / 1.7), 1.0), 10.0),
+                    fsrs_stability = MAX(COALESCE(srs_interval, 1.0), 0.1),
+                    fsrs_difficulty = MIN(MAX(10.0 - (COALESCE(srs_ease, 2.5) - 1.3) * (9.0 / 1.7), 1.0), 10.0),
                     fsrs_last_review = date(
-                        CASE WHEN srs_due_date <> '' THEN srs_due_date ELSE date('now') END,
-                        '-' || CAST(ROUND(MAX(srs_interval, 1.0)) AS INTEGER) || ' days')
+                        CASE WHEN COALESCE(srs_due_date, '') <> '' THEN srs_due_date ELSE date('now') END,
+                        '-' || CAST(ROUND(MAX(COALESCE(srs_interval, 1.0), 1.0)) AS INTEGER) || ' days')
                  WHERE is_my_move = 1 AND fsrs_stability IS NULL
-                   AND (srs_reps > 0 OR srs_due_date <> '')",
+                   AND (COALESCE(srs_reps, 0) > 0 OR COALESCE(srs_due_date, '') <> '')",
                 [],
             )
             .map_err(|e| e.to_string())?;
@@ -1231,23 +1790,86 @@ impl SqliteStore {
         };
         let course_id = format!("uncategorized-{side_id}");
         let chapter_id = format!("{course_id}-main");
-        self.insert_course(&CourseRecord {
-            id: course_id.clone(),
-            title: format!("Uncategorized {side} Repertoire"),
-            description: "Imported or manually added lines waiting to be organized.".to_string(),
-            side: side.to_string(),
-            source: "personal".to_string(),
-            tags: "uncategorized".to_string(),
-            thumbnail_fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string(),
-        })?;
-        self.insert_course_chapter(&CourseChapterRecord {
-            id: chapter_id.clone(),
-            course_id,
-            title: "Main".to_string(),
-            description: "Default holding chapter.".to_string(),
-            sort_order: 0,
-        })?;
+        self.conn
+            .execute(
+                "INSERT INTO courses (id, title, description, side, source, tags, thumbnail_fen)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id) DO NOTHING",
+                rusqlite::params![
+                    course_id,
+                    format!("Uncategorized {side} Repertoire"),
+                    "Imported or manually added lines waiting to be organized.",
+                    side,
+                    "personal",
+                    "uncategorized",
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        self.conn
+            .execute(
+                "INSERT INTO course_chapters (id, course_id, title, description, sort_order)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO NOTHING",
+                rusqlite::params![chapter_id, course_id, "Main", "Default holding chapter.", 0],
+            )
+            .map_err(|e| e.to_string())?;
         Ok(chapter_id)
+    }
+
+    pub fn ensure_mistake_course_chapter(&mut self, side: &str) -> Result<String, String> {
+        let side_id = match side {
+            "White" => "white",
+            "Black" => "black",
+            _ => return Err("course side must be White or Black".to_string()),
+        };
+        let course_id = format!("mistakes-{side_id}");
+        let chapter_id = format!("{course_id}-main");
+        self.conn
+            .execute(
+                "INSERT INTO courses (id, title, description, side, source, tags, thumbnail_fen)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id) DO NOTHING",
+                rusqlite::params![
+                    course_id,
+                    format!("Game Mistakes ({side})"),
+                    "Corrective tactical and opening lines generated from your analyzed games.",
+                    side,
+                    "mistake",
+                    "mistakes,tactics",
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        self.conn
+            .execute(
+                "INSERT INTO course_chapters (id, course_id, title, description, sort_order)
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO NOTHING",
+                rusqlite::params![
+                    chapter_id,
+                    course_id,
+                    "Corrections",
+                    "Mistake-tree drills from analyzed games.",
+                    0
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(chapter_id)
+    }
+
+    pub fn rename_course(&mut self, course_id: &str, new_title: &str) -> Result<bool, String> {
+        let trimmed = new_title.trim();
+        if trimmed.is_empty() {
+            return Err("course title cannot be empty".to_string());
+        }
+        self.conn
+            .execute(
+                "UPDATE courses SET title = ?1, updated_at = CURRENT_TIMESTAMP WHERE id = ?2",
+                rusqlite::params![trimmed, course_id],
+            )
+            .map(|count| count > 0)
+            .map_err(|e| e.to_string())
     }
 
     pub fn delete_course(&mut self, course_id: &str) -> Result<bool, String> {
@@ -1319,6 +1941,34 @@ impl SqliteStore {
             .map_err(|e| e.to_string())?;
         let rows = stmt
             .query_map([course_id], Self::map_course_chapter)
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Return all course/chapter picker targets in a single JOIN query
+    /// (avoids N+1 queries when populating chapter pickers).
+    pub fn get_all_course_targets(&self) -> Result<Vec<CourseTargetRow>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT c.id, c.title, c.side, ch.id, ch.title
+                 FROM courses c
+                 JOIN course_chapters ch ON ch.course_id = c.id
+                 ORDER BY c.title COLLATE NOCASE ASC, c.id ASC,
+                          ch.sort_order ASC, ch.title COLLATE NOCASE ASC, ch.id ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(CourseTargetRow {
+                    course_id: row.get(0)?,
+                    course_title: row.get(1)?,
+                    course_side: row.get(2)?,
+                    chapter_id: row.get(3)?,
+                    chapter_title: row.get(4)?,
+                })
+            })
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<Vec<_>, _>>()
             .map_err(|e| e.to_string())
@@ -1411,7 +2061,7 @@ impl SqliteStore {
         line_id: &str,
         moves: &[(i64, i32, bool)],
     ) -> Result<(), String> {
-        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        let tx = self.conn.savepoint().map_err(|e| e.to_string())?;
         let root_node_id = tx
             .query_row(
                 "SELECT root_node_id FROM course_lines WHERE id = ?1",
@@ -1427,33 +2077,45 @@ impl SqliteStore {
         let mut ordered = moves.to_vec();
         ordered.sort_unstable_by_key(|(_, ply_index, _)| *ply_index);
         let mut expected_parent = root_node_id;
-        for (move_id, _, _) in &ordered {
-            let (parent_id, child_id) = tx
-                .query_row(
-                    "SELECT parent_id, child_id FROM repertoire_moves WHERE id = ?1",
-                    [move_id],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
-                )
+        {
+            let mut lookup = tx
+                .prepare("SELECT parent_id, child_id FROM repertoire_moves WHERE id = ?1")
                 .map_err(|e| e.to_string())?;
-            if parent_id != expected_parent {
-                return Err(format!(
-                    "move {move_id} does not continue course line {line_id}"
-                ));
+            for (move_id, _, _) in &ordered {
+                let (parent_id, child_id) = lookup
+                    .query_row([move_id], |row| {
+                        Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
+                    })
+                    .map_err(|e| e.to_string())?;
+                if parent_id != expected_parent {
+                    return Err(format!(
+                        "move {move_id} does not continue course line {line_id}"
+                    ));
+                }
+                expected_parent = child_id;
             }
-            expected_parent = child_id;
         }
         tx.execute(
             "DELETE FROM course_line_moves WHERE line_id = ?1",
             [line_id],
         )
         .map_err(|e| e.to_string())?;
-        for (move_id, ply_index, is_required) in moves {
-            tx.execute(
-                "INSERT INTO course_line_moves (line_id, move_id, ply_index, is_required)
-                 VALUES (?1, ?2, ?3, ?4)",
-                rusqlite::params![line_id, move_id, ply_index, *is_required as i64],
-            )
-            .map_err(|e| e.to_string())?;
+        {
+            let mut ins = tx
+                .prepare(
+                    "INSERT INTO course_line_moves (line_id, move_id, ply_index, is_required)
+                     VALUES (?1, ?2, ?3, ?4)",
+                )
+                .map_err(|e| e.to_string())?;
+            for (move_id, ply_index, is_required) in moves {
+                ins.execute(rusqlite::params![
+                    line_id,
+                    move_id,
+                    ply_index,
+                    *is_required as i64
+                ])
+                .map_err(|e| e.to_string())?;
+            }
         }
         tx.commit().map_err(|e| e.to_string())
     }
@@ -1488,8 +2150,10 @@ impl SqliteStore {
             .conn
             .prepare(
                 "SELECT rating, source FROM review_events
-                 WHERE target_type = 'repertoire_move' AND target_id = ?1
-                 ORDER BY created_at DESC, id DESC LIMIT 3",
+                 WHERE user_id = 'default_user'
+                   AND target_type = 'repertoire_move'
+                   AND target_id = ?1
+                 ORDER BY created_at DESC, rowid DESC LIMIT 3",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
@@ -1506,6 +2170,101 @@ impl SqliteStore {
             failures += i32::from(rating <= 1);
         }
         Ok(failures >= 2)
+    }
+
+    /// Compute the full set of weak `move_id`s in a single query using a window
+    /// function over each move's 3 most recent `review_events`.
+    fn weak_move_ids(&self) -> Result<std::collections::HashSet<i64>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "WITH recent AS (
+                    SELECT target_id,
+                           rating,
+                           source,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY target_id
+                               ORDER BY created_at DESC, rowid DESC
+                           ) AS rn
+                    FROM review_events
+                    WHERE user_id = 'default_user'
+                      AND target_type = 'repertoire_move'
+                 )
+                 SELECT target_id
+                 FROM recent
+                 WHERE rn <= 3
+                 GROUP BY target_id
+                 HAVING SUM(CASE WHEN source = 'bot_deviation' THEN 1 ELSE 0 END) > 0
+                     OR SUM(CASE WHEN rating <= 1 THEN 1 ELSE 0 END) >= 2",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        let mut set = std::collections::HashSet::new();
+        for r in rows {
+            if let Ok(mid) = r.map_err(|e| e.to_string())?.parse::<i64>() {
+                set.insert(mid);
+            }
+        }
+        Ok(set)
+    }
+
+    fn is_move_mastered(reps: u32, fsrs_stability: Option<f64>) -> bool {
+        match fsrs_stability {
+            Some(stability) => reps >= 2 && stability >= MASTERY_STABILITY_DAYS,
+            None => reps >= 2,
+        }
+    }
+
+    fn derive_line_status(
+        required: u32,
+        attempted: u32,
+        passed: u32,
+        mastered: u32,
+        due: bool,
+        weak: bool,
+    ) -> &'static str {
+        if required == 0 || attempted == 0 {
+            "Undiscovered"
+        } else if weak {
+            "Weak"
+        } else if passed < required {
+            "Learning"
+        } else if due {
+            "Review Due"
+        } else if mastered == required {
+            "Mastered"
+        } else {
+            "Learned"
+        }
+    }
+
+    fn accumulate_progress(progress: &mut CourseProgress, status: &str) {
+        progress.total_lines += 1;
+        match status {
+            "Undiscovered" => {}
+            "Learning" => progress.discovered_lines += 1,
+            "Learned" => {
+                progress.discovered_lines += 1;
+                progress.learned_lines += 1;
+            }
+            "Mastered" => {
+                progress.discovered_lines += 1;
+                progress.learned_lines += 1;
+                progress.mastered_lines += 1;
+            }
+            "Review Due" => {
+                progress.discovered_lines += 1;
+                progress.learned_lines += 1;
+                progress.due_lines += 1;
+            }
+            "Weak" => {
+                progress.discovered_lines += 1;
+                progress.weak_lines += 1;
+            }
+            _ => {}
+        }
     }
 
     pub fn course_line_status(&self, line_id: &str, today: &str) -> Result<String, String> {
@@ -1525,7 +2284,7 @@ impl SqliteStore {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT m.id, COALESCE(m.srs_reps, 0), COALESCE(m.srs_due_date, '')
+                "SELECT m.id, COALESCE(m.srs_reps, 0), COALESCE(m.srs_due_date, ''), m.fsrs_stability
                  FROM course_line_moves clm
                  JOIN repertoire_moves m ON m.id = clm.move_id
                  WHERE clm.line_id = ?1 AND clm.is_required = 1 AND m.is_my_move = 1",
@@ -1537,6 +2296,7 @@ impl SqliteStore {
                     row.get::<_, i64>(0)?,
                     row.get::<_, u32>(1)?,
                     row.get::<_, String>(2)?,
+                    row.get::<_, Option<f64>>(3)?,
                 ))
             })
             .map_err(|e| e.to_string())?;
@@ -1548,12 +2308,11 @@ impl SqliteStore {
         let mut due = false;
         let mut move_ids = Vec::new();
         for row in rows {
-            let (move_id, reps, due_date) = row.map_err(|e| e.to_string())?;
+            let (move_id, reps, due_date, stability) = row.map_err(|e| e.to_string())?;
             required += 1;
             attempted += u32::from(reps > 0 || !due_date.is_empty());
             passed += u32::from(reps > 0);
-            // ponytail: SM-2 reps >= 2 is the temporary stability proxy; replace it with FSRS stability.
-            mastered += u32::from(reps >= 2);
+            mastered += u32::from(Self::is_move_mastered(reps, stability));
             due |= due_date.is_empty() || due_date.as_str() <= today;
             move_ids.push(move_id);
         }
@@ -1570,58 +2329,400 @@ impl SqliteStore {
             }
         }
 
-        let status = if required == 0 || attempted == 0 {
-            "Undiscovered"
-        } else if weak {
-            "Weak"
-        } else if passed < required {
-            "Learning"
-        } else if due {
-            "Review Due"
-        } else if mastered == required {
-            "Mastered"
-        } else {
-            "Learned"
-        };
-        Ok(status.to_string())
+        Ok(Self::derive_line_status(required, attempted, passed, mastered, due, weak).to_string())
+    }
+
+    /// Compute `CourseProgress` for every course in the database in two batched
+    /// SQL queries (eliminates the N+1+M storm on large multi-course catalogs).
+    pub fn all_courses_progress(
+        &self,
+        today: &str,
+    ) -> Result<std::collections::HashMap<String, CourseProgress>, String> {
+        use std::collections::HashMap;
+        let weak_moves = self.weak_move_ids()?;
+        let mut out: HashMap<String, CourseProgress> = HashMap::new();
+        for course in self.get_courses()? {
+            out.insert(course.id, CourseProgress::default());
+        }
+
+        // Per-line accumulators: (course_id, required, attempted, passed, mastered, due, weak)
+        struct LineAcc {
+            course_id: String,
+            required: u32,
+            attempted: u32,
+            passed: u32,
+            mastered: u32,
+            due: bool,
+            weak: bool,
+        }
+        let mut lines: HashMap<String, LineAcc> = HashMap::new();
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cc.course_id, cl.id,
+                        m.id, COALESCE(m.srs_reps, 0), COALESCE(m.srs_due_date, ''), m.fsrs_stability,
+                        clm.is_required, m.is_my_move
+                 FROM course_lines cl
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 LEFT JOIN course_line_moves clm ON clm.line_id = cl.id
+                 LEFT JOIN repertoire_moves m ON m.id = clm.move_id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, u32>(3)?,
+                    row.get::<_, String>(4)?,
+                    row.get::<_, Option<f64>>(5)?,
+                    row.get::<_, Option<i64>>(6)?,
+                    row.get::<_, Option<i64>>(7)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (course_id, line_id, move_id, reps, due_date, stability, is_req, is_my) =
+                row.map_err(|e| e.to_string())?;
+            let acc = lines.entry(line_id).or_insert_with(|| LineAcc {
+                course_id,
+                required: 0,
+                attempted: 0,
+                passed: 0,
+                mastered: 0,
+                due: false,
+                weak: false,
+            });
+            if let Some(mid) = move_id {
+                if is_req == Some(1) && is_my == Some(1) {
+                    acc.required += 1;
+                    acc.attempted += u32::from(reps > 0 || !due_date.is_empty());
+                    acc.passed += u32::from(reps > 0);
+                    acc.mastered += u32::from(Self::is_move_mastered(reps, stability));
+                    acc.due |= due_date.is_empty() || due_date.as_str() <= today;
+                    if weak_moves.contains(&mid) {
+                        acc.weak = true;
+                    }
+                }
+            }
+        }
+
+        for acc in lines.into_values() {
+            let status = Self::derive_line_status(
+                acc.required,
+                acc.attempted,
+                acc.passed,
+                acc.mastered,
+                acc.due,
+                acc.required > 0 && acc.attempted > 0 && acc.weak,
+            );
+            if let Some(progress) = out.get_mut(&acc.course_id) {
+                Self::accumulate_progress(progress, status);
+            }
+        }
+
+        Ok(out)
+    }
+
+    /// Batched chapters + lines + derived status + move count for a single course.
+    pub fn course_detail_rows(
+        &self,
+        course_id: &str,
+        today: &str,
+    ) -> Result<Vec<CourseDetailRow>, String> {
+        use std::collections::HashMap;
+        let weak_moves = self.weak_move_ids()?;
+        let chapters = self.get_course_chapters(course_id)?;
+        if chapters.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        struct LineState {
+            title: String,
+            total_moves: usize,
+            required: u32,
+            attempted: u32,
+            passed: u32,
+            mastered: u32,
+            due: bool,
+            weak: bool,
+        }
+        let mut by_chapter: HashMap<String, Vec<String>> = HashMap::new();
+        let mut line_states: HashMap<String, LineState> = HashMap::new();
+
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cl.chapter_id, cl.id, cl.title,
+                        m.id, COALESCE(m.srs_reps, 0), COALESCE(m.srs_due_date, ''), m.fsrs_stability,
+                        clm.is_required, m.is_my_move
+                 FROM course_lines cl
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 LEFT JOIN course_line_moves clm ON clm.line_id = cl.id
+                 LEFT JOIN repertoire_moves m ON m.id = clm.move_id
+                 WHERE cc.course_id = ?1
+                 ORDER BY cl.sort_order ASC, cl.title COLLATE NOCASE ASC, cl.id ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([course_id], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                    row.get::<_, Option<i64>>(3)?,
+                    row.get::<_, u32>(4)?,
+                    row.get::<_, String>(5)?,
+                    row.get::<_, Option<f64>>(6)?,
+                    row.get::<_, Option<i64>>(7)?,
+                    row.get::<_, Option<i64>>(8)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (chapter_id, line_id, title, move_id, reps, due_date, stability, is_req, is_my) =
+                row.map_err(|e| e.to_string())?;
+            let state = line_states.entry(line_id.clone()).or_insert_with(|| {
+                by_chapter
+                    .entry(chapter_id)
+                    .or_default()
+                    .push(line_id.clone());
+                LineState {
+                    title,
+                    total_moves: 0,
+                    required: 0,
+                    attempted: 0,
+                    passed: 0,
+                    mastered: 0,
+                    due: false,
+                    weak: false,
+                }
+            });
+            if let Some(mid) = move_id {
+                state.total_moves += 1;
+                if is_req == Some(1) && is_my == Some(1) {
+                    state.required += 1;
+                    state.attempted += u32::from(reps > 0 || !due_date.is_empty());
+                    state.passed += u32::from(reps > 0);
+                    state.mastered += u32::from(Self::is_move_mastered(reps, stability));
+                    state.due |= due_date.is_empty() || due_date.as_str() <= today;
+                    if weak_moves.contains(&mid) {
+                        state.weak = true;
+                    }
+                }
+            }
+        }
+
+        let mut out = Vec::new();
+        for chapter in chapters {
+            out.push(CourseDetailRow {
+                id: String::new(),
+                title: chapter.title,
+                status: String::new(),
+                move_count: 0,
+                is_chapter: true,
+            });
+            if let Some(line_ids) = by_chapter.get(&chapter.id) {
+                for line_id in line_ids {
+                    if let Some(st) = line_states.get(line_id) {
+                        let status = Self::derive_line_status(
+                            st.required,
+                            st.attempted,
+                            st.passed,
+                            st.mastered,
+                            st.due,
+                            st.required > 0 && st.attempted > 0 && st.weak,
+                        );
+                        out.push(CourseDetailRow {
+                            id: line_id.clone(),
+                            title: st.title.clone(),
+                            status: status.to_string(),
+                            move_count: st.total_moves,
+                            is_chapter: false,
+                        });
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub fn course_progress(&self, course_id: &str, today: &str) -> Result<CourseProgress, String> {
         if self.get_course(course_id)?.is_none() {
             return Err(format!("course not found: {course_id}"));
         }
-
         let mut progress = CourseProgress::default();
-        // ponytail: reuse the canonical per-line status; aggregate SQL can replace this if catalogs measure slow.
-        for chapter in self.get_course_chapters(course_id)? {
-            for line in self.get_course_lines(&chapter.id)? {
-                progress.total_lines += 1;
-                match self.course_line_status(&line.id, today)?.as_str() {
-                    "Undiscovered" => {}
-                    "Learning" => progress.discovered_lines += 1,
-                    "Learned" => {
-                        progress.discovered_lines += 1;
-                        progress.learned_lines += 1;
-                    }
-                    "Mastered" => {
-                        progress.discovered_lines += 1;
-                        progress.learned_lines += 1;
-                        progress.mastered_lines += 1;
-                    }
-                    "Review Due" => {
-                        progress.discovered_lines += 1;
-                        progress.learned_lines += 1;
-                        progress.due_lines += 1;
-                    }
-                    "Weak" => {
-                        progress.discovered_lines += 1;
-                        progress.weak_lines += 1;
-                    }
-                    status => return Err(format!("unknown course line status: {status}")),
-                }
+        for row in self.course_detail_rows(course_id, today)? {
+            if !row.is_chapter {
+                Self::accumulate_progress(&mut progress, &row.status);
             }
         }
         Ok(progress)
+    }
+
+    pub fn get_smart_session_lines(
+        &self,
+        course_id: Option<&str>,
+        mode: &str,
+        today: &str,
+        limit: usize,
+    ) -> Result<Vec<String>, String> {
+        let mode_norm = mode.trim().to_ascii_lowercase();
+        if !matches!(mode_norm.as_str(), "review_due" | "learn_new" | "mistakes") {
+            return Err(format!(
+                "invalid smart session mode '{mode}' (expected: review_due, learn_new, mistakes)"
+            ));
+        }
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+
+        use std::collections::HashMap;
+        let weak_moves = self.weak_move_ids()?;
+
+        struct LineAcc {
+            course_source: String,
+            required: u32,
+            attempted: u32,
+            passed: u32,
+            mastered: u32,
+            due: bool,
+            weak: bool,
+        }
+
+        let mut ordered_ids: Vec<String> = Vec::new();
+        let mut states: HashMap<String, LineAcc> = HashMap::new();
+
+        let sql = if course_id.is_some() {
+            "SELECT cl.id, c.source,
+                    m.id, COALESCE(m.srs_reps, 0), COALESCE(m.srs_due_date, ''), m.fsrs_stability,
+                    clm.is_required, m.is_my_move
+             FROM course_lines cl
+             JOIN course_chapters cc ON cc.id = cl.chapter_id
+             JOIN courses c ON c.id = cc.course_id
+             LEFT JOIN course_line_moves clm ON clm.line_id = cl.id
+             LEFT JOIN repertoire_moves m ON m.id = clm.move_id
+             WHERE c.id = ?1
+             ORDER BY c.title COLLATE NOCASE ASC, c.id ASC,
+                      cc.sort_order ASC, cc.title COLLATE NOCASE ASC, cc.id ASC,
+                      cl.sort_order ASC, cl.title COLLATE NOCASE ASC, cl.id ASC"
+        } else {
+            "SELECT cl.id, c.source,
+                    m.id, COALESCE(m.srs_reps, 0), COALESCE(m.srs_due_date, ''), m.fsrs_stability,
+                    clm.is_required, m.is_my_move
+             FROM course_lines cl
+             JOIN course_chapters cc ON cc.id = cl.chapter_id
+             JOIN courses c ON c.id = cc.course_id
+             LEFT JOIN course_line_moves clm ON clm.line_id = cl.id
+             LEFT JOIN repertoire_moves m ON m.id = clm.move_id
+             ORDER BY c.title COLLATE NOCASE ASC, c.id ASC,
+                      cc.sort_order ASC, cc.title COLLATE NOCASE ASC, cc.id ASC,
+                      cl.sort_order ASC, cl.title COLLATE NOCASE ASC, cl.id ASC"
+        };
+
+        let mut stmt = self.conn.prepare(sql).map_err(|e| e.to_string())?;
+        let map_row = |row: &rusqlite::Row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, Option<i64>>(2)?,
+                row.get::<_, u32>(3)?,
+                row.get::<_, String>(4)?,
+                row.get::<_, Option<f64>>(5)?,
+                row.get::<_, Option<i64>>(6)?,
+                row.get::<_, Option<i64>>(7)?,
+            ))
+        };
+        let rows: Vec<_> = if let Some(cid) = course_id {
+            stmt.query_map([cid], map_row)
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?
+        } else {
+            stmt.query_map([], map_row)
+                .map_err(|e| e.to_string())?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?
+        };
+
+        for (line_id, course_source, move_id, reps, due_date, stability, is_req, is_my) in rows {
+            let acc = states.entry(line_id.clone()).or_insert_with(|| {
+                ordered_ids.push(line_id.clone());
+                LineAcc {
+                    course_source,
+                    required: 0,
+                    attempted: 0,
+                    passed: 0,
+                    mastered: 0,
+                    due: false,
+                    weak: false,
+                }
+            });
+            if let Some(mid) = move_id {
+                if is_req == Some(1) && is_my == Some(1) {
+                    acc.required += 1;
+                    acc.attempted += u32::from(reps > 0 || !due_date.is_empty());
+                    acc.passed += u32::from(reps > 0);
+                    acc.mastered += u32::from(Self::is_move_mastered(reps, stability));
+                    acc.due |= due_date.is_empty() || due_date.as_str() <= today;
+                    if weak_moves.contains(&mid) {
+                        acc.weak = true;
+                    }
+                }
+            }
+        }
+
+        let mut ranked: Vec<(u8, String)> = Vec::new();
+        for line_id in ordered_ids {
+            let Some(acc) = states.get(&line_id) else {
+                continue;
+            };
+            let status = Self::derive_line_status(
+                acc.required,
+                acc.attempted,
+                acc.passed,
+                acc.mastered,
+                acc.due,
+                acc.required > 0 && acc.attempted > 0 && acc.weak,
+            );
+            let priority = match mode_norm.as_str() {
+                "review_due" => match status {
+                    "Weak" => Some(0),
+                    "Review Due" => Some(1),
+                    _ => None,
+                },
+                "learn_new" => match status {
+                    "Learning" => Some(0),
+                    "Undiscovered" => Some(1),
+                    _ => None,
+                },
+                "mistakes" => {
+                    if acc.course_source == "mistake" {
+                        match status {
+                            "Weak" => Some(0),
+                            "Review Due" => Some(1),
+                            "Learning" => Some(2),
+                            "Undiscovered" => Some(3),
+                            _ => None,
+                        }
+                    } else {
+                        None
+                    }
+                }
+                _ => None,
+            };
+            if let Some(p) = priority {
+                ranked.push((p, line_id));
+            }
+        }
+
+        ranked.sort_by_key(|(priority, _)| *priority);
+        Ok(ranked
+            .into_iter()
+            .take(limit)
+            .map(|(_, line_id)| line_id)
+            .collect())
     }
 
     pub fn insert_review_event(&mut self, event: &ReviewEventRecord) -> Result<(), String> {
@@ -1659,7 +2760,7 @@ impl SqliteStore {
                         course_id, line_id, move_id, created_at
                  FROM review_events
                  WHERE target_type = ?1 AND target_id = ?2
-                 ORDER BY created_at DESC",
+                 ORDER BY created_at DESC, rowid DESC",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
@@ -1710,15 +2811,25 @@ impl SqliteStore {
 
 impl TrainingStore for SqliteStore {
     fn bootstrap(&mut self) -> Result<(), String> {
+        let skip_legacy_opening_lines = self.table_exists("opening_lines_legacy");
         for stmt in schema_bootstrap_statements() {
+            if skip_legacy_opening_lines
+                && stmt.contains("CREATE TABLE IF NOT EXISTS opening_lines")
+            {
+                continue;
+            }
             self.conn.execute(stmt, []).map_err(|e| e.to_string())?;
         }
-        // Databases created before the FSRS migration lack these columns;
+        // Databases created before the FSRS or tactical migrations lack these columns;
         // CREATE TABLE IF NOT EXISTS cannot add them.
         for stmt in [
             "ALTER TABLE repertoire_moves ADD COLUMN fsrs_stability REAL",
             "ALTER TABLE repertoire_moves ADD COLUMN fsrs_difficulty REAL",
             "ALTER TABLE repertoire_moves ADD COLUMN fsrs_last_review TEXT",
+            "ALTER TABLE positions ADD COLUMN best_move TEXT",
+            "ALTER TABLE positions ADD COLUMN tactical_theme TEXT",
+            "ALTER TABLE positions ADD COLUMN tactical_note TEXT",
+            "ALTER TABLE positions ADD COLUMN eval_cp INTEGER",
         ] {
             if let Err(e) = self.conn.execute(stmt, []) {
                 if !e.to_string().contains("duplicate column name") {
@@ -1765,22 +2876,36 @@ impl TrainingStore for SqliteStore {
     }
 
     fn insert_position(&mut self, position: &PositionRecord) -> Result<(), String> {
-        self.conn.execute(
-            "INSERT INTO positions (id, game_id, ply, fen, played_move, centipawn_loss, mistake_class)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(id) DO UPDATE SET
-                centipawn_loss = excluded.centipawn_loss,
-                mistake_class = excluded.mistake_class",
-            rusqlite::params![
-                position.id,
-                position.game_id,
-                position.ply,
-                position.fen,
-                position.played_move,
-                position.centipawn_loss,
-                position.mistake_class
-            ],
-        ).map_err(|e| e.to_string())?;
+        self.conn
+            .execute(
+                "INSERT INTO positions
+                 (id, game_id, ply, fen, played_move, centipawn_loss, mistake_class,
+                  best_move, tactical_theme, tactical_note, eval_cp)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 ON CONFLICT(id) DO UPDATE SET
+                    fen = excluded.fen,
+                    played_move = excluded.played_move,
+                    centipawn_loss = excluded.centipawn_loss,
+                    mistake_class = excluded.mistake_class,
+                    best_move = excluded.best_move,
+                    tactical_theme = excluded.tactical_theme,
+                    tactical_note = excluded.tactical_note,
+                    eval_cp = excluded.eval_cp",
+                rusqlite::params![
+                    position.id,
+                    position.game_id,
+                    position.ply,
+                    position.fen,
+                    position.played_move,
+                    position.centipawn_loss,
+                    position.mistake_class,
+                    position.best_move,
+                    position.tactical_theme,
+                    position.tactical_note,
+                    position.eval_cp
+                ],
+            )
+            .map_err(|e| e.to_string())?;
         Ok(())
     }
 
@@ -1837,23 +2962,6 @@ mod tests {
         assert!(!schema_bootstrap_statements().is_empty());
     }
 
-    fn make_opening_line(id: &str) -> OpeningLineRecord {
-        OpeningLineRecord {
-            id: id.to_string(),
-            user_id: "u1".to_string(),
-            opening_name: "Ruy Lopez".to_string(),
-            start_fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1".to_string(),
-            line_uci: vec!["e7e5".to_string()],
-            source: "manual".to_string(),
-            confidence: 0.0,
-            srs_interval: 1.0,
-            srs_ease: 2.5,
-            srs_reps: 0,
-            srs_due_date: String::new(),
-            side: "White".to_string(),
-        }
-    }
-
     #[test]
     fn sqlite_store_flow() {
         let mut store = SqliteStore::new_in_memory().unwrap();
@@ -1880,6 +2988,10 @@ mod tests {
             played_move: "d5".to_string(),
             centipawn_loss: None,
             mistake_class: None,
+            best_move: None,
+            tactical_theme: None,
+            tactical_note: None,
+            eval_cp: None,
         };
         store.insert_position(&pos).unwrap();
 
@@ -1952,21 +3064,6 @@ mod tests {
         let children = store.get_children(None).unwrap();
         assert_eq!(children.len(), 1);
         assert_eq!(children[0].move_san, "e4");
-    }
-
-    #[test]
-    fn srs_due_lines_query() {
-        let mut store = SqliteStore::new_in_memory().unwrap();
-        store.bootstrap().unwrap();
-        store.run_migrations().unwrap();
-
-        let mut line = make_opening_line("line1");
-        line.srs_due_date = "2026-06-10".to_string();
-        store.insert_opening_line(&line).unwrap();
-
-        let due = store.get_due_opening_lines("u1", "2026-06-12").unwrap();
-        assert_eq!(due.len(), 1);
-        assert_eq!(due[0].id, "line1");
     }
 
     #[test]
@@ -2766,5 +3863,690 @@ mod tests {
         assert!(ease_to_difficulty(2.0) > ease_to_difficulty(2.5));
         assert_eq!(ease_to_difficulty(0.5), 10.0); // clamped low ease
         assert_eq!(ease_to_difficulty(9.9), 1.0); // clamped high ease
+    }
+
+    #[test]
+    fn get_puzzle_rating_reads_real_score_delta_and_latest_same_day_row() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        assert_eq!(store.get_puzzle_rating("default_user").unwrap(), 1500);
+        store
+            .insert_training_event(&TrainingEventRecord {
+                id: "p1".to_string(),
+                user_id: "default_user".to_string(),
+                kind: "puzzle".to_string(),
+                target_id: "seed_1".to_string(),
+                outcome: "Correct".to_string(),
+                score_delta: 1510.0,
+                created_at: "2026-07-11".to_string(),
+            })
+            .unwrap();
+        store
+            .insert_training_event(&TrainingEventRecord {
+                id: "p2".to_string(),
+                user_id: "default_user".to_string(),
+                kind: "puzzle".to_string(),
+                target_id: "seed_2".to_string(),
+                outcome: "Correct".to_string(),
+                score_delta: 1520.0,
+                created_at: "2026-07-11".to_string(),
+            })
+            .unwrap();
+        assert_eq!(store.get_puzzle_rating("default_user").unwrap(), 1520);
+    }
+
+    #[test]
+    fn fsrs_stability_governs_mastered_and_batched_progress_matches_single() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let root = store
+            .ensure_repertoire_node("a w - - 0 1", "White")
+            .unwrap();
+        let child = store
+            .ensure_repertoire_node("b b - - 0 1", "White")
+            .unwrap();
+        let (move_id, _) = store
+            .insert_repertoire_move(root, child, "e2e4", "e4", true, "manual")
+            .unwrap();
+        add_test_course(&mut store, root);
+        store
+            .set_course_line_moves("line", &[(move_id, 0, true)])
+            .unwrap();
+
+        // 2 reps with low FSRS stability (5.0 days < 14.0): Learned, NOT Mastered.
+        store
+            .update_repertoire_move_fsrs(move_id, 5.0, 5.0, "2026-07-10", 2, "2026-07-15")
+            .unwrap();
+        assert_eq!(
+            store.course_line_status("line", "2026-07-11").unwrap(),
+            "Learned"
+        );
+
+        // High FSRS stability (20.0 days >= 14.0) + 2 reps: Mastered.
+        store
+            .update_repertoire_move_fsrs(move_id, 20.0, 4.5, "2026-07-10", 2, "2026-07-30")
+            .unwrap();
+        assert_eq!(
+            store.course_line_status("line", "2026-07-11").unwrap(),
+            "Mastered"
+        );
+
+        let all = store.all_courses_progress("2026-07-11").unwrap();
+        assert_eq!(
+            all.get("course").copied().unwrap(),
+            store.course_progress("course", "2026-07-11").unwrap()
+        );
+    }
+
+    #[test]
+    fn insert_opening_node_updates_parent_with_children_without_fk_error() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let parent = OpeningNode {
+            id: "root_e2e4".to_string(),
+            parent_id: None,
+            move_uci: "e2e4".to_string(),
+            move_san: "e4".to_string(),
+            fen: "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1".to_string(),
+            eco: None,
+            opening_name: None,
+            master_games: 1000,
+            white_wins: 400,
+            draws: 300,
+            black_wins: 300,
+        };
+        let child = OpeningNode {
+            id: "root_e2e4_e7e5".to_string(),
+            parent_id: Some("root_e2e4".to_string()),
+            move_uci: "e7e5".to_string(),
+            move_san: "e5".to_string(),
+            fen: "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2".to_string(),
+            eco: None,
+            opening_name: None,
+            master_games: 500,
+            white_wins: 200,
+            draws: 150,
+            black_wins: 150,
+        };
+        store.insert_opening_node(&parent).unwrap();
+        store.insert_opening_node(&child).unwrap();
+        let mut updated_parent = parent;
+        updated_parent.eco = Some("C20".to_string());
+        store.insert_opening_node(&updated_parent).unwrap();
+        let roots = store.get_children(None).unwrap();
+        assert_eq!(roots[0].eco.as_deref(), Some("C20"));
+    }
+
+    #[test]
+    fn eval_cp_round_trip_and_migration() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        store.run_migrations().unwrap();
+
+        store
+            .insert_game(&GameRecord {
+                id: "g_eval".to_string(),
+                source: "pgn".to_string(),
+                white: "You".to_string(),
+                black: "Opp".to_string(),
+                result: Some("1-0".to_string()),
+                eco: Some("C20".to_string()),
+                pgn: "1. e4 e5".to_string(),
+                played_at: Some("2026-07-15".to_string()),
+            })
+            .unwrap();
+
+        let mut pos = PositionRecord {
+            id: "g_eval_1".to_string(),
+            game_id: "g_eval".to_string(),
+            ply: 1,
+            fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string(),
+            played_move: "e2e4".to_string(),
+            centipawn_loss: Some(12),
+            mistake_class: Some("Good".to_string()),
+            best_move: Some("e2e4".to_string()),
+            tactical_theme: None,
+            tactical_note: None,
+            eval_cp: Some(35),
+        };
+        store.insert_position(&pos).unwrap();
+        let fetched = store.get_positions_for_game("g_eval").unwrap();
+        assert_eq!(fetched.len(), 1);
+        assert_eq!(fetched[0].eval_cp, Some(35));
+
+        pos.eval_cp = Some(-180);
+        store.insert_position(&pos).unwrap();
+        let updated = store.get_positions_for_game("g_eval").unwrap();
+        assert_eq!(updated[0].eval_cp, Some(-180));
+    }
+
+    #[test]
+    fn review_due_and_undiscovered_move_counts() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+
+        let n1 = store
+            .ensure_repertoire_node("n1 w - - 0 1", "White")
+            .unwrap();
+        let n2 = store
+            .ensure_repertoire_node("n2 b - - 0 1", "White")
+            .unwrap();
+        let n3 = store
+            .ensure_repertoire_node("n3 w - - 0 1", "White")
+            .unwrap();
+        let n4 = store
+            .ensure_repertoire_node("n4 b - - 0 1", "White")
+            .unwrap();
+        let n5 = store
+            .ensure_repertoire_node("n5 b - - 0 1", "White")
+            .unwrap();
+
+        // 1. Undiscovered user move
+        let (_undisc, _) = store
+            .insert_repertoire_move(n1, n2, "e2e4", "e4", true, "manual")
+            .unwrap();
+        // 2. Opponent move (never counted)
+        let (_opp, _) = store
+            .insert_repertoire_move(n2, n3, "e7e5", "e5", false, "manual")
+            .unwrap();
+        // 3. Reviewed + due today (via srs_reps > 0)
+        let (rev_due, _) = store
+            .insert_repertoire_move(n3, n4, "g1f3", "Nf3", true, "manual")
+            .unwrap();
+        store
+            .update_repertoire_move_srs(rev_due, 2.0, 2.5, 1, "2026-07-10")
+            .unwrap();
+        // 4. Reviewed via FSRS (reps == 0 after Again, but fsrs_last_review set + due today)
+        let (fsrs_again, _) = store
+            .insert_repertoire_move(n3, n5, "f1c4", "Bc4", true, "manual")
+            .unwrap();
+        store
+            .update_repertoire_move_fsrs(fsrs_again, 0.5, 6.0, "2026-07-09", 0, "2026-07-10")
+            .unwrap();
+        // 5. Reviewed + scheduled in future (neither due nor undiscovered)
+        let (future, _) = store
+            .insert_repertoire_move(n1, n4, "d2d4", "d4", true, "manual")
+            .unwrap();
+        store
+            .update_repertoire_move_srs(future, 10.0, 2.5, 2, "2026-07-25")
+            .unwrap();
+        // 6. Mistake-source user move (excluded from both counts)
+        let (_mistake, _) = store
+            .insert_repertoire_move(n1, n5, "c2c4", "c4", true, "mistake")
+            .unwrap();
+
+        assert_eq!(store.get_undiscovered_move_count().unwrap(), 1);
+        assert_eq!(store.get_review_due_move_count("2026-07-10").unwrap(), 2);
+        // Backward-compatible count includes undiscovered + review-due (excludes mistake & future)
+        assert_eq!(
+            store.get_due_repertoire_move_count("2026-07-10").unwrap(),
+            3
+        );
+    }
+
+    #[test]
+    fn smart_session_lines_ranks_weak_due_learning_undiscovered_and_mistakes() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+
+        let r = store
+            .ensure_repertoire_node("r w - - 0 1", "White")
+            .unwrap();
+        let a = store
+            .ensure_repertoire_node("a b - - 0 1", "White")
+            .unwrap();
+        let b = store
+            .ensure_repertoire_node("b b - - 0 1", "White")
+            .unwrap();
+        let c = store
+            .ensure_repertoire_node("c b - - 0 1", "White")
+            .unwrap();
+        let d = store
+            .ensure_repertoire_node("d w - - 0 1", "White")
+            .unwrap();
+        let e = store
+            .ensure_repertoire_node("e b - - 0 1", "White")
+            .unwrap();
+        let f = store
+            .ensure_repertoire_node("f b - - 0 1", "White")
+            .unwrap();
+
+        let (m_due, _) = store
+            .insert_repertoire_move(r, a, "e2e4", "e4", true, "manual")
+            .unwrap();
+        let (m_weak, _) = store
+            .insert_repertoire_move(r, b, "d2d4", "d4", true, "manual")
+            .unwrap();
+        let (m_learn1, _) = store
+            .insert_repertoire_move(r, c, "c2c4", "c4", true, "manual")
+            .unwrap();
+        let (m_learn_opp, _) = store
+            .insert_repertoire_move(c, d, "e7e5", "e5", false, "manual")
+            .unwrap();
+        let (m_learn2, _) = store
+            .insert_repertoire_move(d, e, "b1c3", "Nc3", true, "manual")
+            .unwrap();
+        let (m_undisc, _) = store
+            .insert_repertoire_move(r, f, "g1f3", "Nf3", true, "manual")
+            .unwrap();
+
+        store
+            .insert_course(&CourseRecord {
+                id: "c_open".to_string(),
+                title: "Openings".to_string(),
+                description: String::new(),
+                side: "White".to_string(),
+                source: "personal".to_string(),
+                tags: String::new(),
+                thumbnail_fen: String::new(),
+            })
+            .unwrap();
+        store
+            .insert_course_chapter(&CourseChapterRecord {
+                id: "ch_open".to_string(),
+                course_id: "c_open".to_string(),
+                title: "Main".to_string(),
+                description: String::new(),
+                sort_order: 0,
+            })
+            .unwrap();
+
+        for (id, title, order, moves) in [
+            ("l_due", "Due Line", 0, vec![(m_due, 0, true)]),
+            ("l_weak", "Weak Line", 1, vec![(m_weak, 0, true)]),
+            (
+                "l_learning",
+                "Learning Line",
+                2,
+                vec![
+                    (m_learn1, 0, true),
+                    (m_learn_opp, 1, false),
+                    (m_learn2, 2, true),
+                ],
+            ),
+            (
+                "l_undisc",
+                "Undiscovered Line",
+                3,
+                vec![(m_undisc, 0, true)],
+            ),
+        ] {
+            store
+                .insert_course_line(&CourseLineRecord {
+                    id: id.to_string(),
+                    chapter_id: "ch_open".to_string(),
+                    title: title.to_string(),
+                    description: String::new(),
+                    root_node_id: r,
+                    sort_order: order,
+                    pgn: None,
+                })
+                .unwrap();
+            store.set_course_line_moves(id, &moves).unwrap();
+        }
+
+        // l_due -> Review Due
+        store
+            .update_repertoire_move_srs(m_due, 1.0, 2.5, 1, "2026-07-10")
+            .unwrap();
+        // l_weak -> Weak (attempted + 2 failures)
+        store
+            .update_repertoire_move_srs(m_weak, 1.0, 2.5, 1, "2026-07-20")
+            .unwrap();
+        add_review_event(&mut store, "sw1", m_weak, 1, "drill", "2026-07-08");
+        add_review_event(&mut store, "sw2", m_weak, 1, "drill", "2026-07-09");
+        // l_learning -> Learning (first move passed, second still unattempted)
+        store
+            .update_repertoire_move_srs(m_learn1, 1.0, 2.5, 1, "2026-07-20")
+            .unwrap();
+
+        // Add a mistake course line
+        let m_ch = store.ensure_mistake_course_chapter("White").unwrap();
+        let (m_err, _) = store
+            .insert_repertoire_move(r, e, "b2b3", "b3", true, "mistake")
+            .unwrap();
+        store
+            .insert_course_line(&CourseLineRecord {
+                id: "l_mistake".to_string(),
+                chapter_id: m_ch,
+                title: "Blunder Fix".to_string(),
+                description: String::new(),
+                root_node_id: r,
+                sort_order: 0,
+                pgn: None,
+            })
+            .unwrap();
+        store
+            .set_course_line_moves("l_mistake", &[(m_err, 0, true)])
+            .unwrap();
+
+        let review = store
+            .get_smart_session_lines(Some("c_open"), "review_due", "2026-07-10", 10)
+            .unwrap();
+        assert_eq!(review, vec!["l_weak".to_string(), "l_due".to_string()]);
+
+        let learn = store
+            .get_smart_session_lines(Some("c_open"), "learn_new", "2026-07-10", 10)
+            .unwrap();
+        assert_eq!(
+            learn,
+            vec!["l_learning".to_string(), "l_undisc".to_string()]
+        );
+
+        let limited = store
+            .get_smart_session_lines(Some("c_open"), "learn_new", "2026-07-10", 1)
+            .unwrap();
+        assert_eq!(limited, vec!["l_learning".to_string()]);
+
+        let mistakes = store
+            .get_smart_session_lines(None, "mistakes", "2026-07-10", 10)
+            .unwrap();
+        assert_eq!(mistakes, vec!["l_mistake".to_string()]);
+
+        assert!(store
+            .get_smart_session_lines(None, "unknown_mode", "2026-07-10", 10)
+            .is_err());
+    }
+
+    #[test]
+    fn rename_course_updates_title_and_validates() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let root = store
+            .ensure_repertoire_node("root w - - 0 1", "White")
+            .unwrap();
+        let (course, _, _) = add_test_course(&mut store, root);
+
+        assert!(store
+            .rename_course(&course.id, "  Vienna Gambit  ")
+            .unwrap());
+        assert_eq!(
+            store.get_course(&course.id).unwrap().unwrap().title,
+            "Vienna Gambit"
+        );
+        assert!(!store.rename_course("nonexistent", "Title").unwrap());
+        assert!(store.rename_course(&course.id, "   ").is_err());
+    }
+
+    #[test]
+    fn get_next_puzzle_matching_theme_maps_hints_and_falls_back() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+
+        store
+            .insert_puzzle(&PuzzleRecord {
+                id: "p_br".to_string(),
+                fen: "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1".to_string(),
+                solution_uci: "e1e8".to_string(),
+                theme: "backRankMate middlegame".to_string(),
+                difficulty: 1200,
+            })
+            .unwrap();
+        store
+            .insert_puzzle(&PuzzleRecord {
+                id: "p_fork".to_string(),
+                fen: "r1bqkb1r/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"
+                    .to_string(),
+                solution_uci: "d8f6".to_string(),
+                theme: "fork short".to_string(),
+                difficulty: 1300,
+            })
+            .unwrap();
+
+        let br = store
+            .get_next_puzzle_matching_theme(1500, Some("back_rank_weakness"), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(br.id, "p_br");
+
+        let fk = store
+            .get_next_puzzle_matching_theme(1500, Some("fork"), None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(fk.id, "p_fork");
+
+        // Excluding the only matching back-rank puzzle falls back to another puzzle.
+        let fb = store
+            .get_next_puzzle_matching_theme(1500, Some("back_rank_weakness"), Some("p_br"))
+            .unwrap()
+            .unwrap();
+        assert_eq!(fb.id, "p_fork");
+
+        // Unmatched theme falls back to any eligible puzzle.
+        let any = store
+            .get_next_puzzle_matching_theme(1500, Some("smothered"), None)
+            .unwrap();
+        assert!(any.is_some());
+    }
+
+    #[test]
+    fn puzzle_getters_and_review_events_by_type_order() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        for id in ["b", "a"] {
+            store
+                .insert_puzzle(&PuzzleRecord {
+                    id: id.into(),
+                    fen: "8/8/8/8/8/8/8/K6k w - - 0 1".into(),
+                    solution_uci: "a1a2".into(),
+                    theme: "t".into(),
+                    difficulty: 1200,
+                })
+                .unwrap();
+        }
+        let all = store.get_all_puzzles().unwrap();
+        assert_eq!(
+            all.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
+            ["a", "b"]
+        );
+        assert!(store.get_puzzle("a").unwrap().is_some());
+        assert!(store.get_puzzle("zzz").unwrap().is_none());
+
+        let ev = |id: &str, ty: &str, at: &str| ReviewEventRecord {
+            id: id.into(),
+            user_id: "u".into(),
+            target_type: ty.into(),
+            target_id: "a".into(),
+            rating: 3,
+            source: "t".into(),
+            course_id: None,
+            line_id: None,
+            move_id: None,
+            created_at: at.into(),
+        };
+        store
+            .insert_review_event(&ev("e2", "puzzle", "2026-02-01"))
+            .unwrap();
+        store
+            .insert_review_event(&ev("e1", "puzzle", "2026-01-01T10:00:00Z"))
+            .unwrap();
+        store
+            .insert_review_event(&ev("e3", "puzzle", "2026-02-01"))
+            .unwrap();
+        store
+            .insert_review_event(&ev("x", "repertoire_move", "2026-01-01"))
+            .unwrap();
+        let got = store.get_review_events_by_type("puzzle").unwrap();
+        assert_eq!(
+            got.iter().map(|e| e.id.as_str()).collect::<Vec<_>>(),
+            ["e1", "e2", "e3"]
+        );
+    }
+
+    #[test]
+    fn opening_tree_children_for_fen_uses_normalized_match() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        assert_eq!(store.opening_tree_count().unwrap(), 0);
+        let mk = |id: &str, parent: Option<&str>, uci: &str, fen: &str, games: i64| OpeningNode {
+            id: id.into(),
+            parent_id: parent.map(str::to_string),
+            move_uci: uci.into(),
+            move_san: uci.into(),
+            fen: fen.into(),
+            eco: None,
+            opening_name: None,
+            master_games: games,
+            white_wins: 0,
+            draws: 0,
+            black_wins: 0,
+        };
+        let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        store
+            .insert_opening_node(&mk("r1", None, "e2e4", after_e4, 10))
+            .unwrap();
+        store
+            .insert_opening_node(&mk("r2", None, "d2d4", "x b - - 0 1", 20))
+            .unwrap();
+        store
+            .insert_opening_node(&mk("c1", Some("r1"), "e7e5", "y w - - 0 2", 5))
+            .unwrap();
+        assert_eq!(store.opening_tree_count().unwrap(), 3);
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 3 7";
+        let roots = store.get_opening_tree_children_for_fen(start).unwrap();
+        assert_eq!(
+            roots.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+            ["r2", "r1"]
+        );
+        let deeper = store
+            .get_opening_tree_children_for_fen(
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 9 9",
+            )
+            .unwrap();
+        assert_eq!(deeper.len(), 1);
+        assert_eq!(deeper[0].move_uci, "e7e5");
+        // Case-sensitive: swapped piece case must not match.
+        assert!(store
+            .get_opening_tree_children_for_fen(
+                "RNBQKBNR/PPPPPPPP/8/8/4p3/8/pppp1ppp/rnbqkbnr b KQkq e3 0 1"
+            )
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn weighted_opponent_moves_and_course_scope_filtering() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        store.run_migrations().unwrap();
+
+        let start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+        let after_e5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+        let after_c5 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2";
+
+        let n_start = store.ensure_repertoire_node(start, "White").unwrap();
+        let n_e4 = store.ensure_repertoire_node(after_e4, "White").unwrap();
+        let n_e5 = store.ensure_repertoire_node(after_e5, "White").unwrap();
+        let n_c5 = store.ensure_repertoire_node(after_c5, "White").unwrap();
+
+        let (m_e4, _) = store
+            .insert_repertoire_move(n_start, n_e4, "e2e4", "e4", true, "manual")
+            .unwrap();
+        let (m_e5, _) = store
+            .insert_repertoire_move(n_e4, n_e5, "e7e5", "e5", false, "manual")
+            .unwrap();
+        let (m_c5, _) = store
+            .insert_repertoire_move(n_e4, n_c5, "c7c5", "c5", false, "manual")
+            .unwrap();
+
+        // Course 1 (Vienna): 2 lines passing through 1...e5
+        store
+            .insert_course(&CourseRecord {
+                id: "c-vienna".into(),
+                title: "Vienna".into(),
+                description: String::new(),
+                side: "White".into(),
+                source: "personal".into(),
+                tags: String::new(),
+                thumbnail_fen: start.into(),
+            })
+            .unwrap();
+        store
+            .insert_course_chapter(&CourseChapterRecord {
+                id: "ch-v".into(),
+                course_id: "c-vienna".into(),
+                title: "Main".into(),
+                description: String::new(),
+                sort_order: 0,
+            })
+            .unwrap();
+        for lid in ["l-v1", "l-v2"] {
+            store
+                .insert_course_line(&CourseLineRecord {
+                    id: lid.into(),
+                    chapter_id: "ch-v".into(),
+                    title: lid.into(),
+                    description: String::new(),
+                    root_node_id: n_start,
+                    sort_order: 0,
+                    pgn: None,
+                })
+                .unwrap();
+            store
+                .set_course_line_moves(lid, &[(m_e4, 0, true), (m_e5, 1, false)])
+                .unwrap();
+        }
+
+        // Course 2 (Anti-Sicilian): 1 line passing through 1...c5
+        store
+            .insert_course(&CourseRecord {
+                id: "c-sic".into(),
+                title: "Anti-Sicilian".into(),
+                description: String::new(),
+                side: "White".into(),
+                source: "personal".into(),
+                tags: String::new(),
+                thumbnail_fen: start.into(),
+            })
+            .unwrap();
+        store
+            .insert_course_chapter(&CourseChapterRecord {
+                id: "ch-s".into(),
+                course_id: "c-sic".into(),
+                title: "Main".into(),
+                description: String::new(),
+                sort_order: 0,
+            })
+            .unwrap();
+        store
+            .insert_course_line(&CourseLineRecord {
+                id: "l-s1".into(),
+                chapter_id: "ch-s".into(),
+                title: "l-s1".into(),
+                description: String::new(),
+                root_node_id: n_start,
+                sort_order: 0,
+                pgn: None,
+            })
+            .unwrap();
+        store
+            .set_course_line_moves("l-s1", &[(m_e4, 0, true), (m_c5, 1, false)])
+            .unwrap();
+
+        // All courses weighted: e5 has weight 2, c5 has weight 1
+        let all = store
+            .get_weighted_opponent_moves(after_e4, "White", None)
+            .unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].0.uci, "e7e5");
+        assert_eq!(all[0].1, 2);
+        assert_eq!(all[1].0.uci, "c7c5");
+        assert_eq!(all[1].1, 1);
+
+        // Course-scoped to Vienna: ONLY e5 (weight 2) is returned
+        let vienna_only = store
+            .get_weighted_opponent_moves(after_e4, "White", Some("c-vienna"))
+            .unwrap();
+        assert_eq!(vienna_only.len(), 1);
+        assert_eq!(vienna_only[0].0.uci, "e7e5");
+        assert_eq!(vienna_only[0].1, 2);
+
+        // Course-scoped moves at startpos for Vienna returns e2e4
+        let vienna_start = store
+            .get_repertoire_moves_for_course(start, "White", "c-vienna")
+            .unwrap();
+        assert_eq!(vienna_start.len(), 1);
+        assert_eq!(vienna_start[0].uci, "e2e4");
     }
 }

@@ -1,0 +1,230 @@
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { CourseTargetEntry } from "structs.slint";
+import { ChessBoard } from "board.slint";
+import { CourseTargetPicker } from "widgets.slint";
+import { LiveAnalysisPanel } from "analysis_panel.slint";
+import { ExplorerPanel } from "explorer_panel.slint";
+import { LiveLineEntry, ExplorerMoveEntry } from "structs.slint";
+
+// BuilderPage: extracted from the original single-file UI.
+export component BuilderPage inherits HorizontalLayout {
+    in-out property <[string]> builder-board-pieces;
+    in-out property <string> builder-color;
+    in-out property <int> builder-last-move-from;
+    in-out property <int> builder-last-move-to;
+    in-out property <[bool]> builder-legal-targets;
+    in-out property <string> builder-line-name;
+    in-out property <string> builder-moves;
+    in-out property <bool> builder-promotion-open;
+    in-out property <int> builder-selected-square;
+    in-out property <string> builder-target-chapter-id;
+    in-out property <[CourseTargetEntry]> course-targets;
+    in-out property <bool> promotion-is-white;
+    in-out property <string> tree-status;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> board-max-size: 480px;
+    // Live analysis + opening explorer
+    in property <[LiveLineEntry]> live-lines;
+    in property <string> live-status;
+    in-out property <bool> builder-explore-enabled;
+    callback builder-explore-toggled(bool);
+    callback live-line-clicked(string);
+    in property <[ExplorerMoveEntry]> explorer-moves;
+    in property <string> explorer-status;
+    in property <string> explorer-opening-name;
+    callback explorer-play-move(string);
+    callback explorer-adopt-move(string);
+    callback adopt-explorer(string);
+    callback build-opening-tree();
+    callback builder-choose-promotion(string);
+    callback builder-click-square(int);
+    callback builder-reset();
+    callback builder-save-line();
+    callback builder-set-color(string);
+    callback builder-undo();
+    callback suggest-pgn-lines();
+
+    spacing: 16px;
+    padding: 0px;
+
+    // Left: board + controls (auto-capped, zero scrollbar)
+    VerticalLayout {
+        min-width: 340px;
+        max-width: max(480px, root.board-max-size);
+        horizontal-stretch: 1;
+        spacing: 10px;
+
+        // Color picker
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Train as:"; color: #a1a1aa; font-size: 13px; vertical-alignment: center; }
+            Rectangle {
+                width: 80px; height: 32px;
+                background: root.builder-color == "White" ? #6d28d9 : #27272a;
+                border-radius: 6px;
+                TouchArea { clicked => { root.builder-set-color("White"); } }
+                Text { text: "White"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Rectangle {
+                width: 80px; height: 32px;
+                background: root.builder-color == "Black" ? #6d28d9 : #27272a;
+                border-radius: 6px;
+                TouchArea { clicked => { root.builder-set-color("Black"); } }
+                Text { text: "Black"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+
+        // 8×8 board
+        ChessBoard {
+            max-board-size: root.board-max-size;
+            pieces: root.builder-board-pieces;
+            selected-square: root.builder-selected-square;
+            last-move-from: root.builder-last-move-from;
+            last-move-to: root.builder-last-move-to;
+            legal-targets: root.builder-legal-targets;
+            flipped: root.builder-color == "Black";
+            highlight-color: #7c3aed;
+            show-promotion: root.builder-promotion-open;
+            promotion-white: root.promotion-is-white;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            square-clicked(index) => { root.builder-click-square(index); }
+            promotion-selected(piece) => { root.builder-choose-promotion(piece); }
+        }
+
+        // Undo / Reset buttons
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                height: 36px; border-radius: 6px; background: #374151;
+                TouchArea { clicked => { root.builder-undo(); } }
+                Text { text: "Undo"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            Rectangle {
+                height: 36px; border-radius: 6px; background: #374151;
+                TouchArea { clicked => { root.builder-reset(); } }
+                Text { text: "Reset"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+    }
+
+    // Right: explorer + live analysis + line name + move list + save + PGN suggest
+    ScrollView {
+        horizontal-stretch: 1;
+        min-width: 340px;
+    VerticalLayout {
+        spacing: 12px;
+        alignment: start;
+
+        ExplorerPanel {
+            height: 230px;
+            moves: root.explorer-moves;
+            status: root.explorer-status;
+            opening-name: root.explorer-opening-name;
+            play-move(uci) => { root.explorer-play-move(uci); }
+            adopt-move(uci) => { root.explorer-adopt-move(uci); }
+        }
+
+        LiveAnalysisPanel {
+            min-width: 0px;
+            lines: root.live-lines;
+            status: root.live-status;
+            enabled <=> root.builder-explore-enabled;
+            toggled(on) => { root.builder-explore-toggled(on); }
+            line-clicked(uci) => { root.live-line-clicked(uci); }
+        }
+
+        Text { text: "Course / Chapter"; color: #a1a1aa; font-size: 12px; }
+        CourseTargetPicker {
+            targets: root.course-targets;
+            selected-id: root.builder-target-chapter-id;
+            side: root.builder-color;
+            choose(id) => { root.builder-target-chapter-id = id; }
+        }
+
+        Text { text: "Line Name"; color: #a1a1aa; font-size: 12px; }
+        LineEdit {
+            height: 36px;
+            placeholder-text: "e.g. Ruy Lopez — White";
+            text <=> root.builder-line-name;
+        }
+
+        Text { text: "Moves Staged"; color: #a1a1aa; font-size: 12px; }
+        Rectangle {
+            height: 120px;
+            background: #1c1c1e;
+            border-radius: 8px;
+            border-color: #3f3f46;
+            border-width: 1px;
+            ScrollView {
+                VerticalLayout {
+                    padding: 8px;
+                    alignment: start;
+                    Text {
+                        text: root.builder-moves == "" ? "Play moves on the board…" : root.builder-moves;
+                        color: root.builder-moves == "" ? #71717a : #e4e4e7;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+
+        // Save button
+        Rectangle {
+            height: 42px;
+            background: @linear-gradient(90deg, #6d28d9, #4f46e5);
+            border-radius: 8px;
+            TouchArea { clicked => { root.builder-save-line(); } }
+            Text {
+                text: "Save Line to Repertoire";
+                color: white;
+                font-size: 14px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        // Suggest from PGN
+        Rectangle {
+            height: 36px;
+            background: #27272a;
+            border-radius: 8px;
+            TouchArea { clicked => { root.suggest-pgn-lines(); } }
+            Text {
+                text: "Suggest Lines from Last PGN";
+                color: #a78bfa;
+                font-size: 13px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            height: 36px;
+            background: #27272a;
+            border-radius: 8px;
+            TouchArea { clicked => { root.adopt-explorer(root.builder-color); } }
+            Text {
+                text: "Adopt Master Lines from Current Position";
+                color: #a78bfa; font-size: 13px;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        Rectangle {
+            height: 36px;
+            background: #27272a;
+            border-radius: 8px;
+            TouchArea { clicked => { root.build-opening-tree(); } }
+            Text {
+                text: "Build Master Opening Tree (BFS)";
+                color: #a78bfa; font-size: 13px;
+                horizontal-alignment: center; vertical-alignment: center;
+            }
+        }
+        Text { text: root.tree-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
+    }
+    }
+}

@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="52%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#042f2e"/>
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="0.5" cy="0.48" r="0.52">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.45"/>
+      <stop offset="58%" stop-color="#0891b2" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#090d16" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="chassis" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="50%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#b45309"/>
+    </linearGradient>
+    <linearGradient id="visor" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#06b6d4"/>
+      <stop offset="50%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#06b6d4"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#cyanGlow)"/>
+    <!-- Precision cyan HUD orbital ring & circuit traces -->
+    <circle cx="60" cy="58" r="46" fill="none" stroke="#22d3ee" stroke-width="1" stroke-dasharray="6 5" opacity="0.35"/>
+    <g stroke="#22d3ee" stroke-width="1.2" fill="none" opacity="0.45">
+      <path d="M10 26 L24 26 L32 34"/>
+      <path d="M110 26 L96 26 L88 34"/>
+      <path d="M10 92 L24 92 L32 84"/>
+      <path d="M110 92 L96 92 L88 84"/>
+    </g>
+    <circle cx="10" cy="26" r="2" fill="#fbbf24"/>
+    <circle cx="110" cy="26" r="2" fill="#fbbf24"/>
+    <circle cx="10" cy="92" r="2" fill="#22d3ee"/>
+    <circle cx="110" cy="92" r="2" fill="#22d3ee"/>
+    <!-- Sleek obsidian-gold droid shoulders & neural core -->
+    <path d="M14 122 C18 93 36 85 60 85 C84 85 102 93 106 122 Z" fill="url(#chassis)" stroke="#475569" stroke-width="1.4"/>
+    <path d="M32 89 L60 108 L88 89" fill="none" stroke="url(#gold)" stroke-width="2.2"/>
+    <polygon points="60,97 68,107 60,117 52,107" fill="#090d16" stroke="#22d3ee" stroke-width="1.6"/>
+    <polygon points="60,101 64.5,107 60,113 55.5,107" fill="#67e8f9"/>
+    <!-- Articulated neck struts -->
+    <rect x="52" y="75" width="16" height="12" rx="3" fill="#0f172a" stroke="#fbbf24" stroke-width="1.1"/>
+    <!-- Sensor side audio pods -->
+    <rect x="27" y="47" width="8" height="20" rx="3.5" fill="url(#gold)"/>
+    <rect x="85" y="47" width="8" height="20" rx="3.5" fill="url(#gold)"/>
+    <!-- Sleek obsidian droid head chassis -->
+    <path d="M35 42 C35 26 46 21 60 21 C74 21 85 26 85 42 L83 66 C81 76 72 81 60 81 C48 81 39 76 37 66 Z" fill="url(#chassis)" stroke="url(#gold)" stroke-width="1.8"/>
+    <!-- Crown antenna / analytical chess-king finial -->
+    <rect x="58.2" y="10" width="3.6" height="12" rx="1.5" fill="url(#gold)"/>
+    <rect x="54.5" y="13.5" width="11" height="3.2" rx="1.2" fill="url(#gold)"/>
+    <!-- Forehead gold analytical chevron -->
+    <path d="M46 31 L60 36 L74 31" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Glowing cyan optical visor faceplate -->
+    <rect x="39" y="44" width="42" height="19" rx="7" fill="#090d16" stroke="#22d3ee" stroke-width="1.5"/>
+    <!-- Expressive glowing cyan analytical eyes -->
+    <rect x="44" y="50" width="12" height="7" rx="3.5" fill="url(#visor)"/>
+    <rect x="64" y="50" width="12" height="7" rx="3.5" fill="url(#visor)"/>
+    <circle cx="51" cy="53.5" r="2" fill="#ffffff"/>
+    <circle cx="71" cy="53.5" r="2" fill="#ffffff"/>
+    <!-- Vocalizer waveform bar -->
+    <line x1="50" y1="71" x2="70" y2="71" stroke="#22d3ee" stroke-width="2" stroke-linecap="round"/>
+    <line x1="54" y1="74.5" x2="66" y2="74.5" stroke="#fbbf24" stroke-width="1.4" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#22d3ee" stroke-opacity="0.7" stroke-width="2"/>
+</svg>

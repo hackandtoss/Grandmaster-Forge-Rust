@@ -1,0 +1,145 @@
+import { Button, ScrollView, TextEdit } from "std-widgets.slint";
+import { CourseTargetEntry } from "structs.slint";
+import { CourseTargetPicker, EngineSection } from "widgets.slint";
+
+// ImportPage: extracted from the original single-file UI.
+export component ImportPage inherits ScrollView {
+    in-out property <[CourseTargetEntry]> course-targets;
+    in-out property <string> import-side;
+    in-out property <string> import-status;
+    in-out property <string> import-target-chapter-id;
+    in property <string> engine-status-text;
+    in property <string> engine-path;
+    in property <bool> engine-is-mock;
+    in property <bool> console-visible: false;
+    in property <bool> console-on-startup: false;
+    callback engine-rescan();
+    callback toggle-console();
+    callback toggle-console-startup();
+    callback import-lines(string, string);
+    callback sync-studies(string);
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 14px;
+        alignment: start;
+    Text { text: "Import Repertoire Lines"; color: #ffffff; font-size: 18px; font-weight: 700; }
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: "Repertoire side:"; color: #a1a1aa; font-size: 13px; vertical-alignment: center; }
+        Rectangle {
+            width: 80px; height: 32px;
+            background: root.import-side == "White" ? #6d28d9 : #27272a;
+            border-radius: 6px;
+            TouchArea { clicked => { root.import-side = "White"; root.import-target-chapter-id = ""; } }
+            Text { text: "White"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Rectangle {
+            width: 80px; height: 32px;
+            background: root.import-side == "Black" ? #6d28d9 : #27272a;
+            border-radius: 6px;
+            TouchArea { clicked => { root.import-side = "Black"; root.import-target-chapter-id = ""; } }
+            Text { text: "Black"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+    Text { text: "Course / Chapter"; color: #a1a1aa; font-size: 12px; }
+    CourseTargetPicker {
+        width: 520px;
+        targets: root.course-targets;
+        selected-id: root.import-target-chapter-id;
+        side: root.import-side;
+        choose(id) => { root.import-target-chapter-id = id; }
+    }
+    import-input := TextEdit {
+        height: 180px;
+        placeholder-text: "Paste PGN here — variations included. Multiple games OK.";
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Button {
+            text: "Import PGN Lines";
+            clicked => { root.import-lines(import-input.text, root.import-side); }
+        }
+        Button {
+            text: "Sync My Lichess Studies";
+            clicked => { root.sync-studies(root.import-side); }
+        }
+    }
+    Text { text: root.import-status; color: #a78bfa; font-size: 13px; }
+
+    EngineSection {
+        width: 520px;
+        status-text: root.engine-status-text;
+        path: root.engine-path;
+        is-mock: root.engine-is-mock;
+        rescan => { root.engine-rescan(); }
+    }
+
+    // Optional Windows Debug Console Diagnostics Card
+    Rectangle {
+        width: 520px;
+        background: #1a1a1e;
+        border-radius: 8px;
+        border-color: #27272a;
+        border-width: 1px;
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                alignment: space-between;
+                Text {
+                    text: "Debug Console";
+                    color: #ffffff;
+                    font-size: 14px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: root.console-visible ? "Visible" : "Hidden (default)";
+                    color: root.console-visible ? #34d399 : #71717a;
+                    font-size: 11px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                text: "Hidden by default on launch. Open anytime to inspect sync, engine, and diagnostic logs (or launch with --console).";
+                color: #a1a1aa;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: root.console-visible ? "Hide Debug Console" : "Show Debug Console";
+                    clicked => { root.toggle-console(); }
+                }
+                Rectangle {
+                    height: 30px;
+                    width: 170px;
+                    border-radius: 6px;
+                    background: root.console-on-startup ? #2b3240 : #14161b;
+                    border-width: 1px;
+                    border-color: root.console-on-startup ? #eab308 : #2f3542;
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.toggle-console-startup(); }
+                    }
+                    Text {
+                        text: root.console-on-startup ? "✓ Show on Startup" : "Show on Startup: Off";
+                        color: root.console-on-startup ? #fde047 : #a1a1aa;
+                        font-size: 11px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+    }
+}

@@ -18,6 +18,9 @@ PROJECT_TRACKER.md
 *.db
 *.db.bak-*
 
+# Downloaded engine binaries and neural network weights (Stockfish, Lc0, Maia)
+engines/
+
 # OS generated files
 .DS_Store
 .DS_Store?

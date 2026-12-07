@@ -1,0 +1,1140 @@
+import { Button } from "std-widgets.slint";
+import { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry } from "structs.slint";
+import { SidebarButton, EnginePill, IconButton } from "widgets.slint";
+import { GameReviewBrief } from "review_brief.slint";
+import { GameSettingsModal } from "settings_modal.slint";
+import { DashboardPage } from "dashboard_page.slint";
+import { RepertoirePage } from "repertoire_page.slint";
+import { ReviewPage } from "review_page.slint";
+import { BuilderPage } from "builder_page.slint";
+import { ImportPage } from "import_page.slint";
+import { PlayPage } from "play_page.slint";
+import { PuzzlePage } from "puzzle_page.slint";
+import { EndgamePage, EndgameEntry } from "endgame_page.slint";
+
+// Rust-facing structs: re-exported so `slint::include_modules!()` generates them.
+export { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, EndgameEntry }
+
+export component AppWindow inherits Window {
+    title: "Grandmaster Forge";
+    min-width: 1160px;
+    min-height: 700px;
+    background: #121214;
+
+    // Properties for dashboard
+    in-out property <string> rec-mode: "ReviewRecentGame";
+    in-out property <string> rec-reason: "Review your latest game to generate new improvement lines.";
+    in-out property <int> stat-unreviewed: 0;
+    in-out property <int> stat-blunders: 0;
+    in-out property <int> stat-openings: 0;
+    in-out property <int> stat-undiscovered: 0;
+    in-out property <int> stat-rating: 1500;
+    in-out property <string> deviation-summary: "";
+
+    // Lists
+    in-out property <[GameEntry]> games: [];
+    in-out property <[OpeningLineEntry]> opening-lines: [];
+    in-out property <[CourseDetailEntry]> course-detail: [];
+    in-out property <[CourseTargetEntry]> course-targets: [];
+    in-out property <[HistoryEntry]> history: [];
+
+    // Course catalog/detail and shared builder/import target
+    in-out property <string> selected-course-id: "";
+    in-out property <string> selected-course-title: "";
+    in-out property <string> selected-course-progress: "";
+    in-out property <string> course-search: "";
+    in-out property <string> course-side-filter: "All";
+    in-out property <string> new-course-title: "";
+    in-out property <string> new-course-side: "White";
+    in-out property <string> course-action-status: "";
+    in-out property <string> builder-target-chapter-id: "";
+    in-out property <string> import-target-chapter-id: "";
+
+    // Active screen: "dashboard", "repertoire", "review"
+    in-out property <string> active-screen: "dashboard";
+
+    // Active game review details
+    in-out property <string> selected-game-id: "";
+    in-out property <string> selected-game-title: "No Game Selected";
+    in-out property <string> selected-game-start-fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    in-out property <[string]> selected-game-moves: [];
+    in-out property <[string]> selected-game-move-labels: [];
+    in-out property <[string]> selected-game-losses: [];
+    in-out property <[string]> selected-game-classes: [];
+    in-out property <[string]> selected-game-fens: [];
+    in-out property <[string]> selected-game-before-fens: [];
+    in-out property <[string]> selected-game-best-moves: [];
+    in-out property <[string]> selected-game-motifs: [];
+    in-out property <[string]> selected-game-notes: [];
+    in-out property <[int]> selected-game-evals: [];
+    in-out property <[float]> selected-game-eval-heights: [];
+    in-out property <string> selected-game-eval-area: "";
+    in-out property <string> selected-game-eval-line: "";
+    in-out property <[EvalGraphMarker]> selected-game-graph-markers: [];
+    in-out property <[MovePairEntry]> selected-game-move-pairs: [];
+    in-out property <string> review-white-name: "White";
+    in-out property <string> review-white-accuracy: "—";
+    in-out property <string> review-white-elo: "—";
+    in-out property <string> review-black-name: "Black";
+    in-out property <string> review-black-accuracy: "—";
+    in-out property <string> review-black-elo: "—";
+    in-out property <int> review-hint-level: 0;
+    in-out property <int> review-hint-square: -1;
+    in-out property <string> review-hint-arrow: "";
+    in-out property <string> review-hint-text: "";
+    in-out property <bool> review-followup-available: false;
+    in-out property <bool> review-followup-active: false;
+    in-out property <string> review-followup-title: "";
+    in-out property <string> review-followup-line: "";
+    in-out property <string> review-followup-step-label: "";
+    in-out property <string> retry-mistake-side-mode: "mine";
+    in-out property <[string]> selected-game-played-ucis: [];
+    in-out property <[string]> selected-game-best-ucis: [];
+    in-out property <int> selected-move-index: -1;
+    in-out property <string> selected-move-class: "";
+    in-out property <string> selected-move-eval: "";
+    in-out property <string> selected-move-best: "";
+    in-out property <string> selected-move-motif: "";
+    in-out property <string> selected-move-note: "";
+    in-out property <float> review-eval-ratio: 0.5;
+    in-out property <string> review-eval-label: "0.0";
+    in-out property <int> review-last-move-from: -1;
+    in-out property <int> review-last-move-to: -1;
+    in-out property <int> review-selected-square: -1;
+    in-out property <[bool]> review-legal-targets: [];
+    in-out property <string> review-best-arrow: "";
+    in-out property <string> review-played-arrow: "";
+    in-out property <bool> review-promotion-open: false;
+    in-out property <bool> retry-mistake-active: false;
+    in-out property <bool> retry-mistake-wrong-attempt: false;
+    in-out property <string> retry-mistake-status: "";
+    in-out property <int> retry-mistake-ply-index: -1;
+    in-out property <string> pgn-import-text: "";
+    in-out property <string> review-status: "";
+    in-out property <string> engine-notice: "";
+    in-out property <[string]> review-board-pieces: [
+        "r", "n", "b", "q", "k", "b", "n", "r",
+        "p", "p", "p", "p", "p", "p", "p", "p",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "P", "P", "P", "P", "P", "P", "P", "P",
+        "R", "N", "B", "Q", "K", "B", "N", "R"
+    ];
+    in-out property <bool> review-board-flipped: false;
+    in-out property <[string]> review-captured-by-white: [];
+    in-out property <[string]> review-captured-by-black: [];
+    in-out property <string> review-white-material-adv: "";
+    in-out property <string> review-black-material-adv: "";
+    in-out property <bool> review-analyzing: false;
+    in-out property <float> review-analysis-progress: 0.0;
+    in-out property <string> review-analysis-progress-text: "";
+    in-out property <string> review-analysis-done-banner: "";
+    in-out property <string> review-anim-piece: "";
+    in-out property <int> review-anim-from: -1;
+    in-out property <int> review-anim-to: -1;
+    in-out property <float> review-anim-progress: 1.0;
+    in-out property <string> review-anim-rook-piece: "";
+    in-out property <int> review-anim-rook-from: -1;
+    in-out property <int> review-anim-rook-to: -1;
+    in-out property <bool> show-game-review-brief: false;
+    in-out property <string> game-review-game-id: "";
+    in-out property <string> game-review-result-text: "";
+    in-out property <string> game-review-accuracy-text: "";
+    in-out property <string> game-review-coach-summary: "";
+    in-out property <[ReviewStatEntry]> game-review-stats: [];
+    callback game-review-open();
+    callback game-review-deep();
+    callback game-review-close();
+    callback show-game-review-brief-for(string);
+    callback review-toggle-flip();
+    callback review-start-retry-mistakes();
+    callback review-start-retry-opponent();
+    callback review-retry-try-again();
+    callback review-next-mistake();
+    callback review-next-key-move();
+    callback review-exit-retry();
+    callback review-request-hint();
+    callback review-show-followup();
+    callback review-followup-prev();
+    callback review-followup-next();
+    callback review-followup-exit();
+    callback review-click-square(int);
+    callback review-choose-promotion(string);
+
+    // Interactive board pieces (64 strings) for Repertoire Drills
+    in-out property <[string]> board-pieces: [
+        "r", "n", "b", "q", "k", "b", "n", "r",
+        "p", "p", "p", "p", "p", "p", "p", "p",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "P", "P", "P", "P", "P", "P", "P", "P",
+        "R", "N", "B", "Q", "K", "B", "N", "R"
+    ];
+    in-out property <int> board-selected-square: -1;
+    in-out property <int> drill-last-move-from: -1;
+    in-out property <int> drill-last-move-to: -1;
+    in-out property <[bool]> drill-legal-targets: [];
+    in-out property <bool> drill-board-flipped: false;
+
+    // Drill state
+    in-out property <string> drill-line-id: "";
+    in-out property <string> drill-name: "";
+    in-out property <string> drill-instructions: "Select a line to drill.";
+    in-out property <string> drill-coach-guidance: "";
+    in-out property <int> drill-hint-level: 0;
+    in-out property <int> drill-hint-square: -1;
+    in-out property <string> drill-hint-arrow: "";
+    in-out property <string> drill-anim-piece: "";
+    in-out property <int> drill-anim-from: -1;
+    in-out property <int> drill-anim-to: -1;
+    in-out property <float> drill-anim-progress: 1.0;
+    in-out property <string> drill-anim-rook-piece: "";
+    in-out property <int> drill-anim-rook-from: -1;
+    in-out property <int> drill-anim-rook-to: -1;
+    in-out property <string> drill-session-banner: "";
+    in-out property <bool> drill-active: false;
+
+    // Status / analysis properties
+    in-out property <string> weakness-summary: "";
+    in-out property <string> lichess-username: "";
+    in-out property <string> chesscom-username: "";
+    in-out property <string> sync-status: "Not synced";
+    in-out property <string> chesscom-sync-status: "Not synced";
+    in-out property <string> tree-status: "";
+    // Global board, piece & gameplay settings preferences
+    in-out property <string> board-theme: "classic";
+    in-out property <string> piece-set: "classic";
+    in-out property <int> board-size-px: 480;
+    in-out property <int> deep-review-depth: 20;
+    in-out property <bool> show-settings-modal: false;
+    in-out property <bool> show-eval-bar: true;
+    in-out property <bool> show-review-arrows: false;
+    in-out property <bool> hints-enabled: true;
+    in-out property <bool> sound-enabled: true;
+    in-out property <bool> console-visible: false;
+    in-out property <bool> console-on-startup: false;
+    in-out property <string> coach-avatar: "coach_grandmaster";
+    in-out property <string> date-format: "DD/MM/YY";
+    in-out property <string> time-format: "12h";
+    callback set-board-theme(string);
+    callback set-piece-set(string);
+    callback adjust-board-size(int);
+    callback set-deep-review-depth(int);
+    callback set-coach-avatar(string);
+    callback set-date-format(string);
+    callback set-time-format(string);
+    callback toggle-show-eval-bar();
+    callback toggle-show-review-arrows();
+    callback toggle-hints-enabled();
+    callback toggle-sound-enabled();
+    callback toggle-console();
+    callback toggle-console-startup();
+
+    // Repertoire builder state
+    in-out property <string> builder-fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+    in-out property <string> builder-moves: "";
+    in-out property <string> builder-color: "White";
+    in-out property <string> builder-line-name: "";
+    in-out property <int> builder-selected-square: -1;
+    in-out property <int> builder-last-move-from: -1;
+    in-out property <int> builder-last-move-to: -1;
+    in-out property <[bool]> builder-legal-targets: [];
+    in-out property <[string]> builder-board-pieces: [
+        "r","n","b","q","k","b","n","r",
+        "p","p","p","p","p","p","p","p",
+        "","","","","","","","",
+        "","","","","","","","",
+        "","","","","","","","",
+        "","","","","","","","",
+        "P","P","P","P","P","P","P","P",
+        "R","N","B","Q","K","B","N","R"
+    ];
+
+    // Drill branch info
+    in-out property <string> drill-branch-info: "";
+
+    // Import Lines screen state
+    in-out property <string> import-status: "";
+    in-out property <string> import-side: "White";
+
+    // Play-vs-bot screen state
+    in-out property <[string]> play-board-pieces: [
+        "r", "n", "b", "q", "k", "b", "n", "r",
+        "p", "p", "p", "p", "p", "p", "p", "p",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "P", "P", "P", "P", "P", "P", "P", "P",
+        "R", "N", "B", "Q", "K", "B", "N", "R"
+    ];
+    in-out property <int> play-selected-square: -1;
+    in-out property <[string]> play-captured-by-white: [];
+    in-out property <[string]> play-captured-by-black: [];
+    in-out property <string> play-white-material-adv: "";
+    in-out property <string> play-black-material-adv: "";
+    in-out property <int> play-last-move-from: -1;
+    in-out property <int> play-last-move-to: -1;
+    in-out property <[bool]> play-legal-targets: [];
+    in-out property <string> play-status: "Choose mode, color, and start a game.";
+    in-out property <string> play-summary: "";
+    in-out property <string> play-color: "Random";
+    in-out property <string> play-active-side: "White";
+    in-out property <int> play-elo: 1500;
+    in-out property <string> play-mode: "focused";
+    in-out property <string> play-style: "Balanced";
+    in-out property <string> play-engine-kind: "stockfish";
+    in-out property <string> play-maia-status: "";
+    in-out property <string> play-time-control: "Off";
+    in-out property <string> play-white-clock: "05:00";
+    in-out property <string> play-black-clock: "05:00";
+    in-out property <bool> play-white-low-time: false;
+    in-out property <bool> play-black-low-time: false;
+    in-out property <int> play-hint-level: 0;
+    in-out property <int> play-hint-square: -1;
+    in-out property <string> play-hint-arrow: "";
+    in-out property <bool> play-can-takeback: false;
+    in-out property <string> play-coach-note: "";
+    in-out property <string> play-anim-piece: "";
+    in-out property <int> play-anim-from: -1;
+    in-out property <int> play-anim-to: -1;
+    in-out property <float> play-anim-progress: 1.0;
+    in-out property <string> play-anim-rook-piece: "";
+    in-out property <int> play-anim-rook-from: -1;
+    in-out property <int> play-anim-rook-to: -1;
+    in-out property <string> play-course-id: "";
+    in-out property <string> play-course-title: "All Courses (Weighted)";
+    in-out property <string> play-course-search: "";
+    in-out property <[CourseTargetEntry]> play-courses: [];
+    in-out property <bool> play-active: false;
+    in-out property <bool> play-can-review: false;
+    in-out property <string> play-book-state: "";
+    in-out property <float> play-eval-ratio: 0.5;
+    in-out property <string> play-eval-label: "0.0";
+    in-out property <string> play-opponent-tab: "characters";
+    in-out property <string> play-persona-category: "All";
+    in-out property <string> play-persona-id: "merry_and_pippin";
+    in-out property <string> play-persona-name: "";
+    in-out property <string> play-persona-title: "";
+    in-out property <string> play-persona-bio: "";
+    in-out property <string> play-persona-opening-tag: "";
+    in-out property <string> play-persona-specialty: "";
+    in-out property <[BotPersonaEntry]> play-personas: [];
+
+    // Puzzle Trainer screen state
+    in-out property <[string]> puzzle-board-pieces: [
+        "r", "n", "b", "q", "k", "b", "n", "r",
+        "p", "p", "p", "p", "p", "p", "p", "p",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "P", "P", "P", "P", "P", "P", "P", "P",
+        "R", "N", "B", "Q", "K", "B", "N", "R"
+    ];
+    in-out property <int> puzzle-selected-square: -1;
+    in-out property <int> puzzle-last-move-from: -1;
+    in-out property <int> puzzle-last-move-to: -1;
+    in-out property <[bool]> puzzle-legal-targets: [];
+    in-out property <string> puzzle-status: "Press 'New Puzzle' to start.";
+    in-out property <string> puzzle-meta: "";
+    in-out property <string> puzzle-progress: "";
+    in-out property <string> puzzle-solution-text: "";
+    in-out property <bool> puzzle-active: false;
+    in-out property <string> puzzle-fetch-status: "";
+    in-out property <bool> puzzle-board-flipped: false;
+    in-out property <bool> play-board-flipped: false;
+    in-out property <bool> play-thinking: false;
+
+    // Inline pawn-promotion picker state (shared across interactive boards)
+    in-out property <bool> drill-promotion-open: false;
+    in-out property <bool> builder-promotion-open: false;
+    in-out property <bool> play-promotion-open: false;
+    in-out property <bool> puzzle-promotion-open: false;
+    in-out property <bool> promotion-is-white: true;
+
+    // Callbacks
+    callback select-screen(string);
+    callback start-recommended-activity();
+    callback import-lines(string, string);
+    callback sync-studies(string);
+    callback import-pgn(string);
+    callback select-game(string);
+    callback select-game-move(int);
+    callback select-course(string);
+    callback filter-courses(string, string);
+    callback create-course(string, string);
+    callback export-course-pgn(string);
+    callback start-smart-session(string);
+    callback select-repertoire-line(string);
+    callback click-board-square(int);
+    callback drill-choose-promotion(string);
+    callback drill-request-hint();
+    callback start-drill();
+    callback sync-lichess(string);
+    callback sync-chesscom(string);
+    callback build-opening-tree();
+    callback load-puzzle();
+
+    // Repertoire builder callbacks
+    callback builder-click-square(int);
+    callback builder-choose-promotion(string);
+    callback builder-save-line();
+    callback builder-reset();
+    callback builder-set-color(string);
+    callback builder-undo();
+    callback suggest-pgn-lines();
+    callback adopt-explorer(string);
+
+    // Play-vs-bot callbacks
+    callback play-new-game(string, int);
+    callback play-select-persona(string);
+    callback play-filter-courses(string);
+    callback play-request-hint();
+    callback play-takeback();
+    callback play-click-square(int);
+    callback play-choose-promotion(string);
+    callback play-resign();
+    callback play-review-game();
+    callback analyze-selected-game();
+    callback deep-analyze-selected-game();
+
+    // Puzzle trainer callbacks (load-puzzle above loads a random puzzle)
+    callback puzzle-click-square(int);
+    callback puzzle-choose-promotion(string);
+    callback puzzle-show-solution();
+    callback fetch-lichess-puzzles();
+
+    // ---- Engine status (sidebar pill + Import screen "Engine" section) ----
+    in property <string> engine-status-text: "";
+    in property <string> engine-path: "";
+    in property <bool> engine-is-mock: false;
+    in property <bool> engine-failed: false;
+    callback engine-rescan();
+
+    // ---- Live analysis (Game Review + Builder) ----
+    in property <[LiveLineEntry]> live-lines: [];
+    in property <string> live-status: "";
+    in-out property <bool> review-explore-enabled: false;
+    callback review-explore-toggled(bool);
+    in-out property <bool> builder-explore-enabled: false;
+    callback builder-explore-toggled(bool);
+    callback live-line-clicked(string);
+    in property <bool> review-in-sideline: false;
+    in property <string> review-sideline-text: "";
+    callback review-sideline-reset();
+
+    // ---- Opening tree explorer (Builder) ----
+    in property <[ExplorerMoveEntry]> explorer-moves: [];
+    in property <string> explorer-status: "";
+    in property <string> explorer-opening-name: "";
+    callback explorer-play-move(string);
+    callback explorer-adopt-move(string);
+
+    // ---- Puzzle FSRS ----
+    in property <string> puzzle-fsrs-status: "";
+    in property <string> puzzle-pick-reason: "";
+    // Scheduler reason key ("due" | "weakness" | "new") that picks the chip colour.
+    in property <string> puzzle-pick-kind: "";
+
+    // ---- Endgame Trainer ----
+    in-out property <[EndgameEntry]> endgame-drills: [];
+    in-out property <string> endgame-category-filter: "All";
+    in-out property <string> endgame-selected-id: "";
+    in-out property <string> endgame-title: "Select an Endgame Drill";
+    in-out property <string> endgame-goal-text: "";
+    in-out property <string> endgame-coach-brief: "";
+    in-out property <string> endgame-coach-guidance: "";
+    in-out property <string> endgame-status: "Pick a position on the left to practice.";
+    in-out property <bool> endgame-active: false;
+    in-out property <bool> endgame-thinking: false;
+    in-out property <bool> endgame-board-flipped: false;
+    in-out property <[string]> endgame-board-pieces: [
+        "r", "n", "b", "q", "k", "b", "n", "r",
+        "p", "p", "p", "p", "p", "p", "p", "p",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "P", "P", "P", "P", "P", "P", "P", "P",
+        "R", "N", "B", "Q", "K", "B", "N", "R"
+    ];
+    in-out property <int> endgame-selected-square: -1;
+    in-out property <int> endgame-last-move-from: -1;
+    in-out property <int> endgame-last-move-to: -1;
+    in-out property <[bool]> endgame-legal-targets: [];
+    in-out property <bool> endgame-promotion-open: false;
+    in-out property <int> endgame-hint-level: 0;
+    in-out property <int> endgame-hint-square: -1;
+    in-out property <string> endgame-hint-arrow: "";
+    in-out property <string> endgame-anim-piece: "";
+    in-out property <int> endgame-anim-from: -1;
+    in-out property <int> endgame-anim-to: -1;
+    in-out property <float> endgame-anim-progress: 1.0;
+    in-out property <string> endgame-anim-rook-piece: "";
+    in-out property <int> endgame-anim-rook-from: -1;
+    in-out property <int> endgame-anim-rook-to: -1;
+    callback endgame-select-drill(string);
+    callback endgame-filter-category(string);
+    callback endgame-reset-drill();
+    callback endgame-request-hint();
+    callback endgame-click-square(int);
+    callback endgame-choose-promotion(string);
+
+    forward-focus: main-focus;
+
+    main-focus := FocusScope {
+        key-pressed(event) => {
+            if (root.active-screen == "review" && root.selected-game-id != "") {
+                if (event.text == Key.LeftArrow) {
+                    if (root.selected-move-index >= 0) {
+                        root.select-game-move(root.selected-move-index - 1);
+                    }
+                    return accept;
+                }
+                if (event.text == Key.RightArrow) {
+                    if (root.selected-move-index + 1 < root.selected-game-moves.length) {
+                        root.select-game-move(root.selected-move-index + 1);
+                    }
+                    return accept;
+                }
+                if (event.text == Key.Home) {
+                    root.select-game-move(-1);
+                    return accept;
+                }
+                if (event.text == Key.End) {
+                    if (root.selected-game-moves.length > 0) {
+                        root.select-game-move(root.selected-game-moves.length - 1);
+                    }
+                    return accept;
+                }
+                if (event.text == "f" || event.text == "F") {
+                    root.review-toggle-flip();
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        HorizontalLayout {
+        // Sidebar (single responsive VerticalLayout so restored 700px and fullscreen never overlap)
+        Rectangle {
+            width: 224px;
+            background: #16181d;
+            border-color: #272a33;
+            border-width: 1px;
+
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+
+                // Brand Title
+                VerticalLayout {
+                    spacing: 2px;
+                    padding-top: 4px;
+                    padding-bottom: 6px;
+                    Text {
+                        text: "FORGE MASTER";
+                        color: #f4f4f5;
+                        font-size: 16px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "CHESS TRAINING STUDIO";
+                        color: #eab308;
+                        font-size: 9px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+                }
+
+                // Navigation Menu (with crisp custom SVG icons)
+                VerticalLayout {
+                    spacing: 4px;
+                    SidebarButton {
+                        text: "Dashboard";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/dashboard.svg");
+                        active: root.active-screen == "dashboard";
+                        clicked => { root.select-screen("dashboard"); }
+                    }
+                    SidebarButton {
+                        text: "Repertoire Browser";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/repertoire.svg");
+                        active: root.active-screen == "repertoire";
+                        clicked => { root.select-screen("repertoire"); }
+                    }
+                    SidebarButton {
+                        text: "Game Review";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/review.svg");
+                        active: root.active-screen == "review";
+                        clicked => {
+                            main-focus.focus();
+                            root.select-screen("review");
+                        }
+                    }
+                    SidebarButton {
+                        text: "Opening Builder";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/builder.svg");
+                        active: root.active-screen == "builder";
+                        clicked => { root.select-screen("builder"); }
+                    }
+                    SidebarButton {
+                        text: "Import Lines";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/import.svg");
+                        active: root.active-screen == "import";
+                        clicked => { root.select-screen("import"); }
+                    }
+                    SidebarButton {
+                        text: "Play vs Bot";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/play.svg");
+                        active: root.active-screen == "play";
+                        clicked => { root.select-screen("play"); }
+                    }
+                    SidebarButton {
+                        text: "Puzzle Trainer";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/puzzles.svg");
+                        active: root.active-screen == "puzzles";
+                        clicked => { root.select-screen("puzzles"); }
+                    }
+                    SidebarButton {
+                        text: "Endgame Trainer";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/endgames.svg");
+                        active: root.active-screen == "endgames";
+                        clicked => { root.select-screen("endgames"); }
+                    }
+                }
+
+                // Flexible spacer so Quick Board Size + Game Settings + EnginePill anchor cleanly at bottom
+                Rectangle {
+                    vertical-stretch: 1;
+                }
+
+                // Compact Quick Board Size + Game Settings Launcher
+                Rectangle {
+                    background: #111318;
+                    border-radius: 8px;
+                    border-color: #272a33;
+                    border-width: 1px;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 7px;
+                        Text { text: "BOARD SIZE"; color: #71717a; font-size: 9px; font-weight: 800; }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            height: 28px;
+                            IconButton {
+                                icon: @image-url("icons/minus.svg");
+                                height: 28px;
+                                enabled: root.board-size-px > 360;
+                                clicked => { root.adjust-board-size(-40); }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                height: 28px;
+                                background: #181a20;
+                                border-radius: 6px;
+                                border-width: 1px;
+                                border-color: #272a33;
+                                Text {
+                                    text: root.board-size-px + " px";
+                                    color: #e4e4e7;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            IconButton {
+                                icon: @image-url("icons/plus.svg");
+                                height: 28px;
+                                enabled: root.board-size-px < 640;
+                                clicked => { root.adjust-board-size(40); }
+                            }
+                        }
+
+                        // Game Settings Button (opens full 18 boards, 16 piece sets, eval bar, hints, sound & console)
+                        SidebarButton {
+                            text: "Game Settings";
+                            has-icon: true;
+                            icon: @image-url("icons/nav/settings.svg");
+                            active: root.show-settings-modal;
+                            clicked => { root.show-settings-modal = true; }
+                        }
+                    }
+                }
+
+                // Engine status footer
+                EnginePill {
+                    status-text: root.engine-status-text;
+                    is-mock: root.engine-is-mock;
+                    failed: root.engine-failed;
+                }
+            }
+        }
+
+        // Main Area
+        Rectangle {
+            background: #121214;
+
+        if (root.active-screen == "dashboard") : DashboardPage {
+            width: parent.width;
+            height: parent.height;
+            chesscom-sync-status <=> root.chesscom-sync-status;
+            chesscom-username <=> root.chesscom-username;
+            deviation-summary <=> root.deviation-summary;
+            history <=> root.history;
+            lichess-username <=> root.lichess-username;
+            rec-mode <=> root.rec-mode;
+            rec-reason <=> root.rec-reason;
+            stat-blunders <=> root.stat-blunders;
+            stat-openings <=> root.stat-openings;
+            stat-rating <=> root.stat-rating;
+            stat-undiscovered <=> root.stat-undiscovered;
+            stat-unreviewed <=> root.stat-unreviewed;
+            sync-status <=> root.sync-status;
+            weakness-summary <=> root.weakness-summary;
+            start-recommended-activity() => { root.start-recommended-activity(); }
+            sync-chesscom(a0) => { root.sync-chesscom(a0); }
+            sync-lichess(a0) => { root.sync-lichess(a0); }
+        }
+
+        if (root.active-screen == "repertoire") : RepertoirePage {
+            width: parent.width;
+            height: parent.height;
+            board-pieces <=> root.board-pieces;
+            board-selected-square <=> root.board-selected-square;
+            course-action-status <=> root.course-action-status;
+            course-detail <=> root.course-detail;
+            course-search <=> root.course-search;
+            course-side-filter <=> root.course-side-filter;
+            drill-active <=> root.drill-active;
+            drill-board-flipped <=> root.drill-board-flipped;
+            drill-branch-info <=> root.drill-branch-info;
+            drill-coach-guidance <=> root.drill-coach-guidance;
+            drill-hint-level <=> root.drill-hint-level;
+            drill-hint-square <=> root.drill-hint-square;
+            drill-hint-arrow <=> root.drill-hint-arrow;
+            drill-anim-piece <=> root.drill-anim-piece;
+            drill-anim-from <=> root.drill-anim-from;
+            drill-anim-to <=> root.drill-anim-to;
+            drill-anim-progress <=> root.drill-anim-progress;
+            drill-anim-rook-piece <=> root.drill-anim-rook-piece;
+            drill-anim-rook-from <=> root.drill-anim-rook-from;
+            drill-anim-rook-to <=> root.drill-anim-rook-to;
+            drill-instructions <=> root.drill-instructions;
+            drill-last-move-from <=> root.drill-last-move-from;
+            drill-last-move-to <=> root.drill-last-move-to;
+            drill-legal-targets <=> root.drill-legal-targets;
+            drill-line-id <=> root.drill-line-id;
+            drill-name <=> root.drill-name;
+            drill-promotion-open <=> root.drill-promotion-open;
+            drill-session-banner <=> root.drill-session-banner;
+            new-course-side <=> root.new-course-side;
+            new-course-title <=> root.new-course-title;
+            opening-lines <=> root.opening-lines;
+            promotion-is-white <=> root.promotion-is-white;
+            selected-course-id <=> root.selected-course-id;
+            selected-course-progress <=> root.selected-course-progress;
+            selected-course-title <=> root.selected-course-title;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
+            hints-enabled: root.hints-enabled;
+            coach-avatar: root.coach-avatar;
+            click-board-square(a0) => { root.click-board-square(a0); }
+            create-course(a0, a1) => { root.create-course(a0, a1); }
+            drill-choose-promotion(a0) => { root.drill-choose-promotion(a0); }
+            drill-request-hint() => { root.drill-request-hint(); }
+            export-course-pgn(a0) => { root.export-course-pgn(a0); }
+            filter-courses(a0, a1) => { root.filter-courses(a0, a1); }
+            select-course(a0) => { root.select-course(a0); }
+            select-repertoire-line(a0) => { root.select-repertoire-line(a0); }
+            start-drill() => { root.start-drill(); }
+            start-smart-session(a0) => { root.start-smart-session(a0); }
+        }
+
+        if (root.active-screen == "review") : ReviewPage {
+            width: parent.width;
+            height: parent.height;
+            engine-notice <=> root.engine-notice;
+            games <=> root.games;
+            pgn-import-text <=> root.pgn-import-text;
+            promotion-is-white <=> root.promotion-is-white;
+            retry-mistake-active <=> root.retry-mistake-active;
+            retry-mistake-wrong-attempt <=> root.retry-mistake-wrong-attempt;
+            retry-mistake-status <=> root.retry-mistake-status;
+            review-best-arrow <=> root.review-best-arrow;
+            review-board-flipped <=> root.review-board-flipped;
+            review-board-pieces <=> root.review-board-pieces;
+            review-captured-by-white <=> root.review-captured-by-white;
+            review-captured-by-black <=> root.review-captured-by-black;
+            review-white-material-adv <=> root.review-white-material-adv;
+            review-black-material-adv <=> root.review-black-material-adv;
+            review-eval-label <=> root.review-eval-label;
+            review-eval-ratio <=> root.review-eval-ratio;
+            review-last-move-from <=> root.review-last-move-from;
+            review-last-move-to <=> root.review-last-move-to;
+            review-legal-targets <=> root.review-legal-targets;
+            review-played-arrow <=> root.review-played-arrow;
+            review-promotion-open <=> root.review-promotion-open;
+            review-selected-square <=> root.review-selected-square;
+            review-status <=> root.review-status;
+            selected-game-classes <=> root.selected-game-classes;
+            selected-game-eval-heights <=> root.selected-game-eval-heights;
+            selected-game-eval-area <=> root.selected-game-eval-area;
+            selected-game-eval-line <=> root.selected-game-eval-line;
+            selected-game-graph-markers <=> root.selected-game-graph-markers;
+            selected-game-move-pairs <=> root.selected-game-move-pairs;
+            review-white-name <=> root.review-white-name;
+            review-white-accuracy <=> root.review-white-accuracy;
+            review-white-elo <=> root.review-white-elo;
+            review-black-name <=> root.review-black-name;
+            review-black-accuracy <=> root.review-black-accuracy;
+            review-black-elo <=> root.review-black-elo;
+            review-hint-level <=> root.review-hint-level;
+            review-hint-square <=> root.review-hint-square;
+            review-hint-arrow <=> root.review-hint-arrow;
+            review-hint-text <=> root.review-hint-text;
+            review-followup-available <=> root.review-followup-available;
+            review-followup-active <=> root.review-followup-active;
+            review-followup-title <=> root.review-followup-title;
+            review-followup-line <=> root.review-followup-line;
+            review-followup-step-label <=> root.review-followup-step-label;
+            retry-mistake-side-mode <=> root.retry-mistake-side-mode;
+            selected-game-id <=> root.selected-game-id;
+            selected-game-losses <=> root.selected-game-losses;
+            selected-game-move-labels <=> root.selected-game-move-labels;
+            selected-game-moves <=> root.selected-game-moves;
+            selected-game-title <=> root.selected-game-title;
+            selected-move-best <=> root.selected-move-best;
+            selected-move-class <=> root.selected-move-class;
+            selected-move-eval <=> root.selected-move-eval;
+            selected-move-index <=> root.selected-move-index;
+            selected-move-motif <=> root.selected-move-motif;
+            selected-move-note <=> root.selected-move-note;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
+            show-eval-bar: root.show-eval-bar;
+            show-review-arrows: root.show-review-arrows;
+            hints-enabled: root.hints-enabled;
+            coach-avatar: root.coach-avatar;
+            review-analyzing <=> root.review-analyzing;
+            review-analysis-progress <=> root.review-analysis-progress;
+            review-analysis-progress-text <=> root.review-analysis-progress-text;
+            review-analysis-done-banner <=> root.review-analysis-done-banner;
+            review-anim-piece <=> root.review-anim-piece;
+            review-anim-from <=> root.review-anim-from;
+            review-anim-to <=> root.review-anim-to;
+            review-anim-progress <=> root.review-anim-progress;
+            review-anim-rook-piece <=> root.review-anim-rook-piece;
+            review-anim-rook-from <=> root.review-anim-rook-from;
+            review-anim-rook-to <=> root.review-anim-rook-to;
+            deep-review-depth <=> root.deep-review-depth;
+            set-deep-review-depth(d) => { root.set-deep-review-depth(d); }
+            live-lines <=> root.live-lines;
+            live-status <=> root.live-status;
+            review-explore-enabled <=> root.review-explore-enabled;
+            review-in-sideline <=> root.review-in-sideline;
+            review-sideline-text <=> root.review-sideline-text;
+            analyze-selected-game() => { root.analyze-selected-game(); }
+            deep-analyze-selected-game() => { root.deep-analyze-selected-game(); }
+            import-pgn(a0) => { root.import-pgn(a0); }
+            review-choose-promotion(a0) => { root.review-choose-promotion(a0); }
+            review-click-square(a0) => { root.review-click-square(a0); }
+            review-exit-retry() => { root.review-exit-retry(); }
+            review-next-mistake() => { root.review-next-mistake(); }
+            review-next-key-move() => { root.review-next-key-move(); }
+            review-start-retry-mistakes() => { root.review-start-retry-mistakes(); }
+            review-start-retry-opponent() => { root.review-start-retry-opponent(); }
+            review-retry-try-again() => { root.review-retry-try-again(); }
+            review-toggle-flip() => { root.review-toggle-flip(); }
+            toggle-show-review-arrows() => { root.toggle-show-review-arrows(); }
+            review-request-hint() => { root.review-request-hint(); }
+            review-show-followup() => { root.review-show-followup(); }
+            review-followup-prev() => { root.review-followup-prev(); }
+            review-followup-next() => { root.review-followup-next(); }
+            review-followup-exit() => { root.review-followup-exit(); }
+            select-game(a0) => { root.select-game(a0); }
+            select-game-move(a0) => { root.select-game-move(a0); }
+            show-game-review-brief-for(a0) => { root.show-game-review-brief-for(a0); }
+            review-explore-toggled(on) => { root.review-explore-toggled(on); }
+            live-line-clicked(uci) => { root.live-line-clicked(uci); }
+            review-sideline-reset() => { root.review-sideline-reset(); }
+            focus-requested => { main-focus.focus(); }
+        }
+
+        if (root.active-screen == "builder") : BuilderPage {
+            width: parent.width;
+            height: parent.height;
+            builder-board-pieces <=> root.builder-board-pieces;
+            builder-color <=> root.builder-color;
+            builder-last-move-from <=> root.builder-last-move-from;
+            builder-last-move-to <=> root.builder-last-move-to;
+            builder-legal-targets <=> root.builder-legal-targets;
+            builder-line-name <=> root.builder-line-name;
+            builder-moves <=> root.builder-moves;
+            builder-promotion-open <=> root.builder-promotion-open;
+            builder-selected-square <=> root.builder-selected-square;
+            builder-target-chapter-id <=> root.builder-target-chapter-id;
+            course-targets <=> root.course-targets;
+            promotion-is-white <=> root.promotion-is-white;
+            tree-status <=> root.tree-status;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
+            live-lines <=> root.live-lines;
+            live-status <=> root.live-status;
+            builder-explore-enabled <=> root.builder-explore-enabled;
+            explorer-moves <=> root.explorer-moves;
+            explorer-status <=> root.explorer-status;
+            explorer-opening-name <=> root.explorer-opening-name;
+            adopt-explorer(a0) => { root.adopt-explorer(a0); }
+            build-opening-tree() => { root.build-opening-tree(); }
+            builder-choose-promotion(a0) => { root.builder-choose-promotion(a0); }
+            builder-click-square(a0) => { root.builder-click-square(a0); }
+            builder-reset() => { root.builder-reset(); }
+            builder-save-line() => { root.builder-save-line(); }
+            builder-set-color(a0) => { root.builder-set-color(a0); }
+            builder-undo() => { root.builder-undo(); }
+            suggest-pgn-lines() => { root.suggest-pgn-lines(); }
+            builder-explore-toggled(on) => { root.builder-explore-toggled(on); }
+            live-line-clicked(uci) => { root.live-line-clicked(uci); }
+            explorer-play-move(uci) => { root.explorer-play-move(uci); }
+            explorer-adopt-move(uci) => { root.explorer-adopt-move(uci); }
+        }
+
+        if (root.active-screen == "import") : ImportPage {
+            width: parent.width;
+            height: parent.height;
+            course-targets <=> root.course-targets;
+            import-side <=> root.import-side;
+            import-status <=> root.import-status;
+            import-target-chapter-id <=> root.import-target-chapter-id;
+            engine-status-text <=> root.engine-status-text;
+            engine-path <=> root.engine-path;
+            engine-is-mock <=> root.engine-is-mock;
+            console-visible: root.console-visible;
+            console-on-startup: root.console-on-startup;
+            import-lines(a0, a1) => { root.import-lines(a0, a1); }
+            sync-studies(a0) => { root.sync-studies(a0); }
+            engine-rescan() => { root.engine-rescan(); }
+            toggle-console() => { root.toggle-console(); }
+            toggle-console-startup() => { root.toggle-console-startup(); }
+        }
+
+        if (root.active-screen == "play") : PlayPage {
+            width: parent.width;
+            height: parent.height;
+            play-active <=> root.play-active;
+            play-board-flipped <=> root.play-board-flipped;
+            play-board-pieces <=> root.play-board-pieces;
+            play-book-state <=> root.play-book-state;
+            play-can-review <=> root.play-can-review;
+            play-color <=> root.play-color;
+            play-active-side <=> root.play-active-side;
+            play-elo <=> root.play-elo;
+            play-mode <=> root.play-mode;
+            play-style <=> root.play-style;
+            play-engine-kind <=> root.play-engine-kind;
+            play-maia-status <=> root.play-maia-status;
+            play-time-control <=> root.play-time-control;
+            play-white-clock <=> root.play-white-clock;
+            play-black-clock <=> root.play-black-clock;
+            play-white-low-time <=> root.play-white-low-time;
+            play-black-low-time <=> root.play-black-low-time;
+            play-hint-level <=> root.play-hint-level;
+            play-hint-square <=> root.play-hint-square;
+            play-hint-arrow <=> root.play-hint-arrow;
+            play-can-takeback <=> root.play-can-takeback;
+            play-coach-note <=> root.play-coach-note;
+            play-anim-piece <=> root.play-anim-piece;
+            play-anim-from <=> root.play-anim-from;
+            play-anim-to <=> root.play-anim-to;
+            play-anim-progress <=> root.play-anim-progress;
+            play-anim-rook-piece <=> root.play-anim-rook-piece;
+            play-anim-rook-from <=> root.play-anim-rook-from;
+            play-anim-rook-to <=> root.play-anim-rook-to;
+            play-course-id <=> root.play-course-id;
+            play-course-title <=> root.play-course-title;
+            play-course-search <=> root.play-course-search;
+            play-courses <=> root.play-courses;
+            play-last-move-from <=> root.play-last-move-from;
+            play-last-move-to <=> root.play-last-move-to;
+            play-legal-targets <=> root.play-legal-targets;
+            play-promotion-open <=> root.play-promotion-open;
+            play-selected-square <=> root.play-selected-square;
+            play-status <=> root.play-status;
+            play-summary <=> root.play-summary;
+            play-thinking <=> root.play-thinking;
+            promotion-is-white <=> root.promotion-is-white;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
+            show-eval-bar: root.show-eval-bar;
+            hints-enabled: root.hints-enabled;
+            coach-avatar: root.coach-avatar;
+            play-eval-ratio <=> root.play-eval-ratio;
+            play-eval-label <=> root.play-eval-label;
+            play-captured-by-white <=> root.play-captured-by-white;
+            play-captured-by-black <=> root.play-captured-by-black;
+            play-white-material-adv <=> root.play-white-material-adv;
+            play-black-material-adv <=> root.play-black-material-adv;
+            play-opponent-tab <=> root.play-opponent-tab;
+            play-persona-category <=> root.play-persona-category;
+            play-persona-id <=> root.play-persona-id;
+            play-persona-name <=> root.play-persona-name;
+            play-persona-title <=> root.play-persona-title;
+            play-persona-bio <=> root.play-persona-bio;
+            play-persona-opening-tag <=> root.play-persona-opening-tag;
+            play-persona-specialty <=> root.play-persona-specialty;
+            play-personas <=> root.play-personas;
+            play-choose-promotion(a0) => { root.play-choose-promotion(a0); }
+            play-click-square(a0) => { root.play-click-square(a0); }
+            play-new-game(a0, a1) => { root.play-new-game(a0, a1); }
+            play-select-persona(a0) => { root.play-select-persona(a0); }
+            play-filter-courses(a0) => { root.play-filter-courses(a0); }
+            play-request-hint() => { root.play-request-hint(); }
+            play-takeback() => { root.play-takeback(); }
+            play-resign() => { root.play-resign(); }
+            play-review-game() => { root.play-review-game(); }
+        }
+
+        if (root.active-screen == "puzzles") : PuzzlePage {
+            width: parent.width;
+            height: parent.height;
+            promotion-is-white <=> root.promotion-is-white;
+            puzzle-active <=> root.puzzle-active;
+            puzzle-board-flipped <=> root.puzzle-board-flipped;
+            puzzle-board-pieces <=> root.puzzle-board-pieces;
+            puzzle-fetch-status <=> root.puzzle-fetch-status;
+            puzzle-last-move-from <=> root.puzzle-last-move-from;
+            puzzle-last-move-to <=> root.puzzle-last-move-to;
+            puzzle-legal-targets <=> root.puzzle-legal-targets;
+            puzzle-meta <=> root.puzzle-meta;
+            puzzle-progress <=> root.puzzle-progress;
+            puzzle-promotion-open <=> root.puzzle-promotion-open;
+            puzzle-selected-square <=> root.puzzle-selected-square;
+            puzzle-solution-text <=> root.puzzle-solution-text;
+            puzzle-status <=> root.puzzle-status;
+            puzzle-fsrs-status <=> root.puzzle-fsrs-status;
+            puzzle-pick-reason <=> root.puzzle-pick-reason;
+            puzzle-pick-kind <=> root.puzzle-pick-kind;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
+            fetch-lichess-puzzles() => { root.fetch-lichess-puzzles(); }
+            load-puzzle() => { root.load-puzzle(); }
+            puzzle-choose-promotion(a0) => { root.puzzle-choose-promotion(a0); }
+            puzzle-click-square(a0) => { root.puzzle-click-square(a0); }
+            puzzle-show-solution() => { root.puzzle-show-solution(); }
+        }
+
+        if (root.active-screen == "endgames") : EndgamePage {
+            width: parent.width;
+            height: parent.height;
+            endgame-drills <=> root.endgame-drills;
+            endgame-category-filter <=> root.endgame-category-filter;
+            endgame-selected-id <=> root.endgame-selected-id;
+            endgame-title <=> root.endgame-title;
+            endgame-goal-text <=> root.endgame-goal-text;
+            endgame-coach-brief <=> root.endgame-coach-brief;
+            endgame-coach-guidance <=> root.endgame-coach-guidance;
+            endgame-status <=> root.endgame-status;
+            endgame-active <=> root.endgame-active;
+            endgame-thinking <=> root.endgame-thinking;
+            endgame-board-flipped <=> root.endgame-board-flipped;
+            endgame-board-pieces <=> root.endgame-board-pieces;
+            endgame-selected-square <=> root.endgame-selected-square;
+            endgame-last-move-from <=> root.endgame-last-move-from;
+            endgame-last-move-to <=> root.endgame-last-move-to;
+            endgame-legal-targets <=> root.endgame-legal-targets;
+            endgame-promotion-open <=> root.endgame-promotion-open;
+            promotion-is-white <=> root.promotion-is-white;
+            endgame-hint-level <=> root.endgame-hint-level;
+            endgame-hint-square <=> root.endgame-hint-square;
+            endgame-hint-arrow <=> root.endgame-hint-arrow;
+            endgame-anim-piece <=> root.endgame-anim-piece;
+            endgame-anim-from <=> root.endgame-anim-from;
+            endgame-anim-to <=> root.endgame-anim-to;
+            endgame-anim-progress <=> root.endgame-anim-progress;
+            endgame-anim-rook-piece <=> root.endgame-anim-rook-piece;
+            endgame-anim-rook-from <=> root.endgame-anim-rook-from;
+            endgame-anim-rook-to <=> root.endgame-anim-rook-to;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
+            hints-enabled: root.hints-enabled;
+            coach-avatar: root.coach-avatar;
+            endgame-select-drill(a0) => { root.endgame-select-drill(a0); }
+            endgame-filter-category(a0) => { root.endgame-filter-category(a0); }
+            endgame-reset-drill() => { root.endgame-reset-drill(); }
+            endgame-request-hint() => { root.endgame-request-hint(); }
+            endgame-click-square(a0) => { root.endgame-click-square(a0); }
+            endgame-choose-promotion(a0) => { root.endgame-choose-promotion(a0); }
+        }
+
+            if root.show-game-review-brief : GameReviewBrief {
+                width: 100%;
+                height: 100%;
+                result-text: root.game-review-result-text;
+                ready: root.game-review-stats.length > 0 || root.game-review-accuracy-text != "";
+                status-text: root.review-status;
+                accuracy-text: root.game-review-accuracy-text;
+                coach-summary: root.game-review-coach-summary;
+                stats: root.game-review-stats;
+                deep-review-depth: root.deep-review-depth;
+                coach-avatar: root.coach-avatar;
+                review-clicked => { root.game-review-open(); }
+                deep-review-clicked => { root.game-review-deep(); }
+                close-clicked => { root.game-review-close(); }
+            }
+
+            if root.show-settings-modal : GameSettingsModal {
+                width: 100%;
+                height: 100%;
+                board-theme: root.board-theme;
+                piece-set: root.piece-set;
+                board-size-px: root.board-size-px;
+                deep-review-depth: root.deep-review-depth;
+                show-eval-bar: root.show-eval-bar;
+                show-review-arrows: root.show-review-arrows;
+                hints-enabled: root.hints-enabled;
+                sound-enabled: root.sound-enabled;
+                console-visible: root.console-visible;
+                console-on-startup: root.console-on-startup;
+                coach-avatar: root.coach-avatar;
+                date-format: root.date-format;
+                time-format: root.time-format;
+                set-board-theme(t) => { root.set-board-theme(t); }
+                set-piece-set(p) => { root.set-piece-set(p); }
+                adjust-board-size(d) => { root.adjust-board-size(d); }
+                set-deep-review-depth(d) => { root.set-deep-review-depth(d); }
+                set-coach-avatar(c) => { root.set-coach-avatar(c); }
+                set-date-format(f) => { root.set-date-format(f); }
+                set-time-format(f) => { root.set-time-format(f); }
+                toggle-show-eval-bar() => { root.toggle-show-eval-bar(); }
+                toggle-show-review-arrows() => { root.toggle-show-review-arrows(); }
+                toggle-hints-enabled() => { root.toggle-hints-enabled(); }
+                toggle-sound-enabled() => { root.toggle-sound-enabled(); }
+                toggle-console() => { root.toggle-console(); }
+                toggle-console-startup() => { root.toggle-console-startup(); }
+                close-clicked() => { root.show-settings-modal = false; }
+            }
+        }
+        }
+    }
+}

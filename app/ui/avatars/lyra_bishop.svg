@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3730a3"/>
+      <stop offset="55%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="diagGlow" cx="0.5" cy="0.46" r="0.52">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f766e"/>
+      <stop offset="55%" stop-color="#115e59"/>
+      <stop offset="100%" stop-color="#134e4a"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdf2e9"/>
+      <stop offset="100%" stop-color="#e5c1a8"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#diagGlow)"/>
+    <!-- Crossing Bishop Diagonal Light Beams -->
+    <line x1="0" y1="0" x2="120" y2="120" stroke="#fde047" stroke-width="2.2" opacity="0.22"/>
+    <line x1="120" y1="0" x2="0" y2="120" stroke="#fde047" stroke-width="2.2" opacity="0.22"/>
+    <!-- Elven Recurve Bow & Fletched Arrow behind shoulder -->
+    <path d="M95 16 C106 38 108 70 96 104" fill="none" stroke="#d97706" stroke-width="3.2" stroke-linecap="round"/>
+    <line x1="95" y1="17" x2="96" y2="103" stroke="#e2e8f0" stroke-width="0.9" opacity="0.7"/>
+    <line x1="16" y1="22" x2="36" y2="46" stroke="#fde047" stroke-width="1.8" stroke-linecap="round"/>
+    <polygon points="14,19 22,21 17,27" fill="#fef08a"/>
+    <!-- Twin Golden Bishop Chevrons (floating diagonal sigils) -->
+    <g fill="none" stroke="#fde047" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.85">
+      <path d="M12 66 L19 59 L26 66"/>
+      <path d="M12 73 L19 66 L26 73"/>
+      <path d="M94 66 L101 59 L108 66"/>
+      <path d="M94 73 L101 66 L108 73"/>
+    </g>
+    <!-- Ranger Cloak Shoulders & Hood Backdrop -->
+    <path d="M12 122 C16 92 34 83 60 83 C86 83 104 92 108 122 Z" fill="url(#hood)" stroke="#042f2e" stroke-width="1.4"/>
+    <path d="M24 94 L60 116 L96 94" fill="none" stroke="#eab308" stroke-width="2.2"/>
+    <!-- Twin Golden Bishop Chevrons on Mantle -->
+    <path d="M51 102 L60 94 L69 102" fill="none" stroke="#fde047" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M53 109 L60 103 L67 109" fill="none" stroke="#fde047" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Deep Hood Interior -->
+    <path d="M28 74 C27 32 42 15 60 13 C78 15 93 32 92 74 L82 88 L38 88 Z" fill="#042f2e"/>
+    <!-- Elven Pointed Ears peeking from hood -->
+    <polygon points="39,57 29,51 37,63" fill="#f5d5be" stroke="#c89e82" stroke-width="0.8"/>
+    <polygon points="81,57 91,51 83,63" fill="#f5d5be" stroke="#c89e82" stroke-width="0.8"/>
+    <!-- Neck -->
+    <rect x="54" y="75" width="12" height="13" rx="5" fill="#dfb79c"/>
+    <!-- Poised Elven Face -->
+    <path d="M41 48 C41 37 79 37 79 48 C79 66 70 80 60 81 C50 80 41 66 41 48 Z" fill="url(#skin)"/>
+    <!-- Silver-Blonde Hair Framing Face -->
+    <path d="M39 50 C40 37 51 34 60 39 C69 34 80 37 81 50 L83 74 L76 68 L77 48 C71 42 65 41 60 44 C55 41 49 42 43 48 L44 68 L37 74 Z" fill="#e2e8f0"/>
+    <!-- Piercing Emerald-Cyan Archer Eyes -->
+    <ellipse cx="50" cy="57" rx="4" ry="3" fill="#ffffff"/>
+    <ellipse cx="70" cy="57" rx="4" ry="3" fill="#ffffff"/>
+    <circle cx="50.4" cy="57" r="2.1" fill="#0d9488"/>
+    <circle cx="70.4" cy="57" r="2.1" fill="#0d9488"/>
+    <circle cx="51.1" cy="56.1" r="0.8" fill="#ffffff"/>
+    <circle cx="71.1" cy="56.1" r="0.8" fill="#ffffff"/>
+    <!-- Poised Brows, Nose & Subtle Smile -->
+    <path d="M44 51.5 Q50 49 55 52" fill="none" stroke="#64748b" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M65 52 Q70 49 76 51.5" fill="none" stroke="#64748b" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M60 57 L60.8 63 L59 64" fill="none" stroke="#cfa388" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M54.5 71 Q60 73.5 65.5 71" fill="none" stroke="#be185d" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Draped Elven Archer Hood with Gold Trim -->
+    <path d="M26 78 C24 34 40 14 60 11 C80 14 96 34 94 78 L86 86 C86 50 78 30 60 28 C42 30 34 50 34 86 Z" fill="url(#hood)" stroke="#eab308" stroke-width="1.8"/>
+    <polygon points="60,18 64,25 60,30 56,25" fill="#fde047" stroke="#92400e" stroke-width="0.9"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fde047" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

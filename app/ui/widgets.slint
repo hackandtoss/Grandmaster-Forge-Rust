@@ -1,0 +1,506 @@
+import { Button, ScrollView } from "std-widgets.slint";
+import { CourseTargetEntry } from "structs.slint";
+import { PieceAssets } from "piece_assets.slint";
+
+export component MoveRatingIcon inherits Rectangle {
+    in property <string> rating;
+    in property <length> icon-size: 16px;
+
+    width: root.icon-size;
+    height: root.icon-size;
+    background: #00000000;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+        source: root.rating == "Brilliant" ? @image-url("icons/ratings/brilliant.svg") :
+                root.rating == "Great" ? @image-url("icons/ratings/great.svg") :
+                root.rating == "Best" ? @image-url("icons/ratings/best.svg") :
+                root.rating == "Excellent" ? @image-url("icons/ratings/excellent.svg") :
+                root.rating == "Good" ? @image-url("icons/ratings/good.svg") :
+                root.rating == "Book" ? @image-url("icons/ratings/book.svg") :
+                root.rating == "Miss" ? @image-url("icons/ratings/miss.svg") :
+                root.rating == "Mistake" ? @image-url("icons/ratings/mistake.svg") :
+                @image-url("icons/ratings/blunder.svg");
+    }
+}
+
+export component MoveRatingBadge inherits Rectangle {
+    in property <string> rating;
+    in property <length> icon-size: 15px;
+
+    private property <color> badge-accent:
+        root.rating == "Brilliant" ? #1baca6 :
+        root.rating == "Great" ? #4a88cf :
+        root.rating == "Best" ? #7cb342 :
+        root.rating == "Excellent" ? #2e8b57 :
+        root.rating == "Good" ? #607d68 :
+        root.rating == "Book" ? #a8845c :
+        root.rating == "Miss" ? #d9a426 :
+        root.rating == "Mistake" ? #e68a2e : #ca3431;
+
+    private property <color> badge-bg:
+        root.rating == "Brilliant" ? #1baca626 :
+        root.rating == "Great" ? #4a88cf26 :
+        root.rating == "Best" ? #7cb34229 :
+        root.rating == "Excellent" ? #2e8b5729 :
+        root.rating == "Good" ? #607d6829 :
+        root.rating == "Book" ? #a8845c29 :
+        root.rating == "Miss" ? #d9a42629 :
+        root.rating == "Mistake" ? #e68a2e29 : #ca343129;
+
+    private property <color> badge-text:
+        root.rating == "Brilliant" ? #2dd4bf :
+        root.rating == "Great" ? #7db4f0 :
+        root.rating == "Best" ? #a3d962 :
+        root.rating == "Excellent" ? #52c48c :
+        root.rating == "Good" ? #a3bfa9 :
+        root.rating == "Book" ? #d8b58b :
+        root.rating == "Miss" ? #f4c852 :
+        root.rating == "Mistake" ? #f5a65b : #f06d6a;
+
+    height: 22px;
+    border-radius: 11px;
+    background: root.badge-bg;
+    border-color: root.badge-accent;
+    border-width: 1px;
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 8px;
+        spacing: 5px;
+        alignment: center;
+
+        VerticalLayout {
+            width: root.icon-size;
+            alignment: center;
+            MoveRatingIcon {
+                rating: root.rating;
+                icon-size: root.icon-size;
+            }
+        }
+
+        Text {
+            text: root.rating;
+            color: root.badge-text;
+            font-size: 10px;
+            font-weight: 800;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component IconButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "";
+    in property <bool> enabled: true;
+    in property <bool> accent: false;
+    callback clicked;
+
+    height: 30px;
+    horizontal-stretch: 0;
+    min-width: root.label == "" ? 32px : 64px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: !root.enabled ? #22252e
+        : root.accent ? #eab30888
+        : area.has-hover ? #4b5563 : #2f3542;
+    background: !root.enabled ? #16181e
+        : root.accent ? (area.pressed ? #a1620755 : area.has-hover ? #eab30833 : #eab3081f)
+        : area.pressed ? #374151
+        : area.has-hover ? #282e3b : #1d212b;
+    opacity: root.enabled ? 1.0 : 0.42;
+    animate background { duration: 100ms; }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: root.label == "" ? 7px : 9px;
+        padding-right: root.label == "" ? 7px : 10px;
+        spacing: 5px;
+        alignment: center;
+
+        VerticalLayout {
+            width: 14px;
+            alignment: center;
+            Image {
+                width: 14px;
+                height: 14px;
+                source: root.icon;
+                image-fit: contain;
+            }
+        }
+
+        if (root.label != "") : Text {
+            text: root.label;
+            color: root.accent ? #fde047 : #e4e4e7;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component SidebarButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    in property <image> icon;
+    in property <bool> has-icon: false;
+    callback clicked;
+    height: 34px;
+    background: root.active ? #252a34 : (area.has-hover ? #1e222c : #00000000);
+    border-radius: 7px;
+    animate background { duration: 150ms; }
+
+    if (root.active) : Rectangle {
+        x: 0px;
+        y: 6px;
+        width: 3px;
+        height: parent.height - 12px;
+        border-radius: 2px;
+        background: #eab308;
+    }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+
+    if (root.has-icon) : Image {
+        x: 12px;
+        y: (parent.height - 16px) / 2;
+        width: 16px;
+        height: 16px;
+        source: root.icon;
+        image-fit: contain;
+        colorize: root.active ? #facc15 : (area.has-hover ? #f4f4f5 : #a1a1aa);
+    }
+
+    Text {
+        text: root.text;
+        color: root.active ? #ffffff : (area.has-hover ? #e4e4e7 : #a1a1aa);
+        font-size: 13px;
+        font-weight: root.active ? 700 : 500;
+        x: root.has-icon ? 36px : 14px;
+        y: 0px;
+        height: parent.height;
+        vertical-alignment: center;
+    }
+}
+
+export component CourseTargetPicker inherits Rectangle {
+    in property <[CourseTargetEntry]> targets;
+    in property <string> selected-id;
+    in property <string> side;
+    callback choose(string);
+
+    height: 132px;
+    background: #1a1a1e;
+    border-radius: 8px;
+    border-color: #27272a;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        ScrollView {
+            VerticalLayout {
+                spacing: 0px;
+                alignment: start;
+                Rectangle {
+                    height: 40px;
+                    Button {
+                        y: 0px;
+                        width: parent.width;
+                        height: 34px;
+                        text: (root.selected-id == "" ? "Selected: " : "")
+                            + "Uncategorized " + root.side + " / Main";
+                        clicked => { root.choose(""); }
+                    }
+                }
+                for target in root.targets: Rectangle {
+                    height: (target.side == root.side || target.side == "Mixed") ? 40px : 0px;
+                    clip: true;
+                    if (target.side == root.side || target.side == "Mixed") : Button {
+                        y: 0px;
+                        width: parent.width;
+                        height: 34px;
+                        text: (root.selected-id == target.id ? "Selected: " : "") + target.label;
+                        clicked => { root.choose(target.id); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Compact engine status for the sidebar footer. Green dot + engine name when a
+// real engine is in use; persistent amber warning when the mock engine is.
+export component EnginePill inherits Rectangle {
+    in property <string> status-text;
+    in property <bool> is-mock;
+    in property <bool> failed;
+
+    height: root.is-mock ? 56px : 32px;
+    border-radius: 8px;
+    background: root.is-mock ? #f59e0b1f : (root.failed ? #ef44441f : #10b9811a);
+    border-color: root.is-mock ? #f59e0b : (root.failed ? #ef4444 : #10b98166);
+    border-width: 1px;
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 8px;
+        VerticalLayout {
+            width: 8px;
+            alignment: root.is-mock ? start : center;
+            padding-top: root.is-mock ? 4px : 0px;
+            Rectangle {
+                height: 8px;
+                border-radius: 4px;
+                background: root.is-mock ? #f59e0b
+                    : root.failed ? #ef4444
+                    : (root.status-text == "" ? #71717a : #10b981);
+            }
+        }
+        Text {
+            text: root.is-mock ? "Mock engine — evaluations are placeholders"
+                : (root.status-text == "" ? "Engine not detected" : root.status-text);
+            color: root.is-mock ? #fbbf24 : (root.failed ? #fecaca : #d1fae5);
+            font-size: 11px;
+            font-weight: 600;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+    }
+}
+
+// Full engine details with a manual rescan, shown on the Import/Settings screen.
+export component EngineSection inherits Rectangle {
+    in property <string> status-text;
+    in property <string> path;
+    in property <bool> is-mock;
+    callback rescan();
+
+    height: 96px;
+    background: #1a1a1e;
+    border-radius: 8px;
+    border-color: #27272a;
+    border-width: 1px;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        Text { text: "Engine"; color: #ffffff; font-size: 14px; font-weight: 700; }
+        Text {
+            text: root.is-mock ? "Mock engine — evaluations are placeholders"
+                : (root.status-text == "" ? "No engine detected" : root.status-text);
+            color: root.is-mock ? #fbbf24 : #10b981;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        HorizontalLayout {
+            spacing: 10px;
+            Text {
+                text: root.path == "" ? "Path: (none)" : "Path: " + root.path;
+                color: #a1a1aa;
+                font-size: 11px;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                text: "Rescan";
+                clicked => { root.rescan(); }
+            }
+        }
+    }
+}
+
+export component CoachAvatar inherits Rectangle {
+    in property <string> coach-id: "coach_grandmaster";
+    in property <length> avatar-size: 32px;
+
+    width: root.avatar-size;
+    height: root.avatar-size;
+    border-radius: root.avatar-size / 2;
+    clip: true;
+    border-width: 1.5px;
+    border-color: #eab30888;
+    background: #1e222d;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        image-fit: contain;
+        source: root.coach-id == "coach_professor" ? @image-url("avatars/coaches/coach_professor.svg") :
+                root.coach-id == "coach_wizard" ? @image-url("avatars/coaches/coach_wizard.svg") :
+                root.coach-id == "coach_robot" ? @image-url("avatars/coaches/coach_robot.svg") :
+                root.coach-id == "coach_knight" ? @image-url("avatars/coaches/coach_knight.svg") :
+                root.coach-id == "coach_owl" ? @image-url("avatars/coaches/coach_owl.svg") :
+                @image-url("avatars/coaches/coach_grandmaster.svg");
+    }
+}
+
+export component OpponentAvatar inherits Rectangle {
+    in property <string> avatar-id: "player";
+    in property <bool> is-bot: false;
+    in property <length> avatar-size: 30px;
+
+    private property <bool> is-portrait:
+        root.avatar-id == "toby_wayward"
+        || root.avatar-id == "pip_the_squire"
+        || root.avatar-id == "greta_scholar"
+        || root.avatar-id == "barnaby_weird"
+        || root.avatar-id == "zara_englund"
+        || root.avatar-id == "otto_rookie"
+        || root.avatar-id == "clara_club"
+        || root.avatar-id == "viktor_danish"
+        || root.avatar-id == "aria_stafford"
+        || root.avatar-id == "merry_and_pippin"
+        || root.avatar-id == "bram_blackmar"
+        || root.avatar-id == "nadia_benko"
+        || root.avatar-id == "baron_vienna"
+        || root.avatar-id == "marco_london"
+        || root.avatar-id == "inspector_caro"
+        || root.avatar-id == "zorp_alien"
+        || root.avatar-id == "chef_fried_liver"
+        || root.avatar-id == "sgt_icbm"
+        || root.avatar-id == "valkyrie_scandi"
+        || root.avatar-id == "headless_horseman"
+        || root.avatar-id == "dr_trompowsky"
+        || root.avatar-id == "elena_kid"
+        || root.avatar-id == "tomas_ladder"
+        || root.avatar-id == "ivy_opposition"
+        || root.avatar-id == "gareth_skewer"
+        || root.avatar-id == "lyra_bishop"
+        || root.avatar-id == "cedric_fork"
+        || root.avatar-id == "sentinel_backrank"
+        || root.avatar-id == "warden_rook"
+        || root.avatar-id == "duchess_pawns"
+        || root.avatar-id == "sir_knights"
+        || root.avatar-id == "gm_tal"
+        || root.avatar-id == "gm_capablanca"
+        || root.avatar-id == "gm_fischer"
+        || root.avatar-id == "gm_kasparov"
+        || root.avatar-id == "gm_carlsen"
+        || root.avatar-id == "custom_engine";
+
+    width: root.avatar-size;
+    height: root.avatar-size;
+    border-radius: 7px;
+    clip: true;
+    background: root.is-bot ? #221d33 : #1d222c;
+    border-width: 1px;
+    border-color: root.is-bot ? #7c3aed66 : #334155;
+
+    Image {
+        x: root.is-portrait ? 0px : 4px;
+        y: root.is-portrait ? 0px : 4px;
+        width: root.is-portrait ? parent.width : max(0px, parent.width - 8px);
+        height: root.is-portrait ? parent.height : max(0px, parent.height - 8px);
+        image-fit: contain;
+        source: root.avatar-id == "toby_wayward" ? @image-url("avatars/toby_wayward.svg") :
+                root.avatar-id == "pip_the_squire" ? @image-url("avatars/pip_the_squire.svg") :
+                root.avatar-id == "greta_scholar" ? @image-url("avatars/greta_scholar.svg") :
+                root.avatar-id == "barnaby_weird" ? @image-url("avatars/barnaby_weird.svg") :
+                root.avatar-id == "zara_englund" ? @image-url("avatars/zara_englund.svg") :
+                root.avatar-id == "otto_rookie" ? @image-url("avatars/otto_rookie.svg") :
+                root.avatar-id == "clara_club" ? @image-url("avatars/clara_club.svg") :
+                root.avatar-id == "viktor_danish" ? @image-url("avatars/viktor_danish.svg") :
+                root.avatar-id == "aria_stafford" ? @image-url("avatars/aria_stafford.svg") :
+                root.avatar-id == "merry_and_pippin" ? @image-url("avatars/merry_and_pippin.svg") :
+                root.avatar-id == "bram_blackmar" ? @image-url("avatars/bram_blackmar.svg") :
+                root.avatar-id == "nadia_benko" ? @image-url("avatars/nadia_benko.svg") :
+                root.avatar-id == "baron_vienna" ? @image-url("avatars/baron_vienna.svg") :
+                root.avatar-id == "marco_london" ? @image-url("avatars/marco_london.svg") :
+                root.avatar-id == "inspector_caro" ? @image-url("avatars/inspector_caro.svg") :
+                root.avatar-id == "zorp_alien" ? @image-url("avatars/zorp_alien.svg") :
+                root.avatar-id == "chef_fried_liver" ? @image-url("avatars/chef_fried_liver.svg") :
+                root.avatar-id == "sgt_icbm" ? @image-url("avatars/sgt_icbm.svg") :
+                root.avatar-id == "valkyrie_scandi" ? @image-url("avatars/valkyrie_scandi.svg") :
+                root.avatar-id == "headless_horseman" ? @image-url("avatars/headless_horseman.svg") :
+                root.avatar-id == "dr_trompowsky" ? @image-url("avatars/dr_trompowsky.svg") :
+                root.avatar-id == "elena_kid" ? @image-url("avatars/elena_kid.svg") :
+                root.avatar-id == "tomas_ladder" ? @image-url("avatars/tomas_ladder.svg") :
+                root.avatar-id == "ivy_opposition" ? @image-url("avatars/ivy_opposition.svg") :
+                root.avatar-id == "gareth_skewer" ? @image-url("avatars/gareth_skewer.svg") :
+                root.avatar-id == "lyra_bishop" ? @image-url("avatars/lyra_bishop.svg") :
+                root.avatar-id == "cedric_fork" ? @image-url("avatars/cedric_fork.svg") :
+                root.avatar-id == "sentinel_backrank" ? @image-url("avatars/sentinel_backrank.svg") :
+                root.avatar-id == "warden_rook" ? @image-url("avatars/warden_rook.svg") :
+                root.avatar-id == "duchess_pawns" ? @image-url("avatars/duchess_pawns.svg") :
+                root.avatar-id == "sir_knights" ? @image-url("avatars/sir_knights.svg") :
+                root.avatar-id == "gm_tal" ? @image-url("avatars/gm_tal.svg") :
+                root.avatar-id == "gm_capablanca" ? @image-url("avatars/gm_capablanca.svg") :
+                root.avatar-id == "gm_fischer" ? @image-url("avatars/gm_fischer.svg") :
+                root.avatar-id == "gm_kasparov" ? @image-url("avatars/gm_kasparov.svg") :
+                root.avatar-id == "gm_carlsen" ? @image-url("avatars/gm_carlsen.svg") :
+                root.avatar-id == "custom_engine" ? @image-url("avatars/custom_engine.svg") :
+                (root.avatar-id == "bot" || root.is-bot) ? @image-url("icons/bot.svg") :
+                @image-url("icons/player.svg");
+    }
+}
+
+// Compact tray showing opponent pieces captured by a side (using the active piece-set)
+// plus an optional "+N" net material advantage pill.
+export component CapturedPiecesStrip inherits HorizontalLayout {
+    in property <[string]> pieces: [];
+    in property <string> material-adv: "";
+    in property <string> piece-set: "classic";
+    in property <length> icon-size: 16px;
+
+    spacing: 5px;
+    alignment: start;
+
+    if (root.pieces.length > 0) : Rectangle {
+        height: root.icon-size + 4px;
+        border-radius: 5px;
+        background: #3d4454;
+        border-width: 1px;
+        border-color: #5a647a66;
+        clip: true;
+
+        HorizontalLayout {
+            padding-left: 4px;
+            padding-right: 4px;
+            spacing: 0px;
+            alignment: start;
+
+            for piece in root.pieces: Image {
+                width: root.icon-size;
+                height: root.icon-size;
+                source: PieceAssets.piece-image(root.piece-set, piece);
+                image-fit: contain;
+            }
+        }
+    }
+
+    if (root.material-adv != "") : VerticalLayout {
+        alignment: center;
+        Rectangle {
+            height: 17px;
+            width: adv-lbl.preferred-width + 9px;
+            border-radius: 8.5px;
+            background: #14532d66;
+            border-width: 1px;
+            border-color: #22c55e88;
+            adv-lbl := Text {
+                text: root.material-adv;
+                color: #86efac;
+                font-size: 10px;
+                font-weight: 800;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

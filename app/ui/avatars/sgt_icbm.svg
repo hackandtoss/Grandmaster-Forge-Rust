@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#14532d"/>
+      <stop offset="55%" stop-color="#052e16"/>
+      <stop offset="100%" stop-color="#090d0a"/>
+    </linearGradient>
+    <linearGradient id="helmet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#65a30d"/>
+      <stop offset="55%" stop-color="#3f6212"/>
+      <stop offset="100%" stop-color="#1a2e05"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f3c59f"/>
+      <stop offset="100%" stop-color="#ce946c"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <!-- Tactical Radar Scope Grid Backdrop -->
+    <circle cx="60" cy="54" r="46" fill="none" stroke="#22c55e" stroke-width="1" opacity="0.28"/>
+    <circle cx="60" cy="54" r="32" fill="none" stroke="#22c55e" stroke-width="1" opacity="0.28"/>
+    <line x1="10" y1="54" x2="110" y2="54" stroke="#22c55e" stroke-width="0.9" opacity="0.2"/>
+    <line x1="60" y1="6" x2="60" y2="104" stroke="#22c55e" stroke-width="0.9" opacity="0.2"/>
+    <!-- Radar sweep wedge -->
+    <path d="M60 54 L102 18 A48 48 0 0 1 110 54 Z" fill="#4ade80" opacity="0.16"/>
+    <!-- Rising ballistic missile silhouette & smoke trail in upper-right -->
+    <g transform="translate(96 28) rotate(32)">
+      <path d="M0 -14 C3 -9 3.5 -3 3.5 6 L-3.5 6 C-3.5 -3 -3 -9 0 -14 Z" fill="#e2e8f0"/>
+      <polygon points="0,-14 2.5,-7 -2.5,-7" fill="#ef4444"/>
+      <polygon points="-3.5,2 -7.5,8 -3.5,6" fill="#ef4444"/>
+      <polygon points="3.5,2 7.5,8 3.5,6" fill="#ef4444"/>
+      <polygon points="-2,6 2,6 0,15" fill="#fb923c"/>
+    </g>
+    <!-- Radar blip -->
+    <circle cx="24" cy="28" r="2.6" fill="#ef4444"/>
+    <circle cx="24" cy="28" r="6" fill="none" stroke="#ef4444" stroke-width="1.1" opacity="0.6"/>
+
+    <!-- Camo Tactical Jacket & Collar -->
+    <path d="M14 122 C18 94 35 85 60 85 C85 85 102 94 106 122 Z" fill="#365314"/>
+    <!-- Camo patches -->
+    <ellipse cx="30" cy="108" rx="9" ry="5" fill="#1a2e05" transform="rotate(-15 30 108)"/>
+    <ellipse cx="86" cy="104" rx="10" ry="5.5" fill="#4d7c0f" transform="rotate(12 86 104)"/>
+    <ellipse cx="72" cy="115" rx="8" ry="4.5" fill="#1a2e05"/>
+    <ellipse cx="44" cy="116" rx="7" ry="4" fill="#65a30d" opacity="0.65"/>
+    <!-- Collar & dog tag -->
+    <polygon points="44,85 60,104 76,85" fill="#1a2e05"/>
+    <path d="M51 87 L60 102 L69 87" fill="none" stroke="#cbd5e1" stroke-width="1.2"/>
+    <rect x="57.5" y="100" width="5" height="7" rx="2" fill="#cbd5e1"/>
+    <!-- Sergeant chevrons on shoulder -->
+    <path d="M23 102 L29 98 L35 102 M23 107 L29 103 L35 107" fill="none" stroke="#facc15" stroke-width="1.8" stroke-linecap="round"/>
+
+    <!-- Neck -->
+    <rect x="52" y="75" width="16" height="13" rx="4" fill="#bd845e"/>
+    <!-- Tactical Headset ear cups -->
+    <rect x="30" y="51" width="8" height="17" rx="3.5" fill="#18181b" stroke="#52525b" stroke-width="1.2"/>
+    <rect x="82" y="51" width="8" height="17" rx="3.5" fill="#18181b" stroke="#52525b" stroke-width="1.2"/>
+    <!-- Square-jawed Soldier Face -->
+    <path d="M38 46 L82 46 L81 67 C80 77 71 84 60 84 C49 84 40 77 39 67 Z" fill="url(#skin)"/>
+    <!-- Camo war paint stripes under eyes -->
+    <rect x="42" y="61" width="10" height="2.4" rx="1" fill="#1a2e05" opacity="0.8"/>
+    <rect x="68" y="61" width="10" height="2.4" rx="1" fill="#1a2e05" opacity="0.8"/>
+    <!-- Intense focused eyes -->
+    <ellipse cx="49" cy="56" rx="4" ry="3.2" fill="#ffffff"/>
+    <ellipse cx="71" cy="56" rx="4" ry="3.2" fill="#ffffff"/>
+    <circle cx="49.5" cy="56" r="2.1" fill="#0f172a"/>
+    <circle cx="71.5" cy="56" r="2.1" fill="#0f172a"/>
+    <!-- Furrowed brows -->
+    <path d="M42 50 L55 52.5" fill="none" stroke="#27272a" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M65 52.5 L78 50" fill="none" stroke="#27272a" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Nose & determined smirk -->
+    <path d="M60 56 L61.5 64 L58.2 65" fill="none" stroke="#a66f4b" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M51 73 Q60 76 70 71.5" fill="none" stroke="#451a03" stroke-width="2.3" stroke-linecap="round"/>
+    <!-- Boom microphone from left ear cup -->
+    <path d="M34 65 Q41 75 56 75.5" fill="none" stroke="#18181b" stroke-width="2.3" stroke-linecap="round"/>
+    <ellipse cx="57.5" cy="75.5" rx="3.2" ry="2.2" fill="#27272a" stroke="#4ade80" stroke-width="0.9"/>
+
+    <!-- Olive Tactical Combat Helmet + Goggles -->
+    <path d="M31 49 C31 20 89 20 89 49 C78 44 42 44 31 49 Z" fill="url(#helmet)" stroke="#1a2e05" stroke-width="1.5"/>
+    <!-- Camo blotches on helmet -->
+    <ellipse cx="47" cy="30" rx="8" ry="4" fill="#1a2e05" opacity="0.65"/>
+    <ellipse cx="74" cy="33" rx="7" ry="4" fill="#84cc16" opacity="0.45"/>
+    <!-- Helmet band & tactical amber goggles pushed up -->
+    <path d="M33 43 Q60 39 87 43" fill="none" stroke="#18181b" stroke-width="3.5"/>
+    <rect x="40" y="34" width="17" height="10" rx="4" fill="#f59e0b" fill-opacity="0.75" stroke="#18181b" stroke-width="2"/>
+    <rect x="63" y="34" width="17" height="10" rx="4" fill="#f59e0b" fill-opacity="0.75" stroke="#18181b" stroke-width="2"/>
+    <line x1="43" y1="37" x2="49" y2="41" stroke="#fef3c7" stroke-width="1.4" opacity="0.8"/>
+    <line x1="66" y1="37" x2="72" y2="41" stroke="#fef3c7" stroke-width="1.4" opacity="0.8"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#4ade80" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

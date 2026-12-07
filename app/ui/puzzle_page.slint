@@ -1,0 +1,105 @@
+import { Button, ScrollView } from "std-widgets.slint";
+import { ChessBoard } from "board.slint";
+import { IconButton } from "widgets.slint";
+
+// PuzzlePage: extracted from the original single-file UI.
+export component PuzzlePage inherits HorizontalLayout {
+    in-out property <bool> promotion-is-white;
+    in-out property <bool> puzzle-active;
+    in-out property <bool> puzzle-board-flipped;
+    in-out property <[string]> puzzle-board-pieces;
+    in-out property <string> puzzle-fetch-status;
+    in-out property <int> puzzle-last-move-from;
+    in-out property <int> puzzle-last-move-to;
+    in-out property <[bool]> puzzle-legal-targets;
+    in-out property <string> puzzle-meta;
+    in-out property <string> puzzle-progress;
+    in-out property <bool> puzzle-promotion-open;
+    in-out property <int> puzzle-selected-square;
+    in-out property <string> puzzle-solution-text;
+    in-out property <string> puzzle-status;
+    in property <string> puzzle-fsrs-status;
+    in property <string> puzzle-pick-reason;
+    in property <string> puzzle-pick-kind;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> board-max-size: 480px;
+    callback fetch-lichess-puzzles();
+    callback load-puzzle();
+    callback puzzle-choose-promotion(string);
+    callback puzzle-click-square(int);
+    callback puzzle-show-solution();
+
+    spacing: 24px;
+    // Board
+    ChessBoard {
+        max-board-size: root.board-max-size;
+        pieces: root.puzzle-board-pieces;
+        selected-square: root.puzzle-selected-square;
+        last-move-from: root.puzzle-last-move-from;
+        last-move-to: root.puzzle-last-move-to;
+        legal-targets: root.puzzle-legal-targets;
+        flipped: root.puzzle-board-flipped;
+        show-promotion: root.puzzle-promotion-open;
+        promotion-white: root.promotion-is-white;
+        board-theme: root.board-theme;
+        piece-set: root.piece-set;
+        square-clicked(index) => { root.puzzle-click-square(index); }
+        promotion-selected(piece) => { root.puzzle-choose-promotion(piece); }
+    }
+    // Controls
+    ScrollView {
+        width: 340px;
+        VerticalLayout {
+            spacing: 12px; alignment: start;
+            Text { text: "Puzzle Trainer"; color: #ffffff; font-size: 18px; font-weight: 700; }
+            if (root.puzzle-pick-reason != "") : HorizontalLayout {
+                alignment: start;
+                Rectangle {
+                    height: 22px;
+                    width: reason-text.preferred-width + 20px;
+                    background: root.puzzle-pick-kind == "due" ? #f59e0b33
+                        : root.puzzle-pick-kind == "weakness" ? #f43f5e33 : #6d28d933;
+                    border-radius: 11px;
+                    reason-text := Text {
+                        x: 10px;
+                        text: root.puzzle-pick-reason;
+                        color: root.puzzle-pick-kind == "due" ? #fbbf24
+                            : root.puzzle-pick-kind == "weakness" ? #fb7185 : #c4b5fd;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if (root.puzzle-fsrs-status != "") : Text {
+                text: root.puzzle-fsrs-status;
+                color: #a1a1aa;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Button {
+                text: root.puzzle-active ? "Skip / New Puzzle" : "New Puzzle";
+                clicked => { root.load-puzzle(); }
+            }
+            IconButton {
+                icon: @image-url("icons/flip.svg");
+                label: "Flip Board";
+                clicked => { root.puzzle-board-flipped = !root.puzzle-board-flipped; }
+            }
+            Text { text: root.puzzle-meta; color: #a78bfa; font-size: 13px; wrap: word-wrap; }
+            Text { text: root.puzzle-progress; color: #a1a1aa; font-size: 12px; }
+            Text { text: root.puzzle-status; color: #e4e4e7; font-size: 13px; wrap: word-wrap; }
+            if (root.puzzle-active) : Button {
+                text: "Show Solution";
+                clicked => { root.puzzle-show-solution(); }
+            }
+            Text { text: root.puzzle-solution-text; color: #fbbf24; font-size: 13px; wrap: word-wrap; }
+            Button {
+                text: "Fetch Puzzles from Lichess";
+                clicked => { root.fetch-lichess-puzzles(); }
+            }
+            Text { text: root.puzzle-fetch-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
+        }
+    }
+}

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#991b1b"/>
+      <stop offset="55%" stop-color="#450a0a"/>
+      <stop offset="100%" stop-color="#18181b"/>
+    </linearGradient>
+    <radialGradient id="blaze" cx="0.72" cy="0.32" r="0.55">
+      <stop offset="0%" stop-color="#fb923c" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#450a0a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="50%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8d2b4"/>
+      <stop offset="100%" stop-color="#d2966d"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#blaze)"/>
+    <!-- Diagonal Skewer Speed Streaks -->
+    <line x1="-10" y1="100" x2="125" y2="12" stroke="#fbbf24" stroke-width="2" opacity="0.28"/>
+    <line x1="-10" y1="118" x2="130" y2="30" stroke="#f97316" stroke-width="3" opacity="0.22"/>
+    <!-- Blazing Rook Banner streaming behind -->
+    <line x1="20" y1="120" x2="28" y2="14" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/>
+    <polygon points="28,10 31,17 25,17" fill="#fbbf24"/>
+    <path d="M27 18 C52 14 78 24 114 14 L104 34 L112 52 C80 56 54 44 25 50 Z" fill="#dc2626" stroke="#fbbf24" stroke-width="1.3"/>
+    <!-- Blazing Rook Emblem on Banner -->
+    <path d="M90 25 L90 21 L93 21 L93 23 L96 23 L96 21 L99 21 L99 23 L102 23 L102 21 L105 21 L105 25 L103 37 L92 37 Z" fill="#fde047" opacity="0.9"/>
+    <!-- Nimble Steel-Clad Runner Armor & Crimson Scarf -->
+    <path d="M14 122 C18 92 36 84 60 84 C84 84 102 92 106 122 Z" fill="url(#steel)" stroke="#0f172a" stroke-width="1.4"/>
+    <path d="M18 98 Q34 84 46 95 L42 122 L14 122 Z" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
+    <path d="M102 98 Q86 84 74 95 L78 122 L106 122 Z" fill="#475569" stroke="#cbd5e1" stroke-width="1.2"/>
+    <!-- Chestplate Skewer Chevron -->
+    <path d="M44 96 L60 112 L76 96" fill="none" stroke="#f97316" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Flowing Crimson Runner Scarf -->
+    <path d="M41 80 Q60 92 79 80 L84 94 Q60 104 36 94 Z" fill="#b91c1c" stroke="#7f1d1d" stroke-width="1.2"/>
+    <path d="M77 86 C92 84 104 78 114 70 C106 86 94 96 80 96 Z" fill="#ef4444"/>
+    <!-- Neck -->
+    <rect x="53" y="74" width="14" height="12" rx="4" fill="#c98e64"/>
+    <!-- Sharp Agile Face -->
+    <path d="M41 47 C41 36 79 36 79 47 C79 66 71 80 60 81 C49 80 41 66 41 47 Z" fill="url(#skin)"/>
+    <!-- Keen Focused Eyes -->
+    <polygon points="45,56 55,54.5 55,59 46,59" fill="#ffffff"/>
+    <polygon points="75,56 65,54.5 65,59 74,59" fill="#ffffff"/>
+    <circle cx="51" cy="56.8" r="2.1" fill="#b45309"/>
+    <circle cx="69" cy="56.8" r="2.1" fill="#b45309"/>
+    <circle cx="51.7" cy="55.9" r="0.8" fill="#ffffff"/>
+    <circle cx="69.7" cy="55.9" r="0.8" fill="#ffffff"/>
+    <!-- Determined Angled Brows -->
+    <path d="M44 51 L55.5 53" fill="none" stroke="#27272a" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M64.5 53 L76 51" fill="none" stroke="#27272a" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Nose & Confident Runner Smirk -->
+    <path d="M60 57 L61.5 63.5 L58.5 64.5" fill="none" stroke="#b97b50" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M53 71 Q61 74 68 69.5" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round"/>
+    <!-- Wind-Swept Dark Hair -->
+    <path d="M36 52 C33 34 44 20 62 20 C78 20 88 30 85 49 C80 42 74 39 66 40 C58 38 48 40 36 52 Z" fill="#18181b"/>
+    <path d="M48 22 C58 14 74 14 86 22 C76 23 68 25 60 28 Z" fill="#27272a"/>
+    <!-- Steel Brow-Guard with Blazing Rook Crest -->
+    <path d="M38 44 Q60 36 82 44 L80 49 Q60 42 40 49 Z" fill="url(#steel)" stroke="#0f172a" stroke-width="1.1"/>
+    <path d="M55 43 L55 36 L57.5 36 L57.5 38.5 L59 38.5 L59 36 L61 36 L61 38.5 L62.5 38.5 L62.5 36 L65 36 L65 43 Z" fill="#fbbf24" stroke="#78350f" stroke-width="0.8"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fb923c" stroke-opacity="0.65" stroke-width="2"/>
+</svg>

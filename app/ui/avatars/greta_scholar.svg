@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="52%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#7c2d12"/>
+    </linearGradient>
+    <radialGradient id="fireGlow" cx="0.22" cy="0.48" r="0.56">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#f97316" stop-opacity="0.38"/>
+      <stop offset="100%" stop-color="#7c2d12" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde2c4"/>
+      <stop offset="100%" stop-color="#e4a97d"/>
+    </linearGradient>
+    <linearGradient id="cloak" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#166534"/>
+      <stop offset="100%" stop-color="#052e16"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="55%" stop-color="#facc15"/>
+      <stop offset="100%" stop-color="#fef9c3"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#fireGlow)"/>
+    <!-- Twilight pine forest silhouette & stars -->
+    <polygon points="0,120 10,72 22,120" fill="#0f172a" opacity="0.42"/>
+    <polygon points="88,120 102,66 116,120" fill="#0f172a" opacity="0.45"/>
+    <polygon points="98,120 112,78 124,120" fill="#0f172a" opacity="0.45"/>
+    <circle cx="88" cy="18" r="1.4" fill="#fef08a" opacity="0.8"/>
+    <circle cx="104" cy="26" r="1.1" fill="#e0e7ff" opacity="0.7"/>
+    <circle cx="52" cy="14" r="1.2" fill="#e0e7ff" opacity="0.65"/>
+    <!-- Floating campfire embers -->
+    <circle cx="24" cy="24" r="2" fill="#fde047" opacity="0.85"/>
+    <circle cx="34" cy="18" r="1.4" fill="#fb923c" opacity="0.8"/>
+    <circle cx="15" cy="36" r="1.5" fill="#fed7aa" opacity="0.75"/>
+    <!-- Adventurer cloak & warm scarf -->
+    <path d="M18 122 C22 93 39 85 62 85 C85 85 101 93 105 122 Z" fill="url(#cloak)"/>
+    <path d="M35 86 Q62 99 88 86 L85 96 Q62 108 38 96 Z" fill="#dc2626"/>
+    <path d="M72 92 L82 118 L71 120 L63 96 Z" fill="#b91c1c"/>
+    <!-- Back chestnut braids -->
+    <path d="M37 64 C32 76 34 88 39 95" fill="none" stroke="#7c2d12" stroke-width="7" stroke-linecap="round"/>
+    <path d="M87 64 C92 76 90 88 85 95" fill="none" stroke="#7c2d12" stroke-width="7" stroke-linecap="round"/>
+    <!-- Neck -->
+    <rect x="55" y="74" width="14" height="13" rx="5" fill="#dda074"/>
+    <!-- Ears -->
+    <circle cx="38" cy="58" r="5" fill="url(#skin)"/>
+    <circle cx="86" cy="58" r="5" fill="url(#skin)"/>
+    <!-- Face -->
+    <ellipse cx="62" cy="57" rx="23" ry="24" fill="url(#skin)"/>
+    <!-- Warm firelit cheek highlight -->
+    <ellipse cx="47" cy="62" rx="5.5" ry="3.2" fill="#fb923c" opacity="0.32"/>
+    <ellipse cx="77" cy="62" rx="5" ry="3" fill="#f43f5e" opacity="0.22"/>
+    <!-- Bright adventurous eyes -->
+    <ellipse cx="52" cy="55" rx="4" ry="4.5" fill="#ffffff"/>
+    <ellipse cx="72" cy="55" rx="4" ry="4.5" fill="#ffffff"/>
+    <circle cx="52.5" cy="55.3" r="2.4" fill="#15803d"/>
+    <circle cx="72.5" cy="55.3" r="2.4" fill="#15803d"/>
+    <circle cx="52.5" cy="55.3" r="1.2" fill="#0f172a"/>
+    <circle cx="72.5" cy="55.3" r="1.2" fill="#0f172a"/>
+    <circle cx="51.4" cy="53.9" r="1.1" fill="#fef08a"/>
+    <circle cx="71.4" cy="53.9" r="1.1" fill="#fef08a"/>
+    <!-- Brows -->
+    <path d="M46 48.5 Q52 46 57 48.5" fill="none" stroke="#5c2808" stroke-width="2" stroke-linecap="round"/>
+    <path d="M67 48.5 Q72 46 78 48.5" fill="none" stroke="#5c2808" stroke-width="2" stroke-linecap="round"/>
+    <!-- Nose & confident campfire smile -->
+    <path d="M62 57 Q63.5 60.5 61 62.5" fill="none" stroke="#c38458" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M53 67 Q62 74 71 67" fill="none" stroke="#9a3412" stroke-width="2.3" stroke-linecap="round"/>
+    <!-- Chestnut hair & bangs -->
+    <path d="M37 56 C35 34 47 22 62 22 C77 22 89 34 87 56 C83 45 76 39 68 38 C60 41 51 39 44 45 C40 48 39 51 37 56 Z" fill="#9a3412"/>
+    <path d="M44 29 C54 24 69 24 79 31" fill="none" stroke="#ea580c" stroke-width="1.8" opacity="0.55" stroke-linecap="round"/>
+    <!-- Adventurer leather hat brim -->
+    <path d="M31 38 Q62 26 93 38 Q62 34 31 38 Z" fill="#78350f"/>
+    <path d="M40 34 C44 20 80 20 84 34 Z" fill="#92400e"/>
+    <path d="M40 33 Q62 28 84 33" fill="none" stroke="#facc15" stroke-width="2"/>
+    <!-- Held flaming wooden torch on left -->
+    <g>
+      <rect x="17" y="72" width="7" height="44" rx="2.5" fill="#78350f" stroke="#451a03" stroke-width="1.2"/>
+      <rect x="14.5" y="69" width="12" height="5" rx="2" fill="#b45309"/>
+      <path d="M20.5 34 C29 46 31 58 26 69 L15 69 C10 58 12 46 20.5 34 Z" fill="url(#flame)"/>
+      <path d="M20.5 46 C24.5 54 25 62 22.5 69 L18.5 69 C16 62 16.5 54 20.5 46 Z" fill="#fef9c3"/>
+    </g>
+    <!-- Carved golden Chess Queen on right -->
+    <g transform="translate(97 82)">
+      <path d="M-7 13 L-9 2 L-3 6 L0 -2 L3 6 L9 2 L7 13 Z" fill="#fbbf24" stroke="#78350f" stroke-width="1"/>
+      <circle cx="-9" cy="1" r="1.5" fill="#fef08a"/>
+      <circle cx="0" cy="-3" r="1.8" fill="#fef08a"/>
+      <circle cx="9" cy="1" r="1.5" fill="#fef08a"/>
+      <rect x="-8" y="13" width="16" height="3.5" rx="1.5" fill="#f59e0b"/>
+      <path d="M-6 16.5 L6 16.5 L8 28 L-8 28 Z" fill="#d97706"/>
+    </g>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fb923c" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

@@ -1,0 +1,346 @@
+import { Button, ScrollView, LineEdit } from "std-widgets.slint";
+import { HistoryEntry } from "structs.slint";
+
+// DashboardPage: refined dark-obsidian chess studio command center (responsive from restored 1160x700 to fullscreen).
+export component DashboardPage inherits ScrollView {
+    in-out property <string> chesscom-sync-status;
+    in-out property <string> chesscom-username;
+    in-out property <string> deviation-summary;
+    in-out property <[HistoryEntry]> history;
+    in-out property <string> lichess-username;
+    in-out property <string> rec-mode;
+    in-out property <string> rec-reason;
+    in-out property <int> stat-blunders;
+    in-out property <int> stat-openings;
+    in-out property <int> stat-rating;
+    in-out property <int> stat-undiscovered;
+    in-out property <int> stat-unreviewed;
+    in-out property <string> sync-status;
+    in-out property <string> weakness-summary;
+    callback start-recommended-activity();
+    callback sync-chesscom(string);
+    callback sync-lichess(string);
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 18px;
+        alignment: start;
+
+        // Refined Dark-Obsidian & Warm-Gold Command Banner
+        Rectangle {
+            min-height: 128px;
+            background: @linear-gradient(135deg, #1d222c 0%, #151820 100%);
+            border-radius: 12px;
+            border-color: #2c3342;
+            border-width: 1px;
+            clip: true;
+
+            // Left warm-gold accent bar
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 4px;
+                height: parent.height;
+                background: #eab308;
+            }
+
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 18px;
+                padding-bottom: 18px;
+                spacing: 20px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 6px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Rectangle {
+                            height: 20px;
+                            width: badge-text.preferred-width + 16px;
+                            background: #eab30822;
+                            border-radius: 4px;
+                            border-color: #eab30855;
+                            border-width: 1px;
+                            badge-text := Text {
+                                text: "DAILY TRAINING FOCUS";
+                                color: #facc15;
+                                font-size: 10px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: root.rec-mode == "ReviewRecentGame" ? "Review Your Recent Games" :
+                              root.rec-mode == "BlunderPrevention" ? "Blunder Prevention Session" :
+                              root.rec-mode == "OpeningRepetition" ? "Drill Due Opening Lines" : "Solve Tactical Puzzles";
+                        color: #f8fafc;
+                        font-size: 21px;
+                        font-weight: 800;
+                    }
+
+                    Text {
+                        text: root.rec-reason;
+                        color: #94a3b8;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        text: "Start Session";
+                        primary: true;
+                        min-width: 132px;
+                        height: 38px;
+                        clicked => { root.start-recommended-activity(); }
+                    }
+                }
+            }
+        }
+
+        // Stats Grid (5 Cards with crisp top hairlines)
+        HorizontalLayout {
+            spacing: 12px;
+            height: 92px;
+
+            // Card 1
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #171a21;
+                border-radius: 10px;
+                border-color: #262b36;
+                border-width: 1px;
+                clip: true;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: #64748b; }
+                VerticalLayout {
+                    padding: 10px;
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: "Unreviewed Games"; color: #94a3b8; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: root.stat-unreviewed; color: #f8fafc; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
+                }
+            }
+            // Card 2
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #171a21;
+                border-radius: 10px;
+                border-color: #262b36;
+                border-width: 1px;
+                clip: true;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: root.stat-blunders > 0 ? #f43f5e : #10b981; }
+                VerticalLayout {
+                    padding: 10px;
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: "Blunder Hotspots"; color: #94a3b8; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: root.stat-blunders; color: root.stat-blunders > 0 ? #fb7185 : #34d399; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
+                }
+            }
+            // Card 3
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #171a21;
+                border-radius: 10px;
+                border-color: #262b36;
+                border-width: 1px;
+                clip: true;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: root.stat-openings > 0 ? #eab308 : #10b981; }
+                VerticalLayout {
+                    padding: 10px;
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: "Due Reviews"; color: #94a3b8; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: root.stat-openings; color: root.stat-openings > 0 ? #facc15 : #34d399; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
+                }
+            }
+            // Card 4
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #171a21;
+                border-radius: 10px;
+                border-color: #262b36;
+                border-width: 1px;
+                clip: true;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: #38bdf8; }
+                VerticalLayout {
+                    padding: 10px;
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: "New Lines"; color: #94a3b8; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: root.stat-undiscovered; color: #38bdf8; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
+                }
+            }
+            // Card 5
+            Rectangle {
+                horizontal-stretch: 1;
+                background: #171a21;
+                border-radius: 10px;
+                border-color: #262b36;
+                border-width: 1px;
+                clip: true;
+                Rectangle { x: 0px; y: 0px; width: parent.width; height: 2px; background: #eab308; }
+                VerticalLayout {
+                    padding: 10px;
+                    alignment: center;
+                    spacing: 4px;
+                    Text { text: "Training Rating"; color: #94a3b8; font-size: 11px; font-weight: 600; horizontal-alignment: center; }
+                    Text { text: root.stat-rating; color: #facc15; font-size: 24px; font-weight: 800; horizontal-alignment: center; }
+                }
+            }
+        }
+
+        // Weakness Focus & Opening Deviations Strip
+        if (root.weakness-summary != "") : Rectangle {
+            min-height: 42px;
+            background: #171a21;
+            border-radius: 8px;
+            border-color: #2a303c;
+            border-width: 1px;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                alignment: start;
+                Text { text: "WEAKNESS FOCUS"; color: #38bdf8; font-size: 10px; font-weight: 800; vertical-alignment: center; }
+                Text { text: root.weakness-summary; color: #e2e8f0; font-size: 13px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+
+        if (root.deviation-summary != "") : Rectangle {
+            min-height: 40px;
+            background: #171a21;
+            border-radius: 8px;
+            border-color: #2a303c;
+            border-width: 1px;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 10px;
+                alignment: start;
+                Text { text: "OPENING DEVIATIONS"; color: #facc15; font-size: 10px; font-weight: 800; vertical-alignment: center; }
+                Text { text: root.deviation-summary; color: #cbd5e1; font-size: 12px; vertical-alignment: center; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+        }
+
+        // Game Sync Card (Lichess & Chess.com — direct username input, persisted automatically)
+        Rectangle {
+            background: #171a21;
+            border-radius: 10px;
+            border-color: #262b36;
+            border-width: 1px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 10px;
+                Text { text: "SYNC ONLINE GAMES"; color: #94a3b8; font-size: 10px; font-weight: 800; }
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 34px;
+                    lichess-input := LineEdit {
+                        width: 200px;
+                        placeholder-text: "Lichess username...";
+                        text <=> root.lichess-username;
+                    }
+                    Button {
+                        text: "Sync Lichess";
+                        min-width: 118px;
+                        clicked => { root.sync-lichess(root.lichess-username); }
+                    }
+                    Text { text: root.sync-status; color: #94a3b8; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+                HorizontalLayout {
+                    spacing: 10px;
+                    height: 34px;
+                    chesscom-input := LineEdit {
+                        width: 200px;
+                        placeholder-text: "Chess.com username...";
+                        text <=> root.chesscom-username;
+                    }
+                    Button {
+                        text: "Sync Chess.com";
+                        min-width: 118px;
+                        clicked => { root.sync-chesscom(root.chesscom-username); }
+                    }
+                    Text { text: root.chesscom-sync-status; color: #94a3b8; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                }
+            }
+        }
+
+        // Activity History
+        VerticalLayout {
+            spacing: 10px;
+            Text {
+                text: "Recent Training Log";
+                color: #f8fafc;
+                font-size: 15px;
+                font-weight: 700;
+            }
+
+            Rectangle {
+                background: #171a21;
+                border-radius: 10px;
+                border-color: #262b36;
+                border-width: 1px;
+                height: 220px;
+
+                ScrollView {
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+                        alignment: start;
+                        for entry in root.history: Rectangle {
+                            height: 46px;
+                            background: #1f242e;
+                            border-radius: 7px;
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                alignment: space-between;
+                                VerticalLayout {
+                                    alignment: center;
+                                    Text { text: entry.target; color: #f8fafc; font-size: 13px; font-weight: 700; }
+                                    Text { text: entry.date + " • " + entry.kind; color: #94a3b8; font-size: 11px; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    Text {
+                                        text: entry.outcome;
+                                        color: entry.outcome == "Correct" || entry.outcome == "Passed" ? #34d399 :
+                                               entry.kind == "mistake_tree" ? #38bdf8 : #fb7185;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: entry.kind == "puzzle"
+                                            ? ("Rating " + round(entry.delta))
+                                            : ((entry.delta >= 0.0 ? "+" : "") + round(entry.delta));
+                                        color: entry.kind == "puzzle" ? #facc15 :
+                                               entry.delta >= 0.0 ? #34d399 : #fb7185;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

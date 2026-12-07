@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="daylight" cx="0.3" cy="0.2" r="0.55">
+      <stop offset="0%" stop-color="#e0f2fe" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#0284c7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="48%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde1c5"/>
+      <stop offset="100%" stop-color="#e6a97b"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#daylight)"/>
+    <!-- Town gate arch & battlements -->
+    <path d="M0 95 L0 64 L14 64 L14 72 L24 72 L24 64 L36 64 L36 90 L84 90 L84 64 L96 64 L96 72 L106 72 L106 64 L120 64 L120 120 L0 120 Z" fill="#0f172a" opacity="0.3"/>
+    <!-- Guard spear behind left shoulder -->
+    <line x1="20" y1="16" x2="27" y2="112" stroke="#78350f" stroke-width="3.2" stroke-linecap="round"/>
+    <polygon points="19,10 24,25 15,25" fill="url(#steel)"/>
+    <!-- Armored shoulder pauldrons & blue guard tabard -->
+    <path d="M12 122 C16 92 34 83 56 83 C78 83 96 92 100 122 Z" fill="#1d4ed8"/>
+    <ellipse cx="26" cy="96" rx="15" ry="11" fill="url(#steel)" stroke="#334155" stroke-width="1.3"/>
+    <ellipse cx="86" cy="96" rx="15" ry="11" fill="url(#steel)" stroke="#334155" stroke-width="1.3"/>
+    <path d="M41 85 L56 122 L71 85 Z" fill="#2563eb"/>
+    <rect x="37" y="83" width="38" height="6" rx="3" fill="#cbd5e1"/>
+    <!-- Neck -->
+    <rect x="49" y="73" width="14" height="13" rx="5" fill="#dda074"/>
+    <!-- Sturdy friendly face -->
+    <ellipse cx="56" cy="58" rx="23" ry="23" fill="url(#skin)"/>
+    <!-- Rosy cheeks -->
+    <ellipse cx="42" cy="64" rx="4.5" ry="2.6" fill="#f43f5e" opacity="0.24"/>
+    <ellipse cx="70" cy="64" rx="4.5" ry="2.6" fill="#f43f5e" opacity="0.24"/>
+    <!-- Warm open eyes -->
+    <ellipse cx="46.5" cy="56" rx="4" ry="4.4" fill="#ffffff"/>
+    <ellipse cx="65.5" cy="56" rx="4" ry="4.4" fill="#ffffff"/>
+    <circle cx="47" cy="56.3" r="2.4" fill="#1e293b"/>
+    <circle cx="66" cy="56.3" r="2.4" fill="#1e293b"/>
+    <circle cx="48" cy="55" r="0.95" fill="#ffffff"/>
+    <circle cx="67" cy="55" r="0.95" fill="#ffffff"/>
+    <!-- Friendly brows -->
+    <path d="M41 49.5 Q46.5 47 51.5 49.5" fill="none" stroke="#78350f" stroke-width="2" stroke-linecap="round"/>
+    <path d="M60.5 49.5 Q65.5 47 71 49.5" fill="none" stroke="#78350f" stroke-width="2" stroke-linecap="round"/>
+    <!-- Round nose & big friendly grin -->
+    <path d="M56 58 Q58 61.5 55 63.5" fill="none" stroke="#c38458" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M46 68 Q56 76.5 66 68 Z" fill="#9f1239"/>
+    <path d="M48 68.5 Q56 71.8 64 68.5 Z" fill="#ffffff"/>
+    <!-- Polished steel guard kettle helmet & cheek guards -->
+    <path d="M31 45 C32 23 45 17 56 17 C67 17 80 23 81 45 Z" fill="url(#steel)" stroke="#334155" stroke-width="1.3"/>
+    <path d="M56 17 L56 44" stroke="#f8fafc" stroke-width="2" opacity="0.7"/>
+    <path d="M25 46 Q56 38 87 46 Q56 50 25 46 Z" fill="#cbd5e1" stroke="#475569" stroke-width="1.2"/>
+    <path d="M32 47 L36 69 L41 66 L39 48 Z" fill="url(#steel)" stroke="#475569" stroke-width="1"/>
+    <path d="M80 47 L76 69 L71 66 L73 48 Z" fill="url(#steel)" stroke="#475569" stroke-width="1"/>
+    <!-- Helmet brass rivet band -->
+    <circle cx="42" cy="43" r="1.4" fill="#fbbf24"/>
+    <circle cx="56" cy="41.5" r="1.6" fill="#fbbf24"/>
+    <circle cx="70" cy="43" r="1.4" fill="#fbbf24"/>
+    <!-- Round wooden & iron-rimmed guard shield in lower right -->
+    <g transform="translate(92 92)">
+      <circle cx="0" cy="0" r="22" fill="url(#wood)" stroke="#cbd5e1" stroke-width="3.5"/>
+      <circle cx="0" cy="0" r="15.5" fill="none" stroke="#fbbf24" stroke-width="1.2" opacity="0.8"/>
+      <line x1="-18" y1="0" x2="18" y2="0" stroke="#92400e" stroke-width="1.5" opacity="0.5"/>
+      <line x1="0" y1="-18" x2="0" y2="18" stroke="#92400e" stroke-width="1.5" opacity="0.5"/>
+      <circle cx="0" cy="0" r="6.5" fill="url(#steel)" stroke="#334155" stroke-width="1.2"/>
+      <circle cx="-1.5" cy="-1.5" r="2" fill="#ffffff" opacity="0.7"/>
+    </g>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#93c5fd" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

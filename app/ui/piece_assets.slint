@@ -1,0 +1,243 @@
+// Single source of truth for all 16 chess piece sets, shared by ChessBoard and CapturedPiecesStrip.
+export global PieceAssets {
+    public pure function piece-image(piece-set: string, piece: string) -> image {
+        if (piece-set == "neo") {
+            return piece == "K" ? @image-url("pieces/neo/wK.svg")
+                : piece == "Q" ? @image-url("pieces/neo/wQ.svg")
+                : piece == "R" ? @image-url("pieces/neo/wR.svg")
+                : piece == "B" ? @image-url("pieces/neo/wB.svg")
+                : piece == "N" ? @image-url("pieces/neo/wN.svg")
+                : piece == "P" ? @image-url("pieces/neo/wP.svg")
+                : piece == "k" ? @image-url("pieces/neo/bK.svg")
+                : piece == "q" ? @image-url("pieces/neo/bQ.svg")
+                : piece == "r" ? @image-url("pieces/neo/bR.svg")
+                : piece == "b" ? @image-url("pieces/neo/bB.svg")
+                : piece == "n" ? @image-url("pieces/neo/bN.svg")
+                : piece == "p" ? @image-url("pieces/neo/bP.svg")
+                : @image-url("pieces/neo/wP.svg");
+        }
+        if (piece-set == "alpha") {
+            return piece == "K" ? @image-url("pieces/alpha/wK.svg")
+                : piece == "Q" ? @image-url("pieces/alpha/wQ.svg")
+                : piece == "R" ? @image-url("pieces/alpha/wR.svg")
+                : piece == "B" ? @image-url("pieces/alpha/wB.svg")
+                : piece == "N" ? @image-url("pieces/alpha/wN.svg")
+                : piece == "P" ? @image-url("pieces/alpha/wP.svg")
+                : piece == "k" ? @image-url("pieces/alpha/bK.svg")
+                : piece == "q" ? @image-url("pieces/alpha/bQ.svg")
+                : piece == "r" ? @image-url("pieces/alpha/bR.svg")
+                : piece == "b" ? @image-url("pieces/alpha/bB.svg")
+                : piece == "n" ? @image-url("pieces/alpha/bN.svg")
+                : piece == "p" ? @image-url("pieces/alpha/bP.svg")
+                : @image-url("pieces/alpha/wP.svg");
+        }
+        if (piece-set == "wood") {
+            return piece == "K" ? @image-url("pieces/wood/wK.svg")
+                : piece == "Q" ? @image-url("pieces/wood/wQ.svg")
+                : piece == "R" ? @image-url("pieces/wood/wR.svg")
+                : piece == "B" ? @image-url("pieces/wood/wB.svg")
+                : piece == "N" ? @image-url("pieces/wood/wN.svg")
+                : piece == "P" ? @image-url("pieces/wood/wP.svg")
+                : piece == "k" ? @image-url("pieces/wood/bK.svg")
+                : piece == "q" ? @image-url("pieces/wood/bQ.svg")
+                : piece == "r" ? @image-url("pieces/wood/bR.svg")
+                : piece == "b" ? @image-url("pieces/wood/bB.svg")
+                : piece == "n" ? @image-url("pieces/wood/bN.svg")
+                : piece == "p" ? @image-url("pieces/wood/bP.svg")
+                : @image-url("pieces/wood/wP.svg");
+        }
+        if (piece-set == "starwars") {
+            return piece == "K" ? @image-url("pieces/starwars/wK.svg")
+                : piece == "Q" ? @image-url("pieces/starwars/wQ.svg")
+                : piece == "R" ? @image-url("pieces/starwars/wR.svg")
+                : piece == "B" ? @image-url("pieces/starwars/wB.svg")
+                : piece == "N" ? @image-url("pieces/starwars/wN.svg")
+                : piece == "P" ? @image-url("pieces/starwars/wP.svg")
+                : piece == "k" ? @image-url("pieces/starwars/bK.svg")
+                : piece == "q" ? @image-url("pieces/starwars/bQ.svg")
+                : piece == "r" ? @image-url("pieces/starwars/bR.svg")
+                : piece == "b" ? @image-url("pieces/starwars/bB.svg")
+                : piece == "n" ? @image-url("pieces/starwars/bN.svg")
+                : piece == "p" ? @image-url("pieces/starwars/bP.svg")
+                : @image-url("pieces/starwars/wP.svg");
+        }
+        if (piece-set == "lotr") {
+            return piece == "K" ? @image-url("pieces/lotr/wK.svg")
+                : piece == "Q" ? @image-url("pieces/lotr/wQ.svg")
+                : piece == "R" ? @image-url("pieces/lotr/wR.svg")
+                : piece == "B" ? @image-url("pieces/lotr/wB.svg")
+                : piece == "N" ? @image-url("pieces/lotr/wN.svg")
+                : piece == "P" ? @image-url("pieces/lotr/wP.svg")
+                : piece == "k" ? @image-url("pieces/lotr/bK.svg")
+                : piece == "q" ? @image-url("pieces/lotr/bQ.svg")
+                : piece == "r" ? @image-url("pieces/lotr/bR.svg")
+                : piece == "b" ? @image-url("pieces/lotr/bB.svg")
+                : piece == "n" ? @image-url("pieces/lotr/bN.svg")
+                : piece == "p" ? @image-url("pieces/lotr/bP.svg")
+                : @image-url("pieces/lotr/wP.svg");
+        }
+        if (piece-set == "warcraft") {
+            return piece == "K" ? @image-url("pieces/warcraft/wK.svg")
+                : piece == "Q" ? @image-url("pieces/warcraft/wQ.svg")
+                : piece == "R" ? @image-url("pieces/warcraft/wR.svg")
+                : piece == "B" ? @image-url("pieces/warcraft/wB.svg")
+                : piece == "N" ? @image-url("pieces/warcraft/wN.svg")
+                : piece == "P" ? @image-url("pieces/warcraft/wP.svg")
+                : piece == "k" ? @image-url("pieces/warcraft/bK.svg")
+                : piece == "q" ? @image-url("pieces/warcraft/bQ.svg")
+                : piece == "r" ? @image-url("pieces/warcraft/bR.svg")
+                : piece == "b" ? @image-url("pieces/warcraft/bB.svg")
+                : piece == "n" ? @image-url("pieces/warcraft/bN.svg")
+                : piece == "p" ? @image-url("pieces/warcraft/bP.svg")
+                : @image-url("pieces/warcraft/wP.svg");
+        }
+        if (piece-set == "dnd") {
+            return piece == "K" ? @image-url("pieces/dnd/wK.svg")
+                : piece == "Q" ? @image-url("pieces/dnd/wQ.svg")
+                : piece == "R" ? @image-url("pieces/dnd/wR.svg")
+                : piece == "B" ? @image-url("pieces/dnd/wB.svg")
+                : piece == "N" ? @image-url("pieces/dnd/wN.svg")
+                : piece == "P" ? @image-url("pieces/dnd/wP.svg")
+                : piece == "k" ? @image-url("pieces/dnd/bK.svg")
+                : piece == "q" ? @image-url("pieces/dnd/bQ.svg")
+                : piece == "r" ? @image-url("pieces/dnd/bR.svg")
+                : piece == "b" ? @image-url("pieces/dnd/bB.svg")
+                : piece == "n" ? @image-url("pieces/dnd/bN.svg")
+                : piece == "p" ? @image-url("pieces/dnd/bP.svg")
+                : @image-url("pieces/dnd/wP.svg");
+        }
+        if (piece-set == "halloween") {
+            return piece == "K" ? @image-url("pieces/halloween/wK.svg")
+                : piece == "Q" ? @image-url("pieces/halloween/wQ.svg")
+                : piece == "R" ? @image-url("pieces/halloween/wR.svg")
+                : piece == "B" ? @image-url("pieces/halloween/wB.svg")
+                : piece == "N" ? @image-url("pieces/halloween/wN.svg")
+                : piece == "P" ? @image-url("pieces/halloween/wP.svg")
+                : piece == "k" ? @image-url("pieces/halloween/bK.svg")
+                : piece == "q" ? @image-url("pieces/halloween/bQ.svg")
+                : piece == "r" ? @image-url("pieces/halloween/bR.svg")
+                : piece == "b" ? @image-url("pieces/halloween/bB.svg")
+                : piece == "n" ? @image-url("pieces/halloween/bN.svg")
+                : piece == "p" ? @image-url("pieces/halloween/bP.svg")
+                : @image-url("pieces/halloween/wP.svg");
+        }
+        if (piece-set == "warhammer") {
+            return piece == "K" ? @image-url("pieces/warhammer/wK.svg")
+                : piece == "Q" ? @image-url("pieces/warhammer/wQ.svg")
+                : piece == "R" ? @image-url("pieces/warhammer/wR.svg")
+                : piece == "B" ? @image-url("pieces/warhammer/wB.svg")
+                : piece == "N" ? @image-url("pieces/warhammer/wN.svg")
+                : piece == "P" ? @image-url("pieces/warhammer/wP.svg")
+                : piece == "k" ? @image-url("pieces/warhammer/bK.svg")
+                : piece == "q" ? @image-url("pieces/warhammer/bQ.svg")
+                : piece == "r" ? @image-url("pieces/warhammer/bR.svg")
+                : piece == "b" ? @image-url("pieces/warhammer/bB.svg")
+                : piece == "n" ? @image-url("pieces/warhammer/bN.svg")
+                : piece == "p" ? @image-url("pieces/warhammer/bP.svg")
+                : @image-url("pieces/warhammer/wP.svg");
+        }
+        if (piece-set == "halo") {
+            return piece == "K" ? @image-url("pieces/halo/wK.svg")
+                : piece == "Q" ? @image-url("pieces/halo/wQ.svg")
+                : piece == "R" ? @image-url("pieces/halo/wR.svg")
+                : piece == "B" ? @image-url("pieces/halo/wB.svg")
+                : piece == "N" ? @image-url("pieces/halo/wN.svg")
+                : piece == "P" ? @image-url("pieces/halo/wP.svg")
+                : piece == "k" ? @image-url("pieces/halo/bK.svg")
+                : piece == "q" ? @image-url("pieces/halo/bQ.svg")
+                : piece == "r" ? @image-url("pieces/halo/bR.svg")
+                : piece == "b" ? @image-url("pieces/halo/bB.svg")
+                : piece == "n" ? @image-url("pieces/halo/bN.svg")
+                : piece == "p" ? @image-url("pieces/halo/bP.svg")
+                : @image-url("pieces/halo/wP.svg");
+        }
+        if (piece-set == "harrypotter") {
+            return piece == "K" ? @image-url("pieces/harrypotter/wK.svg")
+                : piece == "Q" ? @image-url("pieces/harrypotter/wQ.svg")
+                : piece == "R" ? @image-url("pieces/harrypotter/wR.svg")
+                : piece == "B" ? @image-url("pieces/harrypotter/wB.svg")
+                : piece == "N" ? @image-url("pieces/harrypotter/wN.svg")
+                : piece == "P" ? @image-url("pieces/harrypotter/wP.svg")
+                : piece == "k" ? @image-url("pieces/harrypotter/bK.svg")
+                : piece == "q" ? @image-url("pieces/harrypotter/bQ.svg")
+                : piece == "r" ? @image-url("pieces/harrypotter/bR.svg")
+                : piece == "b" ? @image-url("pieces/harrypotter/bB.svg")
+                : piece == "n" ? @image-url("pieces/harrypotter/bN.svg")
+                : piece == "p" ? @image-url("pieces/harrypotter/bP.svg")
+                : @image-url("pieces/harrypotter/wP.svg");
+        }
+        if (piece-set == "startrek") {
+            return piece == "K" ? @image-url("pieces/startrek/wK.svg")
+                : piece == "Q" ? @image-url("pieces/startrek/wQ.svg")
+                : piece == "R" ? @image-url("pieces/startrek/wR.svg")
+                : piece == "B" ? @image-url("pieces/startrek/wB.svg")
+                : piece == "N" ? @image-url("pieces/startrek/wN.svg")
+                : piece == "P" ? @image-url("pieces/startrek/wP.svg")
+                : piece == "k" ? @image-url("pieces/startrek/bK.svg")
+                : piece == "q" ? @image-url("pieces/startrek/bQ.svg")
+                : piece == "r" ? @image-url("pieces/startrek/bR.svg")
+                : piece == "b" ? @image-url("pieces/startrek/bB.svg")
+                : piece == "n" ? @image-url("pieces/startrek/bN.svg")
+                : piece == "p" ? @image-url("pieces/startrek/bP.svg")
+                : @image-url("pieces/startrek/wP.svg");
+        }
+        if (piece-set == "cyberpunk") {
+            return piece == "K" ? @image-url("pieces/cyberpunk/wK.svg")
+                : piece == "Q" ? @image-url("pieces/cyberpunk/wQ.svg")
+                : piece == "R" ? @image-url("pieces/cyberpunk/wR.svg")
+                : piece == "B" ? @image-url("pieces/cyberpunk/wB.svg")
+                : piece == "N" ? @image-url("pieces/cyberpunk/wN.svg")
+                : piece == "P" ? @image-url("pieces/cyberpunk/wP.svg")
+                : piece == "k" ? @image-url("pieces/cyberpunk/bK.svg")
+                : piece == "q" ? @image-url("pieces/cyberpunk/bQ.svg")
+                : piece == "r" ? @image-url("pieces/cyberpunk/bR.svg")
+                : piece == "b" ? @image-url("pieces/cyberpunk/bB.svg")
+                : piece == "n" ? @image-url("pieces/cyberpunk/bN.svg")
+                : piece == "p" ? @image-url("pieces/cyberpunk/bP.svg")
+                : @image-url("pieces/cyberpunk/wP.svg");
+        }
+        if (piece-set == "samurai") {
+            return piece == "K" ? @image-url("pieces/samurai/wK.svg")
+                : piece == "Q" ? @image-url("pieces/samurai/wQ.svg")
+                : piece == "R" ? @image-url("pieces/samurai/wR.svg")
+                : piece == "B" ? @image-url("pieces/samurai/wB.svg")
+                : piece == "N" ? @image-url("pieces/samurai/wN.svg")
+                : piece == "P" ? @image-url("pieces/samurai/wP.svg")
+                : piece == "k" ? @image-url("pieces/samurai/bK.svg")
+                : piece == "q" ? @image-url("pieces/samurai/bQ.svg")
+                : piece == "r" ? @image-url("pieces/samurai/bR.svg")
+                : piece == "b" ? @image-url("pieces/samurai/bB.svg")
+                : piece == "n" ? @image-url("pieces/samurai/bN.svg")
+                : piece == "p" ? @image-url("pieces/samurai/bP.svg")
+                : @image-url("pieces/samurai/wP.svg");
+        }
+        if (piece-set == "pirate") {
+            return piece == "K" ? @image-url("pieces/pirate/wK.svg")
+                : piece == "Q" ? @image-url("pieces/pirate/wQ.svg")
+                : piece == "R" ? @image-url("pieces/pirate/wR.svg")
+                : piece == "B" ? @image-url("pieces/pirate/wB.svg")
+                : piece == "N" ? @image-url("pieces/pirate/wN.svg")
+                : piece == "P" ? @image-url("pieces/pirate/wP.svg")
+                : piece == "k" ? @image-url("pieces/pirate/bK.svg")
+                : piece == "q" ? @image-url("pieces/pirate/bQ.svg")
+                : piece == "r" ? @image-url("pieces/pirate/bR.svg")
+                : piece == "b" ? @image-url("pieces/pirate/bB.svg")
+                : piece == "n" ? @image-url("pieces/pirate/bN.svg")
+                : piece == "p" ? @image-url("pieces/pirate/bP.svg")
+                : @image-url("pieces/pirate/wP.svg");
+        }
+        return piece == "K" ? @image-url("pieces/wK.svg")
+            : piece == "Q" ? @image-url("pieces/wQ.svg")
+            : piece == "R" ? @image-url("pieces/wR.svg")
+            : piece == "B" ? @image-url("pieces/wB.svg")
+            : piece == "N" ? @image-url("pieces/wN.svg")
+            : piece == "P" ? @image-url("pieces/wP.svg")
+            : piece == "k" ? @image-url("pieces/bK.svg")
+            : piece == "q" ? @image-url("pieces/bQ.svg")
+            : piece == "r" ? @image-url("pieces/bR.svg")
+            : piece == "b" ? @image-url("pieces/bB.svg")
+            : piece == "n" ? @image-url("pieces/bN.svg")
+            : piece == "p" ? @image-url("pieces/bP.svg")
+            : @image-url("pieces/wP.svg");
+    }
+}

@@ -1,0 +1,429 @@
+import { ScrollView } from "std-widgets.slint";
+import { ChessBoard } from "board.slint";
+import { IconButton, CoachAvatar } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+export struct EndgameEntry {
+    id: string,
+    title: string,
+    category: string,
+    goal: string,
+    difficulty: string,
+    completed: bool,
+}
+
+export component EndgamePage inherits HorizontalLayout {
+    in-out property <[EndgameEntry]> endgame-drills;
+    in-out property <string> endgame-category-filter;
+    in-out property <string> endgame-selected-id;
+    in-out property <string> endgame-title;
+    in-out property <string> endgame-goal-text;
+    in-out property <string> endgame-coach-brief;
+    in-out property <string> endgame-coach-guidance;
+    in-out property <string> endgame-status;
+    in-out property <bool> endgame-active;
+    in-out property <bool> endgame-thinking;
+    in-out property <bool> endgame-board-flipped;
+    in-out property <[string]> endgame-board-pieces;
+    in-out property <int> endgame-selected-square;
+    in-out property <int> endgame-last-move-from;
+    in-out property <int> endgame-last-move-to;
+    in-out property <[bool]> endgame-legal-targets;
+    in-out property <bool> endgame-promotion-open;
+    in-out property <bool> promotion-is-white;
+    in-out property <int> endgame-hint-level;
+    in-out property <int> endgame-hint-square;
+    in-out property <string> endgame-hint-arrow;
+    in-out property <string> endgame-anim-piece;
+    in-out property <int> endgame-anim-from;
+    in-out property <int> endgame-anim-to;
+    in-out property <float> endgame-anim-progress;
+    in-out property <string> endgame-anim-rook-piece;
+    in-out property <int> endgame-anim-rook-from;
+    in-out property <int> endgame-anim-rook-to;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> board-max-size: 480px;
+    in property <bool> hints-enabled: true;
+    in property <string> coach-avatar: "coach_grandmaster";
+
+    callback endgame-select-drill(string);
+    callback endgame-filter-category(string);
+    callback endgame-reset-drill();
+    callback endgame-request-hint();
+    callback endgame-click-square(int);
+    callback endgame-choose-promotion(string);
+
+    padding: 14px;
+    spacing: 20px;
+
+    // Left Column: Category filters + scrollable curated endgame drill list
+    VerticalLayout {
+        width: 320px;
+        spacing: 10px;
+
+        Text {
+            text: "Endgame Trainer";
+            color: Theme.text;
+            font-size: 18px;
+            font-weight: 700;
+        }
+
+        Text {
+            text: "Practice essential checkmates, pawn endgames, rooks, and minor pieces against Stockfish.";
+            color: Theme.text-muted;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+
+        // Category Filter Pills (Row 1)
+        HorizontalLayout {
+            spacing: 6px;
+            height: 28px;
+            for cat in ["All", "Checkmates", "King & Pawn"]: Rectangle {
+                background: root.endgame-category-filter == cat ? Theme.accent-strong : Theme.panel-alt;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: root.endgame-category-filter == cat ? Theme.accent : Theme.border;
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.endgame-category-filter = cat;
+                        root.endgame-filter-category(cat);
+                    }
+                }
+                Text {
+                    text: cat;
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: root.endgame-category-filter == cat ? 700 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Category Filter Pills (Row 2)
+        HorizontalLayout {
+            spacing: 6px;
+            height: 28px;
+            for cat in ["Rook", "Minor Pieces"]: Rectangle {
+                background: root.endgame-category-filter == cat ? Theme.accent-strong : Theme.panel-alt;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: root.endgame-category-filter == cat ? Theme.accent : Theme.border;
+                TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => {
+                        root.endgame-category-filter = cat;
+                        root.endgame-filter-category(cat);
+                    }
+                }
+                Text {
+                    text: cat;
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: root.endgame-category-filter == cat ? 700 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        // Scrollable Drill Catalog
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.panel;
+            border-radius: 8px;
+            border-color: Theme.border;
+            border-width: 1px;
+
+            ScrollView {
+                width: 100%;
+                height: 100%;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 8px;
+                    alignment: start;
+
+                    for drill in root.endgame-drills: Rectangle {
+                        background: root.endgame-selected-id == drill.id
+                            ? #241b3a
+                            : drill-touch.has-hover ? #27272a : #1e1e24;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: root.endgame-selected-id == drill.id
+                            ? Theme.accent
+                            : drill.completed ? #10b98166 : Theme.border;
+                        animate background { duration: 100ms; }
+
+                        drill-touch := TouchArea {
+                            width: 100%;
+                            height: 100%;
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.endgame-select-drill(drill.id); }
+                        }
+
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 5px;
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: space-between;
+
+                                Text {
+                                    text: drill.title;
+                                    color: Theme.text;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    wrap: word-wrap;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+
+                                if (drill.completed) : Rectangle {
+                                    width: 20px;
+                                    height: 20px;
+                                    border-radius: 10px;
+                                    background: #10b98133;
+                                    border-color: Theme.good;
+                                    border-width: 1px;
+                                    Text {
+                                        text: "✓";
+                                        color: Theme.good;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: start;
+
+                                Rectangle {
+                                    height: 18px;
+                                    width: goal-badge.preferred-width + 12px;
+                                    border-radius: 9px;
+                                    background: drill.goal == "Win" ? #10b98126 : #f59e0b26;
+                                    goal-badge := Text {
+                                        text: drill.goal;
+                                        color: drill.goal == "Win" ? #34d399 : #fbbf24;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Text {
+                                    text: drill.difficulty;
+                                    color: Theme.text-muted;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+
+                                Text {
+                                    text: "· " + drill.category;
+                                    color: Theme.text-dim;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Right Column: Interactive ChessBoard + Coach Brief, Guidance & Controls (auto-capped, zero scrollbar)
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 10px;
+        alignment: start;
+
+        ChessBoard {
+            max-board-size: root.board-max-size;
+            pieces: root.endgame-board-pieces;
+            selected-square: root.endgame-selected-square;
+            last-move-from: root.endgame-last-move-from;
+            last-move-to: root.endgame-last-move-to;
+            legal-targets: root.endgame-legal-targets;
+            flipped: root.endgame-board-flipped;
+            interactive: root.endgame-active && !root.endgame-thinking;
+            show-promotion: root.endgame-promotion-open;
+            promotion-white: root.promotion-is-white;
+            hint-square: root.endgame-hint-square;
+            hint-arrow-commands: root.endgame-hint-arrow;
+            anim-piece: root.endgame-anim-piece;
+            anim-from: root.endgame-anim-from;
+            anim-to: root.endgame-anim-to;
+            anim-progress: root.endgame-anim-progress;
+            anim-rook-piece: root.endgame-anim-rook-piece;
+            anim-rook-from: root.endgame-anim-rook-from;
+            anim-rook-to: root.endgame-anim-rook-to;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            square-clicked(index) => { root.endgame-click-square(index); }
+            promotion-selected(piece) => { root.endgame-choose-promotion(piece); }
+        }
+
+        // Coach Brief, Progressive Guidance & Controls Card
+        Rectangle {
+            vertical-stretch: 0;
+            background: Theme.panel;
+            border-radius: 8px;
+            border-color: Theme.border;
+            border-width: 1px;
+            min-width: 340px;
+            max-width: max(480px, root.board-max-size);
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    Text {
+                        text: root.endgame-title == "" ? "Select an Endgame Drill" : root.endgame-title;
+                        color: Theme.text;
+                        font-size: 15px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+
+                    if (root.endgame-goal-text != "") : Rectangle {
+                        height: 22px;
+                        width: active-goal-lbl.preferred-width + 16px;
+                        border-radius: 11px;
+                        background: #6d28d933;
+                        border-color: Theme.accent;
+                        border-width: 1px;
+                        active-goal-lbl := Text {
+                            text: root.endgame-goal-text;
+                            color: #c4b5fd;
+                            font-size: 11px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Text {
+                    text: root.endgame-status == ""
+                        ? "Choose any drill on the left to start practicing."
+                        : root.endgame-status;
+                    color: root.endgame-thinking ? Theme.warn : Theme.text-body;
+                    font-size: 12px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                if (root.endgame-coach-brief != "") : Rectangle {
+                    background: #141418;
+                    border-color: Theme.border;
+                    border-width: 1px;
+                    border-radius: 6px;
+
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+
+                        Text {
+                            text: "Technique Brief";
+                            color: Theme.text-muted;
+                            font-size: 10px;
+                            font-weight: 700;
+                        }
+
+                        Text {
+                            text: root.endgame-coach-brief;
+                            color: Theme.text-body;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if (root.endgame-coach-guidance != "") : Rectangle {
+                    background: #1e1b2e;
+                    border-color: #4c1d95;
+                    border-width: 1px;
+                    border-radius: 6px;
+
+                    HorizontalLayout {
+                        padding: 8px;
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            width: 28px;
+                            alignment: center;
+                            CoachAvatar {
+                                coach-id: root.coach-avatar;
+                                avatar-size: 28px;
+                            }
+                        }
+
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+
+                            Text {
+                                text: "Coach Guidance";
+                                color: #c4b5fd;
+                                font-size: 10px;
+                                font-weight: 700;
+                            }
+
+                            Text {
+                                text: root.endgame-coach-guidance;
+                                color: Theme.text-body;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+
+                    IconButton {
+                        icon: @image-url("icons/retry.svg");
+                        label: "Reset";
+                        enabled: root.endgame-selected-id != "";
+                        clicked => { root.endgame-reset-drill(); }
+                    }
+
+                    IconButton {
+                        icon: @image-url("icons/flip.svg");
+                        label: "Flip";
+                        clicked => { root.endgame-board-flipped = !root.endgame-board-flipped; }
+                    }
+
+                    if (root.endgame-active && root.hints-enabled) : IconButton {
+                        icon: @image-url("icons/hint.svg");
+                        accent: true;
+                        enabled: !root.endgame-thinking;
+                        label: root.endgame-hint-level == 0 ? "Hint 1/3"
+                            : root.endgame-hint-level == 1 ? "Hint 2/3"
+                            : root.endgame-hint-level == 2 ? "Hint 3/3"
+                            : "Shown";
+                        clicked => { root.endgame-request-hint(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8fafc"/>
+      <stop offset="55%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="plume" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fb7185"/>
+      <stop offset="100%" stop-color="#9f1239"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fbd5b5"/>
+      <stop offset="100%" stop-color="#d89e75"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <!-- Golden tournament sunburst rays -->
+    <polygon points="60,54 10,0 32,0" fill="#fbbf24" opacity="0.14"/>
+    <polygon points="60,54 88,0 110,0" fill="#fbbf24" opacity="0.14"/>
+    <polygon points="60,54 120,26 120,48" fill="#fbbf24" opacity="0.1"/>
+    <polygon points="60,54 0,26 0,48" fill="#fbbf24" opacity="0.1"/>
+    <!-- Flowing crimson horse-plume behind helmet -->
+    <path d="M56 16 C78 6 104 16 106 42 C96 34 88 32 76 36 C86 24 72 20 56 26 Z" fill="url(#plume)"/>
+    <!-- Scarlet knight cape & gleaming silver-gold plate armor -->
+    <path d="M10 122 C14 92 34 84 60 84 C86 84 106 92 110 122 Z" fill="#991b1b"/>
+    <path d="M22 122 C24 96 38 86 60 86 C82 86 96 96 98 122 Z" fill="url(#plate)" stroke="#1e293b" stroke-width="1.4"/>
+    <!-- Gold armor trim & knight-head crest -->
+    <path d="M34 90 L60 110 L86 90" fill="none" stroke="#fbbf24" stroke-width="2.4"/>
+    <path d="M56 102 C56 97 64 96 66 101 L63 106 L67 112 L54 112 L56 106 Z" fill="#fbbf24" stroke="#78350f" stroke-width="0.9"/>
+    <!-- Neck gorget -->
+    <path d="M44 79 Q60 89 76 79 L74 91 Q60 98 46 91 Z" fill="#cbd5e1" stroke="#475569" stroke-width="1.2"/>
+    <!-- Open-visor Heroic Face -->
+    <path d="M41 48 L79 48 L77 69 C75 78 68 83 60 83 C52 83 45 78 43 69 Z" fill="url(#skin)"/>
+    <!-- Heroic eyes & resolute brow -->
+    <ellipse cx="50" cy="57" rx="3.8" ry="3.2" fill="#ffffff"/>
+    <ellipse cx="70" cy="57" rx="3.8" ry="3.2" fill="#ffffff"/>
+    <circle cx="50.5" cy="57" r="2.1" fill="#1e3a8a"/>
+    <circle cx="70.5" cy="57" r="2.1" fill="#1e3a8a"/>
+    <circle cx="51.2" cy="56" r="0.8" fill="#ffffff"/>
+    <circle cx="71.2" cy="56" r="0.8" fill="#ffffff"/>
+    <path d="M44 52 L55 53.5" fill="none" stroke="#451a03" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M65 53.5 L76 52" fill="none" stroke="#451a03" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M60 57 L61.2 64 L58.5 64.8" fill="none" stroke="#b9835b" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M53 72 Q60 75 67 71.5" fill="none" stroke="#7c2d12" stroke-width="2" stroke-linecap="round"/>
+    <!-- Chivalric Armored Knight Helmet (open face) -->
+    <path d="M33 66 C32 32 45 18 60 18 C75 18 88 32 87 66 L79 75 L76 50 L60 44 L44 50 L41 75 Z" fill="url(#plate)" stroke="#1e293b" stroke-width="1.5"/>
+    <!-- Raised pointed visor brow trimmed in gold -->
+    <path d="M34 49 L60 28 L86 49 L77 51 L60 41 L43 51 Z" fill="#e2e8f0" stroke="#fbbf24" stroke-width="1.6"/>
+    <!-- Golden crest finial -->
+    <polygon points="60,12 65,24 60,29 55,24" fill="#fbbf24" stroke="#92400e" stroke-width="1"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fbbf24" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

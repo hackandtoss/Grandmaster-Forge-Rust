@@ -1,0 +1,152 @@
+import { ScrollView } from "std-widgets.slint";
+import { ExplorerMoveEntry } from "structs.slint";
+import { Theme } from "theme.slint";
+
+// Opening tree explorer used by the Builder: master-game move stats with a
+// stacked White/Draw/Black bar, click to play, "Adopt" to add to repertoire.
+export component ExplorerPanel inherits Rectangle {
+    in property <[ExplorerMoveEntry]> moves;
+    in property <string> status;
+    in property <string> opening-name;
+    callback play-move(string);
+    callback adopt-move(string);
+
+    background: Theme.panel;
+    border-radius: 8px;
+    border-color: Theme.border;
+    border-width: 1px;
+    min-height: 120px;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "OPENING EXPLORER";
+                color: Theme.text-muted;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.opening-name;
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 700;
+                overflow: elide;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+        }
+        if (root.status != "") : Text {
+            text: root.status;
+            color: Theme.accent;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+
+        ScrollView {
+            min-height: 60px;
+            VerticalLayout {
+                spacing: 4px;
+                alignment: start;
+                for m in root.moves: Rectangle {
+                    height: 30px;
+                    background: row-touch.has-hover ? Theme.border-strong : Theme.panel-alt;
+                    border-radius: 6px;
+                    animate background { duration: 100ms; }
+
+                    row-touch := TouchArea {
+                        clicked => { root.play-move(m.uci); }
+                    }
+
+                    property <float> total: max(0.0001, m.white-pct + m.draw-pct + m.black-pct);
+
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        Text {
+                            text: m.san;
+                            width: 52px;
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: m.games-text;
+                            width: 44px;
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                        // Stacked W / D / B bar
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            min-width: 60px;
+                            alignment: center;
+                            Rectangle {
+                                height: 12px;
+                                border-radius: 3px;
+                                clip: true;
+                                background: Theme.wdl-draw;
+                                Rectangle {
+                                    x: 0px;
+                                    width: parent.width * (m.white-pct / total);
+                                    background: Theme.wdl-white;
+                                }
+                                Rectangle {
+                                    x: parent.width * (m.white-pct / total);
+                                    width: parent.width * (m.draw-pct / total);
+                                    background: Theme.wdl-draw;
+                                }
+                                Rectangle {
+                                    x: parent.width * ((m.white-pct + m.draw-pct) / total);
+                                    width: parent.width * (m.black-pct / total);
+                                    background: Theme.wdl-black;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            width: 78px;
+                            alignment: center;
+                            if (m.in-repertoire) : Rectangle {
+                                height: 20px;
+                                background: #10b9812e;
+                                border-radius: 4px;
+                                Text {
+                                    text: "✓ In repertoire";
+                                    color: Theme.good;
+                                    font-size: 10px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if (!m.in-repertoire) : Rectangle {
+                                height: 20px;
+                                background: adopt-touch.has-hover ? Theme.accent-strong : #4c1d95;
+                                border-radius: 4px;
+                                animate background { duration: 100ms; }
+                                adopt-touch := TouchArea {
+                                    clicked => { root.adopt-move(m.uci); }
+                                }
+                                Text {
+                                    text: "Adopt";
+                                    color: #ffffff;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,508 @@
+import { Theme } from "theme.slint";
+import { PieceAssets } from "piece_assets.slint";
+
+// Piece codes in the `pieces` model are FEN letters: uppercase = White,
+// lowercase = Black ("P" white pawn, "q" black queen). Index 0 is a8
+// (White's perspective); `flipped` only changes where a cell is drawn.
+export component ChessBoard inherits Rectangle {
+    in property <[string]> pieces: [
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+        "", "", "", "", "", "", "", "",
+    ];
+    in property <int> selected-square: -1;
+    in property <int> last-move-from: -1;
+    in property <int> last-move-to: -1;
+    in property <[bool]> legal-targets: [];
+    in property <string> best-arrow-commands: "";
+    in property <string> played-arrow-commands: "";
+    in property <int> hint-square: -1;
+    in property <string> hint-arrow-commands: "";
+    in property <string> anim-piece: "";
+    in property <int> anim-from: -1;
+    in property <int> anim-to: -1;
+    in property <float> anim-progress: 1.0;
+    in property <string> anim-rook-piece: "";
+    in property <int> anim-rook-from: -1;
+    in property <int> anim-rook-to: -1;
+    in property <color> highlight-color: #fcd34d;
+    in property <bool> interactive: true;
+    in property <bool> flipped: false;
+    in property <bool> show-promotion: false;
+    in property <bool> promotion-white: true;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> max-board-size: 480px;
+    in property <bool> align-left: false;
+    out property <length> rendered-size: root.board-size;
+    callback square-clicked(int);
+    callback promotion-selected(string);
+
+    // Drag state. `drag-from` is the model index of the piece under the
+    // pointer since pointer-down (-1 = none); `drag-armed` means the press may
+    // become a drag (the piece is selected); `dragging` = moved past threshold.
+    private property <int> drag-from: -1;
+    private property <bool> drag-armed: false;
+    private property <bool> dragging: false;
+    // Press began on an already-selected piece: nothing was emitted on
+    // pointer-down, so a plain release must emit the (toggle) click.
+    private property <bool> press-deferred: false;
+    private property <bool> animating: root.anim-progress < 1.0
+        && root.anim-piece != ""
+        && root.anim-from >= 0
+        && root.anim-to >= 0;
+
+    pure function file-label(col: int) -> string {
+        return col == 0 ? "a" : col == 1 ? "b" : col == 2 ? "c" : col == 3 ? "d"
+            : col == 4 ? "e" : col == 5 ? "f" : col == 6 ? "g" : "h";
+    }
+
+    pure function sq-light-color() -> color {
+        return root.board-theme == "green" ? #eeeed2
+            : root.board-theme == "blue" ? #dee3e6
+            : root.board-theme == "purple" ? #e8e0f0
+            : root.board-theme == "walnut" ? #d9c3a3
+            : root.board-theme == "slate" ? #cbd5e1
+            : root.board-theme == "starwars" ? #dce4ec
+            : root.board-theme == "lotr" ? #e8e1cc
+            : root.board-theme == "warcraft" ? #e4d5b7
+            : root.board-theme == "dnd" ? #e5d7be
+            : root.board-theme == "halloween" ? #dfd8cc
+            : root.board-theme == "warhammer" ? #d6d3ce
+            : root.board-theme == "halo" ? #d8e4e8
+            : root.board-theme == "harrypotter" ? #eadfc8
+            : root.board-theme == "startrek" ? #dce2ec
+            : root.board-theme == "cyberpunk" ? #d2e4eb
+            : root.board-theme == "samurai" ? #ebe2c8
+            : root.board-theme == "pirate" ? #e8dcb8
+            : Theme.square-light;
+    }
+
+    pure function sq-dark-color() -> color {
+        return root.board-theme == "green" ? #769656
+            : root.board-theme == "blue" ? #8ca2ad
+            : root.board-theme == "purple" ? #7b61a8
+            : root.board-theme == "walnut" ? #8b5a2b
+            : root.board-theme == "slate" ? #475569
+            : root.board-theme == "starwars" ? #3b4d63
+            : root.board-theme == "lotr" ? #566e4b
+            : root.board-theme == "warcraft" ? #485c75
+            : root.board-theme == "dnd" ? #6a5544
+            : root.board-theme == "halloween" ? #4e3d5c
+            : root.board-theme == "warhammer" ? #594643
+            : root.board-theme == "halo" ? #3b6270
+            : root.board-theme == "harrypotter" ? #6e4444
+            : root.board-theme == "startrek" ? #3e5070
+            : root.board-theme == "cyberpunk" ? #363d66
+            : root.board-theme == "samurai" ? #7a4c42
+            : root.board-theme == "pirate" ? #3d6b75
+            : Theme.square-dark;
+    }
+
+    pure function last-light-color() -> color {
+        return root.board-theme == "green" ? #f6f669
+            : root.board-theme == "blue" ? #c3d8e8
+            : root.board-theme == "purple" ? #d8c2ff
+            : root.board-theme == "walnut" ? #e6cf7e
+            : root.board-theme == "slate" ? #fef08a
+            : root.board-theme == "starwars" ? #f5e28c
+            : root.board-theme == "lotr" ? #f5e67d
+            : root.board-theme == "warcraft" ? #f5dd7c
+            : root.board-theme == "dnd" ? #f3da78
+            : root.board-theme == "halloween" ? #f6c978
+            : root.board-theme == "warhammer" ? #e8cf7a
+            : root.board-theme == "halo" ? #b8ecf5
+            : root.board-theme == "harrypotter" ? #f5dc7a
+            : root.board-theme == "startrek" ? #f5df82
+            : root.board-theme == "cyberpunk" ? #9cecf7
+            : root.board-theme == "samurai" ? #f5da78
+            : root.board-theme == "pirate" ? #f5db76
+            : Theme.last-move-light;
+    }
+
+    pure function last-dark-color() -> color {
+        return root.board-theme == "green" ? #baca2b
+            : root.board-theme == "blue" ? #6f96b8
+            : root.board-theme == "purple" ? #9d7ce0
+            : root.board-theme == "walnut" ? #b5913a
+            : root.board-theme == "slate" ? #ca8a04
+            : root.board-theme == "starwars" ? #8c8b3f
+            : root.board-theme == "lotr" ? #95a33e
+            : root.board-theme == "warcraft" ? #948e42
+            : root.board-theme == "dnd" ? #a68a3d
+            : root.board-theme == "halloween" ? #9e6b3f
+            : root.board-theme == "warhammer" ? #9c7b3b
+            : root.board-theme == "halo" ? #3892a8
+            : root.board-theme == "harrypotter" ? #a87a38
+            : root.board-theme == "startrek" ? #948c44
+            : root.board-theme == "cyberpunk" ? #5863b8
+            : root.board-theme == "samurai" ? #b37d3b
+            : root.board-theme == "pirate" ? #7d9945
+            : Theme.last-move-dark;
+    }
+
+    pure function coord-on-light() -> color {
+        return root.board-theme == "green" ? #56703d
+            : root.board-theme == "blue" ? #58717e
+            : root.board-theme == "purple" ? #563f7d
+            : root.board-theme == "walnut" ? #633d1b
+            : root.board-theme == "slate" ? #334155
+            : root.board-theme == "starwars" ? #2a3a4d
+            : root.board-theme == "lotr" ? #3b4f32
+            : root.board-theme == "warcraft" ? #314257
+            : root.board-theme == "dnd" ? #4d3c2f
+            : root.board-theme == "halloween" ? #392a45
+            : root.board-theme == "warhammer" ? #3e2f2d
+            : root.board-theme == "halo" ? #264550
+            : root.board-theme == "harrypotter" ? #502e2e
+            : root.board-theme == "startrek" ? #2b3952
+            : root.board-theme == "cyberpunk" ? #242a4a
+            : root.board-theme == "samurai" ? #57332b
+            : root.board-theme == "pirate" ? #294c54
+            : #7c5a3c;
+    }
+
+    pure function coord-on-dark() -> color {
+        return root.board-theme == "green" ? #eeeed2
+            : root.board-theme == "blue" ? #dee3e6
+            : root.board-theme == "purple" ? #e8e0f0
+            : root.board-theme == "walnut" ? #e5d3b7
+            : root.board-theme == "slate" ? #cbd5e1
+            : root.board-theme == "starwars" ? #dce4ec
+            : root.board-theme == "lotr" ? #e8e1cc
+            : root.board-theme == "warcraft" ? #e4d5b7
+            : root.board-theme == "dnd" ? #e5d7be
+            : root.board-theme == "halloween" ? #dfd8cc
+            : root.board-theme == "warhammer" ? #d6d3ce
+            : root.board-theme == "halo" ? #d8e4e8
+            : root.board-theme == "harrypotter" ? #eadfc8
+            : root.board-theme == "startrek" ? #dce2ec
+            : root.board-theme == "cyberpunk" ? #d2e4eb
+            : root.board-theme == "samurai" ? #ebe2c8
+            : root.board-theme == "pirate" ? #e8dcb8
+            : #f0d9b5;
+    }
+
+    pure function piece-image(piece: string) -> image {
+        return PieceAssets.piece-image(root.piece-set, piece);
+    }
+
+    // Model index of the cell under a point relative to the board, or -1.
+    pure function square-at(x: length, y: length) -> int {
+        if (x < 0px || y < 0px || x >= root.board-size || y >= root.board-size) {
+            return -1;
+        }
+        return root.flipped
+            ? 63 - (floor(y / root.cell-size) * 8 + floor(x / root.cell-size))
+            : floor(y / root.cell-size) * 8 + floor(x / root.cell-size);
+    }
+
+    // Stay square: shrink to the smaller of whatever space the layout
+    // gives us, floored at 280px and capped at the user's max-board-size
+    // so controls underneath stay visible without a scrollbar.
+    property <length> board-size: max(280px, min(root.max-board-size, min(root.width, root.height)));
+    property <length> cell-size: root.board-size / 8;
+    property <int> hover-square: (touch.has-hover || touch.pressed) && root.interactive && !root.show-promotion
+        ? root.square-at(touch.mouse-x, touch.mouse-y) : -1;
+
+    min-width: 280px;
+    min-height: 280px;
+    max-width: root.max-board-size;
+    max-height: root.max-board-size;
+    preferred-width: root.max-board-size;
+    preferred-height: root.max-board-size;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    background: #00000000;
+
+    Rectangle {
+        x: root.align-left ? 0px : (parent.width - root.board-size) / 2;
+        y: (parent.height - root.board-size) / 2;
+        width: root.board-size;
+        height: root.board-size;
+        background: #1a1a1e;
+        border-radius: 6px;
+        border-color: #3f3f46;
+        border-width: 2px;
+        clip: true;
+
+        for index in 64: Rectangle {
+            property <bool> light: mod(floor(index / 8) + mod(index, 8), 2) == 0;
+            property <int> view-index: root.flipped ? 63 - index : index;
+            x: mod(self.view-index, 8) * root.cell-size;
+            y: floor(self.view-index / 8) * root.cell-size;
+            width: root.cell-size;
+            height: root.cell-size;
+            background: (root.selected-square == index)
+                ? root.highlight-color
+                : (root.last-move-from == index || root.last-move-to == index)
+                    ? (self.light ? root.last-light-color() : root.last-dark-color())
+                    : (self.light ? root.sq-light-color() : root.sq-dark-color());
+            animate background { duration: 140ms; easing: ease-out; }
+
+            // Hover highlight
+            Rectangle {
+                background: root.hover-square == index ? #ffffff2e : #ffffff00;
+                animate background { duration: 100ms; }
+            }
+
+            // Hint square highlight (Level 2 in Repertoire / Level 1 vs Bot)
+            if (root.hint-square == index) : Rectangle {
+                width: parent.width;
+                height: parent.height;
+                border-width: root.cell-size * 0.09;
+                border-color: #f59e0b;
+                background: #f59e0b33;
+                border-radius: 6px;
+            }
+
+            if (mod(self.view-index, 8) == 0) : Text {
+                x: 3px;
+                y: 2px;
+                text: 8 - floor(index / 8);
+                font-size: max(9px, root.cell-size * 0.18);
+                font-weight: 700;
+                color: parent.light ? root.coord-on-light() : root.coord-on-dark();
+            }
+
+            if (floor(self.view-index / 8) == 7) : Text {
+                x: parent.width - self.width - 3px;
+                y: parent.height - self.height - 1px;
+                text: root.file-label(mod(index, 8));
+                font-size: max(9px, root.cell-size * 0.18);
+                font-weight: 700;
+                color: parent.light ? root.coord-on-light() : root.coord-on-dark();
+            }
+
+            if root.pieces[index] != "" : Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.piece-image(root.pieces[index]);
+                image-fit: contain;
+                visible: !(root.animating && (index == root.anim-to || (root.anim-rook-piece != "" && index == root.anim-rook-to)));
+                opacity: (root.dragging && root.drag-from == index) ? 0.3 : 1.0;
+                animate opacity { duration: 100ms; }
+            }
+
+            // Legal target: dot on empty squares, ring when it holds a piece (capture)
+            if (root.legal-targets[index] && root.pieces[index] == "") : Rectangle {
+                width: root.cell-size * 0.28;
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                background: #00000044;
+            }
+            if (root.legal-targets[index] && root.pieces[index] != "") : Rectangle {
+                width: root.cell-size * 0.92;
+                height: self.width;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                border-radius: self.width / 2;
+                border-width: root.cell-size * 0.09;
+                border-color: #00000055;
+            }
+        }
+
+        // Smooth piece slide overlays (rendered above squares, below arrows/drag-ghost/promotion).
+        if (root.animating && root.anim-rook-piece != "" && root.anim-rook-from >= 0 && root.anim-rook-to >= 0) : Image {
+            property <int> from-vis: root.flipped ? 63 - root.anim-rook-from : root.anim-rook-from;
+            property <int> to-vis: root.flipped ? 63 - root.anim-rook-to : root.anim-rook-to;
+            property <float> from-col: mod(self.from-vis, 8);
+            property <float> from-row: floor(self.from-vis / 8);
+            property <float> to-col: mod(self.to-vis, 8);
+            property <float> to-row: floor(self.to-vis / 8);
+            property <float> t: max(0.0, min(1.0, root.anim-progress));
+            x: (self.from-col + (self.to-col - self.from-col) * self.t) * root.cell-size;
+            y: (self.from-row + (self.to-row - self.from-row) * self.t) * root.cell-size;
+            width: root.cell-size;
+            height: root.cell-size;
+            source: root.piece-image(root.anim-rook-piece);
+            image-fit: contain;
+        }
+
+        if (root.animating) : Image {
+            property <int> from-vis: root.flipped ? 63 - root.anim-from : root.anim-from;
+            property <int> to-vis: root.flipped ? 63 - root.anim-to : root.anim-to;
+            property <float> from-col: mod(self.from-vis, 8);
+            property <float> from-row: floor(self.from-vis / 8);
+            property <float> to-col: mod(self.to-vis, 8);
+            property <float> to-row: floor(self.to-vis / 8);
+            property <float> t: max(0.0, min(1.0, root.anim-progress));
+            x: (self.from-col + (self.to-col - self.from-col) * self.t) * root.cell-size;
+            y: (self.from-row + (self.to-row - self.from-row) * self.t) * root.cell-size;
+            width: root.cell-size;
+            height: root.cell-size;
+            source: root.piece-image(root.anim-piece);
+            image-fit: contain;
+        }
+
+        if (root.played-arrow-commands != "") : Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 800;
+            viewbox-height: 800;
+            fill: #f43f5ebb;
+            commands: root.played-arrow-commands;
+        }
+
+        if (root.best-arrow-commands != "") : Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 800;
+            viewbox-height: 800;
+            fill: #22c55ecc;
+            commands: root.best-arrow-commands;
+        }
+
+        if (root.hint-arrow-commands != "") : Path {
+            width: 100%;
+            height: 100%;
+            viewbox-width: 800;
+            viewbox-height: 800;
+            fill: #f59e0bdd;
+            commands: root.hint-arrow-commands;
+        }
+
+        // One pointer surface for click-to-move and drag-to-move.
+        touch := TouchArea {
+            enabled: root.interactive && !root.show-promotion;
+            mouse-cursor: root.dragging ? MouseCursor.grabbing
+                : (root.hover-square >= 0 && root.pieces[root.hover-square] != "") ? MouseCursor.pointer
+                : MouseCursor.default;
+
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                    root.dragging = false;
+                    root.drag-armed = false;
+                    root.press-deferred = false;
+                    root.drag-from = root.square-at(self.mouse-x, self.mouse-y);
+                    if (root.drag-from >= 0 && root.pieces[root.drag-from] != "") {
+                        if (root.selected-square == root.drag-from) {
+                            // Already selected: defer the toggle until release.
+                            root.press-deferred = true;
+                            root.drag-armed = true;
+                        } else {
+                            root.square-clicked(root.drag-from);
+                            root.drag-armed = root.selected-square == root.drag-from;
+                        }
+                    }
+                } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                    if (root.drag-from >= 0) {
+                        if (root.dragging) {
+                            // Release over another cell = move attempt; same cell or
+                            // off-board = nothing (selection stays untouched).
+                            if (root.square-at(self.mouse-x, self.mouse-y) >= 0
+                                && root.square-at(self.mouse-x, self.mouse-y) != root.drag-from) {
+                                root.square-clicked(root.square-at(self.mouse-x, self.mouse-y));
+                            }
+                        } else if (root.pieces[root.drag-from] == "") {
+                            // Plain click on an empty cell (target or deselect).
+                            if (root.square-at(self.mouse-x, self.mouse-y) == root.drag-from) {
+                                root.square-clicked(root.drag-from);
+                            }
+                        } else if (root.press-deferred) {
+                            if (root.square-at(self.mouse-x, self.mouse-y) == root.drag-from) {
+                                root.square-clicked(root.drag-from);
+                            }
+                        }
+                    }
+                    root.dragging = false;
+                    root.drag-armed = false;
+                    root.press-deferred = false;
+                    root.drag-from = -1;
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.dragging = false;
+                    root.drag-armed = false;
+                    root.press-deferred = false;
+                    root.drag-from = -1;
+                }
+            }
+
+            moved => {
+                if (self.pressed && root.drag-armed && !root.dragging
+                    && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px)) {
+                    root.dragging = true;
+                }
+            }
+        }
+
+        // Ghost piece following the pointer.
+        if (root.dragging && root.drag-from >= 0 && root.pieces[root.drag-from] != "") : Image {
+            width: root.cell-size * 1.1;
+            height: root.cell-size * 1.1;
+            x: touch.mouse-x - self.width / 2;
+            y: touch.mouse-y - self.height / 2;
+            source: root.piece-image(root.pieces[root.drag-from]);
+            image-fit: contain;
+            opacity: 0.92;
+        }
+
+        if root.show-promotion : Rectangle {
+            width: 100%;
+            height: 100%;
+            background: #00000099;
+
+            TouchArea {
+                clicked => { root.promotion-selected(""); }
+            }
+
+            Rectangle {
+                width: 268px;
+                height: 104px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: #1a1a1e;
+                border-radius: 10px;
+                border-color: #a78bfa;
+                border-width: 2px;
+
+                TouchArea {}
+
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 6px;
+                    Text {
+                        text: "Promote pawn to:";
+                        color: #e4e4e7;
+                        font-size: 11px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: center;
+                        for choice in [
+                            { code: "q", white: "Q", black: "q" },
+                            { code: "r", white: "R", black: "r" },
+                            { code: "b", white: "B", black: "b" },
+                            { code: "n", white: "N", black: "n" },
+                        ]: Rectangle {
+                            width: 56px;
+                            height: 64px;
+                            background: promo-touch.has-hover ? #3f3f46 : #27272a;
+                            border-radius: 6px;
+                            border-color: #3f3f46;
+                            border-width: 1px;
+                            animate background { duration: 100ms; }
+                            promo-touch := TouchArea {
+                                clicked => { root.promotion-selected(choice.code); }
+                            }
+                            Image {
+                                width: 48px;
+                                height: 48px;
+                                source: root.piece-image(root.promotion-white ? choice.white : choice.black);
+                                image-fit: contain;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

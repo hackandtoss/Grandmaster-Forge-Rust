@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0369a1"/>
+      <stop offset="52%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="nordicLight" cx="0.72" cy="0.24" r="0.6">
+      <stop offset="0%" stop-color="#bae6fd" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde3cd"/>
+      <stop offset="100%" stop-color="#dfb08c"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#92623a"/>
+      <stop offset="100%" stop-color="#4e3018"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#nordicLight)"/>
+    <!-- Crisp Scandinavian fjord mountain silhouette -->
+    <polygon points="0,95 28,64 56,88 86,58 120,86 120,120 0,120" fill="#0f172a" opacity="0.28"/>
+    <!-- Modern Tailored Slate-Charcoal Suit & Crisp Open-Collar White Shirt -->
+    <path d="M14 122 C18 94 35 85 60 85 C85 85 102 94 106 122 Z" fill="#1e293b"/>
+    <polygon points="45,85 60,115 75,85" fill="#f8fafc"/>
+    <!-- Open collar V -->
+    <polygon points="52,85 60,99 68,85" fill="#dfb08c"/>
+    <polygon points="35,86 52,113 42,119 28,94" fill="#334155"/>
+    <polygon points="85,86 68,113 78,119 92,94" fill="#334155"/>
+    <!-- Neck -->
+    <rect x="52" y="74" width="16" height="14" rx="4" fill="#d7a580"/>
+    <!-- Ears -->
+    <ellipse cx="36" cy="58" rx="4.5" ry="6" fill="url(#skin)"/>
+    <ellipse cx="84" cy="58" rx="4.5" ry="6" fill="url(#skin)"/>
+    <!-- Composed modern jawline & face -->
+    <path d="M38 47 C38 35 82 35 82 47 L81 66 C79 77 71 83 60 83 C49 83 41 77 39 66 Z" fill="url(#skin)"/>
+    <!-- Subtle light Scandinavian stubble along jaw -->
+    <path d="M41 66 C43 77 51 83 60 83 C69 83 77 77 79 66 C76 74 69 78 60 78 C51 78 44 74 41 66 Z" fill="#785134" opacity="0.24"/>
+    <!-- Tousled modern Scandinavian sandy-brown hair -->
+    <path d="M35 53 C34 29 46 20 62 20 C77 20 88 30 85 53 C82 41 74 35 63 35 C52 35 42 40 35 53 Z" fill="url(#hair)"/>
+    <path d="M46 22 C56 16 70 18 77 25 C69 24 58 24 46 28 Z" fill="#a8764c"/>
+    <path d="M42 35 C51 28 65 27 77 33" fill="none" stroke="#c89b6e" stroke-width="1.5" opacity="0.55" stroke-linecap="round"/>
+    <!-- Cool calm blue eyes -->
+    <ellipse cx="49" cy="56" rx="4.2" ry="3.3" fill="#ffffff"/>
+    <ellipse cx="71" cy="56" rx="4.2" ry="3.3" fill="#ffffff"/>
+    <circle cx="49.5" cy="56" r="2.2" fill="#0284c7"/>
+    <circle cx="70.5" cy="56" r="2.2" fill="#0284c7"/>
+    <circle cx="49.5" cy="56" r="1.1" fill="#0f172a"/>
+    <circle cx="70.5" cy="56" r="1.1" fill="#0f172a"/>
+    <circle cx="50.4" cy="55" r="0.8" fill="#ffffff"/>
+    <circle cx="71.4" cy="55" r="0.8" fill="#ffffff"/>
+    <!-- Strong composed eyebrows -->
+    <path d="M42 50 Q49 48.5 55.5 50.5" fill="none" stroke="#5c3a21" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M64.5 50.5 Q71 48.5 78 50" fill="none" stroke="#5c3a21" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Nose & subtle effortless champion smirk -->
+    <path d="M60 55 L61.5 63.5 L58.4 64.8" fill="none" stroke="#c28e69" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M52 72 Q60 76 69 71" fill="none" stroke="#7c4732" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#38bdf8" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

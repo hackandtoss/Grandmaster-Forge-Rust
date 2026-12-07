@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9a3412"/>
+      <stop offset="48%" stop-color="#450a0a"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <radialGradient id="magic" cx="0.5" cy="0.38" r="0.6">
+      <stop offset="0%" stop-color="#f97316" stop-opacity="0.55"/>
+      <stop offset="55%" stop-color="#dc2626" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f7d5ba"/>
+      <stop offset="100%" stop-color="#d29c76"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#magic)"/>
+    <!-- Magician from Riga swirling fire/sparks aura -->
+    <path d="M12 88 Q28 46 60 22 Q92 46 108 88" fill="none" stroke="#fb923c" stroke-width="1.6" opacity="0.35"/>
+    <polygon points="20,28 22,33 27,35 22,37 20,42 18,37 13,35 18,33" fill="#fde047" opacity="0.85"/>
+    <polygon points="99,24 101,28 105,30 101,32 99,36 97,32 93,30 97,28" fill="#fb923c" opacity="0.85"/>
+    <circle cx="103" cy="64" r="2" fill="#fde047" opacity="0.7"/>
+    <circle cx="17" cy="68" r="2" fill="#fb923c" opacity="0.7"/>
+    <!-- Vintage 1960s dark suit jacket, crisp shirt & narrow dark tie -->
+    <path d="M14 122 C18 94 36 85 60 85 C84 85 102 94 106 122 Z" fill="#18181b"/>
+    <polygon points="46,85 60,117 74,85" fill="#f1f5f9"/>
+    <polygon points="57,89 63,89 62,115 58,115" fill="#7f1d1d"/>
+    <polygon points="36,86 52,112 43,118 29,94" fill="#27272a"/>
+    <polygon points="84,86 68,112 77,118 91,94" fill="#27272a"/>
+    <!-- Neck -->
+    <rect x="53" y="75" width="14" height="13" rx="4" fill="#ca946e"/>
+    <!-- Ears -->
+    <ellipse cx="37" cy="59" rx="4.5" ry="6" fill="url(#skin)"/>
+    <ellipse cx="83" cy="59" rx="4.5" ry="6" fill="url(#skin)"/>
+    <!-- Expressive sculpted face -->
+    <path d="M39 46 C39 34 81 34 81 46 C81 66 72 82 60 82 C48 82 39 66 39 46 Z" fill="url(#skin)"/>
+    <!-- Swept-back dark wavy hair (Tal's signature wild mane) -->
+    <path d="M35 54 C32 30 44 17 61 18 C79 19 89 31 85 54 C82 41 74 34 62 34 C49 34 40 41 35 54 Z" fill="#18181b"/>
+    <path d="M43 24 C53 16 70 17 79 25 C71 23 58 23 48 28 Z" fill="#27272a"/>
+    <path d="M42 32 C53 26 68 26 78 33" fill="none" stroke="#52525b" stroke-width="1.5" opacity="0.55" stroke-linecap="round"/>
+    <!-- Piercing hypnotic dark eyes & intense gaze -->
+    <ellipse cx="49" cy="56" rx="4.5" ry="3.8" fill="#ffffff"/>
+    <ellipse cx="71" cy="56" rx="4.5" ry="3.8" fill="#ffffff"/>
+    <circle cx="49.5" cy="56" r="2.5" fill="#1c1917"/>
+    <circle cx="70.5" cy="56" r="2.5" fill="#1c1917"/>
+    <circle cx="50.4" cy="54.8" r="0.9" fill="#fde047"/>
+    <circle cx="71.4" cy="54.8" r="0.9" fill="#fde047"/>
+    <!-- Strong dramatic eyebrows -->
+    <path d="M42 49 Q49 46 56 50" fill="none" stroke="#09090b" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M64 50 Q71 46 78 49" fill="none" stroke="#09090b" stroke-width="2.5" stroke-linecap="round"/>
+    <!-- Nose & charismatic magician's half-smile -->
+    <path d="M60 55 L61.5 64 L58 65.5" fill="none" stroke="#b57e58" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M51 72 Q61 76.5 70 70.5" fill="none" stroke="#7c2d12" stroke-width="2.1" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#f97316" stroke-opacity="0.65" stroke-width="2"/>
+</svg>

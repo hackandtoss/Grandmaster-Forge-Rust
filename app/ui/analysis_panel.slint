@@ -1,0 +1,95 @@
+import { Switch } from "std-widgets.slint";
+import { LiveLineEntry } from "structs.slint";
+import { Theme } from "theme.slint";
+
+// Live engine analysis: toggle, status line and up to three PV rows.
+// Shared by Game Review and the Opening Builder.
+export component LiveAnalysisPanel inherits Rectangle {
+    in property <[LiveLineEntry]> lines;
+    in property <string> status;
+    in-out property <bool> enabled;
+    callback toggled(bool);
+    callback line-clicked(string);
+
+    background: Theme.panel;
+    border-radius: 8px;
+    border-color: Theme.border;
+    border-width: 1px;
+    min-width: 300px;
+    max-width: 680px;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "LIVE ANALYSIS";
+                color: Theme.text-muted;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Switch {
+                text: "Explore position";
+                checked <=> root.enabled;
+                toggled => { root.toggled(self.checked); }
+            }
+        }
+
+        if (root.enabled && root.status != "") : Text {
+            text: root.status;
+            color: Theme.accent;
+            font-size: 11px;
+            overflow: elide;
+        }
+
+        if (root.enabled) : VerticalLayout {
+            spacing: 4px;
+            for line[i] in root.lines: Rectangle {
+                height: i < 3 ? 28px : 0px;
+                clip: true;
+                background: row-touch.has-hover ? Theme.border-strong : Theme.panel-alt;
+                border-radius: 6px;
+                animate background { duration: 100ms; }
+
+                row-touch := TouchArea {
+                    clicked => { root.line-clicked(line.first-uci); }
+                }
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    VerticalLayout {
+                        width: 56px;
+                        alignment: center;
+                        Rectangle {
+                            height: 20px;
+                            background: line.white-better ? Theme.wdl-white : Theme.wdl-black;
+                            border-radius: 4px;
+                            Text {
+                                text: line.score;
+                                color: line.white-better ? #18181b : #f4f4f5;
+                                font-size: 11px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: line.line;
+                        color: Theme.text-body;
+                        font-size: 12px;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+    }
+}

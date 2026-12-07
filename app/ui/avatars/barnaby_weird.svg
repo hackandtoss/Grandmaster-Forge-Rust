@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7c3aed"/>
+      <stop offset="55%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#134e4a"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde6c4"/>
+      <stop offset="100%" stop-color="#eab68a"/>
+    </linearGradient>
+    <linearGradient id="coat" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#92400e"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <!-- Whimsical spiral & floating geometric shapes -->
+    <circle cx="60" cy="54" r="46" fill="none" stroke="#c4b5fd" stroke-width="2" stroke-dasharray="8 7" opacity="0.28"/>
+    <circle cx="60" cy="54" r="34" fill="none" stroke="#5eead4" stroke-width="1.8" stroke-dasharray="5 6" opacity="0.32"/>
+    <polygon points="18,22 25,18 23,27" fill="#fde047" opacity="0.65"/>
+    <polygon points="98,28 106,24 103,34" fill="#f472b6" opacity="0.65"/>
+    <circle cx="101" cy="72" r="4" fill="#5eead4" opacity="0.5"/>
+    <circle cx="16" cy="70" r="3.5" fill="#fde047" opacity="0.5"/>
+    <!-- Wild ginger afro/curls behind head -->
+    <g fill="#c2410c">
+      <circle cx="34" cy="40" r="14"/>
+      <circle cx="48" cy="28" r="15"/>
+      <circle cx="66" cy="25" r="16"/>
+      <circle cx="83" cy="34" r="14"/>
+      <circle cx="90" cy="50" r="12"/>
+      <circle cx="30" cy="54" r="11"/>
+    </g>
+    <g fill="#ea580c" opacity="0.7">
+      <circle cx="44" cy="31" r="9"/>
+      <circle cx="64" cy="27" r="10"/>
+      <circle cx="81" cy="37" r="8"/>
+    </g>
+    <!-- Tweed coat & crooked shirt -->
+    <path d="M18 122 C22 95 36 87 60 87 C84 87 98 95 102 122 Z" fill="url(#coat)"/>
+    <path d="M46 88 L60 112 L74 88 Z" fill="#fef08a"/>
+    <!-- Crooked polka bow tie -->
+    <g transform="rotate(-11 60 95)">
+      <polygon points="45,89 58,95 45,101" fill="#ec4899"/>
+      <polygon points="75,89 62,95 75,101" fill="#ec4899"/>
+      <circle cx="60" cy="95" r="4" fill="#f472b6"/>
+      <circle cx="50" cy="95" r="1.3" fill="#fef08a"/>
+      <circle cx="70" cy="95" r="1.3" fill="#fef08a"/>
+    </g>
+    <!-- Neck -->
+    <rect x="52" y="75" width="16" height="15" rx="6" fill="#dca378"/>
+    <!-- Ears -->
+    <circle cx="35" cy="59" r="5.5" fill="url(#skin)"/>
+    <circle cx="85" cy="59" r="5.5" fill="url(#skin)"/>
+    <!-- Face -->
+    <path d="M37 47 C37 36 83 36 83 47 C84 68 74 82 60 82 C46 82 36 68 37 47 Z" fill="url(#skin)"/>
+    <!-- Wild front curl tuft -->
+    <path d="M40 42 C46 31 58 34 62 39 C67 31 79 34 82 43 C74 38 66 42 60 40 C53 42 46 38 40 42 Z" fill="#ea580c"/>
+    <!-- Mismatched eyebrows (one raised high!) -->
+    <path d="M42 48 Q48 42 54 47" fill="none" stroke="#9a3412" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M66 50 Q72 47 78 49" fill="none" stroke="#9a3412" stroke-width="2.6" stroke-linecap="round"/>
+    <!-- Quirky mismatched glasses (left big circle, right tilted hexagon) -->
+    <circle cx="48" cy="57" r="9.5" fill="#e0f2fe" fill-opacity="0.55" stroke="#1e293b" stroke-width="2.4"/>
+    <polygon points="65,51 74,49 81,55 79,64 69,65 63,59" fill="#fef9c3" fill-opacity="0.55" stroke="#1e293b" stroke-width="2.4"/>
+    <line x1="57.5" y1="56" x2="64" y2="56" stroke="#1e293b" stroke-width="2.4"/>
+    <!-- Goofy expressive eyes -->
+    <circle cx="48" cy="57" r="3.4" fill="#0f172a"/>
+    <circle cx="49" cy="55.6" r="1.2" fill="#ffffff"/>
+    <circle cx="71.5" cy="57.5" r="2.6" fill="#0f172a"/>
+    <circle cx="72.5" cy="56.5" r="1" fill="#ffffff"/>
+    <!-- Nose -->
+    <path d="M59 58 L62 65 L57 66" fill="none" stroke="#c88354" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Mischievous lopsided grin -->
+    <path d="M48 70 Q60 79 73 68" fill="none" stroke="#7c2d12" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M51 71.5 Q61 77 70 70.5 L66 74.5 Q58 76 51 71.5 Z" fill="#ffffff"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#5eead4" stroke-opacity="0.5" stroke-width="2"/>
+</svg>

@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <radialGradient id="lamp" cx="0.82" cy="0.2" r="0.55">
+      <stop offset="0%" stop-color="#fbbf24" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cardigan" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fce0c8"/>
+      <stop offset="100%" stop-color="#e5b38c"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#lamp)"/>
+    <!-- Subtle club chessboard corner pattern -->
+    <g opacity="0.14" fill="#f8fafc">
+      <rect x="8" y="10" width="12" height="12"/>
+      <rect x="32" y="10" width="12" height="12"/>
+      <rect x="20" y="22" width="12" height="12"/>
+      <rect x="8" y="34" width="12" height="12"/>
+    </g>
+    <!-- Back hair bob -->
+    <path d="M29 58 C27 32 42 20 60 20 C78 20 93 32 91 58 C91 74 86 84 80 86 L40 86 C34 84 29 74 29 58 Z" fill="#1f1a24"/>
+    <!-- Cardigan & collar -->
+    <path d="M18 122 C22 96 36 86 60 86 C84 86 98 96 102 122 Z" fill="url(#cardigan)"/>
+    <path d="M47 86 L60 112 L73 86 Z" fill="#f8fafc"/>
+    <path d="M46 86 L55 97 L60 91 L65 97 L74 86" fill="none" stroke="#cbd5e1" stroke-width="1.6"/>
+    <!-- Neck -->
+    <rect x="53" y="75" width="14" height="14" rx="5" fill="#dfb08a"/>
+    <!-- Face -->
+    <ellipse cx="60" cy="57" rx="22" ry="25" fill="url(#skin)"/>
+    <!-- Soft blush -->
+    <ellipse cx="46" cy="63" rx="4.5" ry="2.5" fill="#fb7185" opacity="0.25"/>
+    <ellipse cx="74" cy="63" rx="4.5" ry="2.5" fill="#fb7185" opacity="0.25"/>
+    <!-- Eyes & sleek glasses -->
+    <ellipse cx="50" cy="55" rx="3.8" ry="4" fill="#ffffff"/>
+    <ellipse cx="70" cy="55" rx="3.8" ry="4" fill="#ffffff"/>
+    <circle cx="50.5" cy="55.5" r="2.3" fill="#1e293b"/>
+    <circle cx="70.5" cy="55.5" r="2.3" fill="#1e293b"/>
+    <circle cx="51.3" cy="54.3" r="0.9" fill="#ffffff"/>
+    <circle cx="71.3" cy="54.3" r="0.9" fill="#ffffff"/>
+    <rect x="42" y="49.5" width="15" height="11" rx="4" fill="none" stroke="#94a3b8" stroke-width="1.6"/>
+    <rect x="63" y="49.5" width="15" height="11" rx="4" fill="none" stroke="#94a3b8" stroke-width="1.6"/>
+    <line x1="57" y1="54.5" x2="63" y2="54.5" stroke="#94a3b8" stroke-width="1.6"/>
+    <!-- Eyebrows -->
+    <path d="M44 46.5 Q50 44.5 55 46.5" fill="none" stroke="#27272a" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M65 46.5 Q70 44.5 76 46.5" fill="none" stroke="#27272a" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Nose & warm confident smile -->
+    <path d="M60 56 Q61.5 60 59 62" fill="none" stroke="#c8926b" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M52 68 Q60 74 68 68" fill="none" stroke="#9f1239" stroke-width="2.1" stroke-linecap="round"/>
+    <!-- Front hair sweep + golden hairclip -->
+    <path d="M35 50 C37 31 54 24 72 28 C82 31 87 40 86 52 C80 41 68 37 56 38 C46 39 40 44 35 50 Z" fill="#1f1a24"/>
+    <path d="M45 33 C55 28 69 29 76 34" fill="none" stroke="#52525b" stroke-width="1.6" opacity="0.55" stroke-linecap="round"/>
+    <rect x="73" y="37" width="10" height="3.2" rx="1.6" transform="rotate(24 78 38.5)" fill="#fbbf24"/>
+    <!-- Steaming coffee cup in foreground corner -->
+    <path d="M89 101 L107 101 L105 117 L91 117 Z" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.2"/>
+    <path d="M107 104 C112 104 112 112 106 112" fill="none" stroke="#f8fafc" stroke-width="2.2"/>
+    <path d="M94 97 Q92 92 95 88" fill="none" stroke="#fef3c7" stroke-width="1.5" opacity="0.65" stroke-linecap="round"/>
+    <path d="M101 97 Q103 91 100 87" fill="none" stroke="#fef3c7" stroke-width="1.5" opacity="0.65" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#10b981" stroke-opacity="0.45" stroke-width="2"/>
+</svg>

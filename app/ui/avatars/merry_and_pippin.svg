@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="48%" stop-color="#15803d"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.22" r="0.52">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skinL" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fde1c3"/>
+      <stop offset="100%" stop-color="#e5ae80"/>
+    </linearGradient>
+    <linearGradient id="skinR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fed7b8"/>
+      <stop offset="100%" stop-color="#dfa277"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#sky)"/>
+    <rect width="120" height="120" fill="url(#sun)"/>
+    <!-- Rolling Shire hills & round Hobbit-hole door in distance -->
+    <path d="M0 78 Q32 58 66 72 T120 68 L120 120 L0 120 Z" fill="#166534" opacity="0.65"/>
+    <circle cx="60" cy="60" r="8" fill="#a16207" stroke="#fde047" stroke-width="1.2" opacity="0.5"/>
+    <circle cx="60" cy="60" r="1.4" fill="#fde047" opacity="0.65"/>
+    <!-- Sparkles of mischief -->
+    <polygon points="60,16 62,21 67,23 62,25 60,30 58,25 53,23 58,21" fill="#fef08a" opacity="0.9"/>
+    <circle cx="17" cy="24" r="2.2" fill="#fef08a" opacity="0.7"/>
+    <circle cx="104" cy="22" r="2.2" fill="#fef08a" opacity="0.7"/>
+
+    <!-- LEFT HALFLING (MERRY): sandy curls, emerald Shire cloak, winking cheeky grin -->
+    <g>
+      <!-- Shire cloak -->
+      <path d="M2 122 C4 94 17 85 36 85 C52 85 62 94 64 122 Z" fill="#166534"/>
+      <path d="M18 88 L35 110 L51 88 L46 84 L35 96 L23 84 Z" fill="#ca8a04"/>
+      <!-- Leaf brooch clasp -->
+      <ellipse cx="35" cy="96" rx="4.2" ry="2.6" fill="#4ade80" stroke="#fef08a" stroke-width="1.1"/>
+      <!-- Neck -->
+      <rect x="29" y="75" width="12" height="12" rx="4" fill="#dca378"/>
+      <!-- Pointed halfling ears -->
+      <polygon points="15,58 9,53 16,65" fill="url(#skinL)"/>
+      <polygon points="55,58 60,54 54,65" fill="url(#skinL)"/>
+      <!-- Sandy curly hair back -->
+      <g fill="#a16207">
+        <circle cx="20" cy="46" r="9"/>
+        <circle cx="30" cy="37" r="10"/>
+        <circle cx="42" cy="38" r="10"/>
+        <circle cx="51" cy="46" r="8"/>
+      </g>
+      <!-- Face -->
+      <ellipse cx="35" cy="60" rx="19" ry="20" fill="url(#skinL)"/>
+      <!-- Rosy cheeks -->
+      <ellipse cx="24" cy="65" rx="4" ry="2.3" fill="#f43f5e" opacity="0.28"/>
+      <ellipse cx="46" cy="65" rx="4" ry="2.3" fill="#f43f5e" opacity="0.28"/>
+      <!-- Left eye open, right eye winking mischievously -->
+      <circle cx="28" cy="58" r="3.4" fill="#ffffff"/>
+      <circle cx="28.6" cy="58.2" r="2" fill="#1c1917"/>
+      <circle cx="29.3" cy="57.2" r="0.8" fill="#ffffff"/>
+      <path d="M39 58 Q43 54.5 47 58" fill="none" stroke="#451a03" stroke-width="2.1" stroke-linecap="round"/>
+      <!-- Brows -->
+      <path d="M23 52 Q28 49.5 32 52" fill="none" stroke="#713f12" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M39 51 Q43 48.5 48 51" fill="none" stroke="#713f12" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Big mischievous grin -->
+      <path d="M26 68 Q35 76 45 67 Z" fill="#9f1239"/>
+      <path d="M28 68.4 Q35 71.5 43 68 Z" fill="#ffffff"/>
+      <!-- Front golden-brown curls -->
+      <path d="M17 53 C20 42 29 41 35 45 C40 40 49 42 53 52 C47 47 41 49 35 47 C29 49 22 47 17 53 Z" fill="#ca8a04"/>
+    </g>
+
+    <!-- RIGHT HALFLING (PIPPIN): chestnut curls, olive-brown cloak, wide laughing grin -->
+    <g>
+      <!-- Shire cloak -->
+      <path d="M56 122 C58 94 70 85 86 85 C104 85 116 94 118 122 Z" fill="#3f6212"/>
+      <path d="M69 88 L86 110 L102 88 L97 84 L86 96 L74 84 Z" fill="#9a3412"/>
+      <!-- Leaf brooch clasp -->
+      <ellipse cx="86" cy="96" rx="4.2" ry="2.6" fill="#4ade80" stroke="#fef08a" stroke-width="1.1"/>
+      <!-- Neck -->
+      <rect x="80" y="75" width="12" height="12" rx="4" fill="#d89b70"/>
+      <!-- Pointed halfling ears -->
+      <polygon points="66,58 61,54 67,65" fill="url(#skinR)"/>
+      <polygon points="105,58 112,53 104,65" fill="url(#skinR)"/>
+      <!-- Chestnut curly hair back -->
+      <g fill="#7c2d12">
+        <circle cx="70" cy="45" r="8.5"/>
+        <circle cx="80" cy="36" r="10"/>
+        <circle cx="92" cy="37" r="10"/>
+        <circle cx="101" cy="46" r="8.5"/>
+      </g>
+      <!-- Face -->
+      <ellipse cx="86" cy="60" rx="19" ry="20" fill="url(#skinR)"/>
+      <!-- Rosy cheeks -->
+      <ellipse cx="75" cy="65" rx="4" ry="2.3" fill="#f43f5e" opacity="0.28"/>
+      <ellipse cx="97" cy="65" rx="4" ry="2.3" fill="#f43f5e" opacity="0.28"/>
+      <!-- Wide bright sparkling eyes -->
+      <circle cx="79" cy="58" r="3.5" fill="#ffffff"/>
+      <circle cx="93" cy="58" r="3.5" fill="#ffffff"/>
+      <circle cx="78.5" cy="58.2" r="2.1" fill="#1c1917"/>
+      <circle cx="92.5" cy="58.2" r="2.1" fill="#1c1917"/>
+      <circle cx="79.2" cy="57.2" r="0.85" fill="#ffffff"/>
+      <circle cx="93.2" cy="57.2" r="0.85" fill="#ffffff"/>
+      <!-- Raised playful brows -->
+      <path d="M74 51.5 Q79 48.5 84 51.5" fill="none" stroke="#5c2808" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M88 51.5 Q93 48.5 98 51.5" fill="none" stroke="#5c2808" stroke-width="1.8" stroke-linecap="round"/>
+      <!-- Huge cheeky grin -->
+      <path d="M76 67 Q86 77 96 67 Z" fill="#9f1239"/>
+      <path d="M78 67.6 Q86 71.2 94 67.6 Z" fill="#ffffff"/>
+      <!-- Front chestnut curls -->
+      <path d="M68 52 C72 41 81 40 86 45 C92 40 100 42 104 52 C98 47 92 49 86 47 C80 49 74 47 68 52 Z" fill="#9a3412"/>
+    </g>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#4ade80" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

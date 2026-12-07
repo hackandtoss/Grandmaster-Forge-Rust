@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="52%" stop-color="#0f2937"/>
+      <stop offset="100%" stop-color="#064e3b"/>
+    </linearGradient>
+    <radialGradient id="moon" cx="0.78" cy="0.24" r="0.45">
+      <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.72"/>
+      <stop offset="45%" stop-color="#fde047" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#0f2937" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="plumage" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="55%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <linearGradient id="chest" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#d6b48c"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#moon)"/>
+    <!-- Full moon & stars -->
+    <circle cx="94" cy="26" r="11" fill="#fef3c7" opacity="0.82"/>
+    <circle cx="20" cy="20" r="1.4" fill="#fef08a" opacity="0.8"/>
+    <circle cx="32" cy="14" r="1" fill="#e0e7ff" opacity="0.7"/>
+    <!-- Scholarly owl body & folded feathered wings -->
+    <path d="M18 122 C20 88 36 78 60 78 C84 78 100 88 102 122 Z" fill="url(#plumage)"/>
+    <ellipse cx="60" cy="106" rx="23" ry="22" fill="url(#chest)"/>
+    <!-- Soft chest feather speckles -->
+    <g stroke="#92400e" stroke-width="1.4" stroke-linecap="round" opacity="0.55">
+      <path d="M48 98 Q51 101 54 98"/>
+      <path d="M66 98 Q69 101 72 98"/>
+      <path d="M55 106 Q58 109 61 106"/>
+      <path d="M44 109 Q47 112 50 109"/>
+      <path d="M70 109 Q73 112 76 109"/>
+    </g>
+    <!-- Crimson scholarly bowtie -->
+    <polygon points="60,88 49,83 49,93" fill="#dc2626"/>
+    <polygon points="60,88 71,83 71,93" fill="#dc2626"/>
+    <circle cx="60" cy="88" r="2.8" fill="#fbbf24"/>
+    <!-- Owl ear tufts -->
+    <polygon points="34,42 26,26 44,35" fill="#78350f"/>
+    <polygon points="86,42 94,26 76,35" fill="#78350f"/>
+    <!-- Owl head -->
+    <ellipse cx="60" cy="59" rx="28" ry="25" fill="url(#plumage)"/>
+    <!-- Heart-shaped pale facial disc -->
+    <path d="M36 56 C36 43 52 42 60 52 C68 42 84 43 84 56 C84 72 72 80 60 80 C48 80 36 72 36 56 Z" fill="url(#chest)"/>
+    <!-- Wise large golden owl eyes -->
+    <circle cx="48" cy="58" r="8.5" fill="#f59e0b" stroke="#78350f" stroke-width="1.2"/>
+    <circle cx="72" cy="58" r="8.5" fill="#f59e0b" stroke="#78350f" stroke-width="1.2"/>
+    <circle cx="48" cy="58" r="4.6" fill="#0f172a"/>
+    <circle cx="72" cy="58" r="4.6" fill="#0f172a"/>
+    <circle cx="49.8" cy="56" r="1.8" fill="#ffffff"/>
+    <circle cx="73.8" cy="56" r="1.8" fill="#ffffff"/>
+    <!-- Golden scholarly spectacles -->
+    <circle cx="48" cy="58" r="10.2" fill="#e0f2fe" fill-opacity="0.14" stroke="#fbbf24" stroke-width="1.7"/>
+    <circle cx="72" cy="58" r="10.2" fill="#e0f2fe" fill-opacity="0.14" stroke="#fbbf24" stroke-width="1.7"/>
+    <line x1="58.2" y1="57" x2="61.8" y2="57" stroke="#fbbf24" stroke-width="1.8"/>
+    <!-- Curved golden beak -->
+    <polygon points="56,63 64,63 60,72" fill="#f59e0b" stroke="#92400e" stroke-width="1"/>
+    <!-- Academic graduation mortarboard cap & gold tassel -->
+    <path d="M40 38 C40 31 80 31 80 38 L78 44 Q60 40 42 44 Z" fill="#1e293b"/>
+    <polygon points="60,16 94,29 60,40 26,29" fill="#0f172a" stroke="#fbbf24" stroke-width="1.3"/>
+    <circle cx="60" cy="28" r="2.2" fill="#fbbf24"/>
+    <path d="M60 28 L83 34 L86 50" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/>
+    <path d="M84 49 L88 49 L89 56 L83 56 Z" fill="#f59e0b"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="2"/>
+</svg>

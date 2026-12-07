@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="52%" stop-color="#3b0764"/>
+      <stop offset="100%" stop-color="#052e16"/>
+    </linearGradient>
+    <radialGradient id="neon" cx="0.78" cy="0.32" r="0.52">
+      <stop offset="0%" stop-color="#34d399" stop-opacity="0.6"/>
+      <stop offset="55%" stop-color="#10b981" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#1e1b4b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="hood" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#312e81"/>
+      <stop offset="60%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#e7c29e"/>
+      <stop offset="100%" stop-color="#b9835b"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#a7f3d0"/>
+      <stop offset="50%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#neon)"/>
+    <!-- Rooftop alley silhouette -->
+    <path d="M0 92 L0 64 L18 58 L18 76 L98 76 L98 54 L120 62 L120 120 L0 120 Z" fill="#090d16" opacity="0.45"/>
+    <!-- Glowing emerald trickster dagger on right -->
+    <g transform="translate(96 66) rotate(24)">
+      <path d="M0 -34 L5 -10 L0 -4 L-5 -10 Z" fill="url(#blade)" stroke="#ecfdf5" stroke-width="0.9"/>
+      <line x1="0" y1="-30" x2="0" y2="-8" stroke="#ecfdf5" stroke-width="1" opacity="0.7"/>
+      <rect x="-8" y="-5" width="16" height="3.5" rx="1.5" fill="#fbbf24"/>
+      <rect x="-2.5" y="-1.5" width="5" height="13" rx="2" fill="#4c1d95"/>
+      <circle cx="0" cy="13" r="2.8" fill="#34d399"/>
+    </g>
+    <!-- Floating glowing emerald street die on left -->
+    <g transform="translate(22 36) rotate(-16)">
+      <rect x="-10" y="-10" width="20" height="20" rx="4" fill="#064e3b" stroke="#34d399" stroke-width="1.6"/>
+      <circle cx="-4.5" cy="-4.5" r="1.7" fill="#6ee7b7"/>
+      <circle cx="4.5" cy="-4.5" r="1.7" fill="#6ee7b7"/>
+      <circle cx="0" cy="0" r="1.7" fill="#6ee7b7"/>
+      <circle cx="-4.5" cy="4.5" r="1.7" fill="#6ee7b7"/>
+      <circle cx="4.5" cy="4.5" r="1.7" fill="#6ee7b7"/>
+    </g>
+    <!-- Cloak & shoulders -->
+    <path d="M12 122 C16 92 34 83 58 83 C82 83 98 92 104 122 Z" fill="url(#hood)"/>
+    <path d="M36 86 L58 112 L80 86" fill="none" stroke="#34d399" stroke-width="2" opacity="0.75"/>
+    <!-- Outer street hood -->
+    <path d="M24 92 C20 58 28 22 58 18 C88 22 96 58 92 92 C82 84 72 80 58 80 C44 80 34 84 24 92 Z" fill="url(#hood)" stroke="#6d28d9" stroke-width="1.5"/>
+    <!-- Deep inner hood shadow -->
+    <ellipse cx="58" cy="57" rx="26" ry="29" fill="#090d16"/>
+    <!-- Face inside hood -->
+    <path d="M37 49 C37 35 79 35 79 49 L76 68 C74 77 66 83 58 83 C50 83 42 77 40 68 Z" fill="url(#skin)"/>
+    <!-- Shadow cast across upper forehead by hood -->
+    <path d="M37 49 C37 35 79 35 79 49 L78 53 Q58 46 38 53 Z" fill="#1e1b4b" opacity="0.55"/>
+    <!-- Loose side locks -->
+    <path d="M36 47 C34 58 36 72 41 79 C39 68 40 57 42 48 Z" fill="#18181b"/>
+    <path d="M80 47 C82 58 80 72 75 79 C77 68 76 57 74 48 Z" fill="#18181b"/>
+    <!-- Sly glowing emerald eyes -->
+    <path d="M42 56 Q48 51.5 54 56 Q48 59.5 42 56 Z" fill="#ffffff"/>
+    <path d="M62 56 Q68 51.5 74 56 Q68 59.5 62 56 Z" fill="#ffffff"/>
+    <circle cx="49" cy="56" r="2.4" fill="#10b981"/>
+    <circle cx="69" cy="56" r="2.4" fill="#10b981"/>
+    <circle cx="49" cy="56" r="1.1" fill="#090d16"/>
+    <circle cx="69" cy="56" r="1.1" fill="#090d16"/>
+    <circle cx="50" cy="55" r="0.8" fill="#ffffff"/>
+    <circle cx="70" cy="55" r="0.8" fill="#ffffff"/>
+    <!-- Raised cunning brows -->
+    <path d="M41 51 L54 52.5" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round"/>
+    <path d="M62 52.5 Q69 48.5 75 50.5" fill="none" stroke="#0f172a" stroke-width="2.1" stroke-linecap="round"/>
+    <!-- Nose & sly lopsided trickster grin -->
+    <path d="M58 57 L59.5 63 L56.8 64.2" fill="none" stroke="#8d5c3a" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M48 70 Q58 76 70 67.5" fill="none" stroke="#450a0a" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M53 71.2 Q60 73.8 67 69.5" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/>
+    <!-- Gold hoop earring -->
+    <circle cx="38" cy="64" r="2.6" fill="none" stroke="#fbbf24" stroke-width="1.3"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#34d399" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

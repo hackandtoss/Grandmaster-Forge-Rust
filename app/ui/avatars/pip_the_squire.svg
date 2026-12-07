@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="55%" stop-color="#b45309"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.25" cy="0.22" r="0.55">
+      <stop offset="0%" stop-color="#fef3c7" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="tunic" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fed7aa"/>
+      <stop offset="100%" stop-color="#f3b685"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#92400e"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#sun)"/>
+    <!-- Castle battlements silhouette -->
+    <path d="M0 90 L0 64 L10 64 L10 70 L18 70 L18 64 L28 64 L28 84 L92 84 L92 60 L102 60 L102 67 L110 67 L110 60 L120 60 L120 120 L0 120 Z" fill="#451a03" opacity="0.32"/>
+    <!-- Wooden practice sword behind shoulder -->
+    <g transform="rotate(26 94 74)">
+      <rect x="91" y="24" width="7" height="58" rx="3" fill="#d6b48c" stroke="#78350f" stroke-width="1.5"/>
+      <line x1="94.5" y1="28" x2="94.5" y2="78" stroke="#fef3c7" stroke-width="1.2" opacity="0.6"/>
+      <rect x="83" y="76" width="23" height="5" rx="2" fill="#92400e"/>
+      <rect x="92" y="81" width="5" height="12" rx="2" fill="#78350f"/>
+      <circle cx="94.5" cy="95" r="3.5" fill="#fbbf24"/>
+    </g>
+    <!-- Shoulders & tunic -->
+    <path d="M18 122 C20 96 36 86 60 86 C84 86 100 96 102 122 Z" fill="url(#tunic)"/>
+    <!-- Leather vest straps -->
+    <path d="M36 90 L44 122 L31 122 L27 96 Z" fill="#78350f"/>
+    <path d="M84 90 L76 122 L89 122 L93 96 Z" fill="#78350f"/>
+    <path d="M40 94 L60 112 L80 94 L76 89 L60 102 L44 89 Z" fill="#92400e"/>
+    <!-- Silver pawn badge -->
+    <circle cx="60" cy="108" r="8" fill="#1e293b" stroke="#fbbf24" stroke-width="1.6"/>
+    <circle cx="60" cy="104.5" r="2.2" fill="#f8fafc"/>
+    <path d="M57 111.5 L63 111.5 L61.5 107 L58.5 107 Z" fill="#f8fafc"/>
+    <!-- Neck -->
+    <rect x="52" y="74" width="16" height="16" rx="6" fill="#e6a574"/>
+    <!-- Ears -->
+    <circle cx="34" cy="59" r="6" fill="url(#skin)"/>
+    <circle cx="86" cy="59" r="6" fill="url(#skin)"/>
+    <!-- Face -->
+    <ellipse cx="60" cy="58" rx="25" ry="26" fill="url(#skin)"/>
+    <!-- Rosy cheeks -->
+    <ellipse cx="44" cy="64" rx="5.5" ry="3.2" fill="#f43f5e" opacity="0.28"/>
+    <ellipse cx="76" cy="64" rx="5.5" ry="3.2" fill="#f43f5e" opacity="0.28"/>
+    <!-- Freckles -->
+    <circle cx="45" cy="62" r="0.9" fill="#b45309" opacity="0.5"/>
+    <circle cx="48" cy="63.5" r="0.9" fill="#b45309" opacity="0.5"/>
+    <circle cx="72" cy="63.5" r="0.9" fill="#b45309" opacity="0.5"/>
+    <circle cx="75" cy="62" r="0.9" fill="#b45309" opacity="0.5"/>
+    <!-- Eager bright eyes -->
+    <ellipse cx="49" cy="56" rx="4.5" ry="5" fill="#ffffff"/>
+    <ellipse cx="71" cy="56" rx="4.5" ry="5" fill="#ffffff"/>
+    <circle cx="50" cy="56.5" r="2.8" fill="#1e293b"/>
+    <circle cx="72" cy="56.5" r="2.8" fill="#1e293b"/>
+    <circle cx="51" cy="55" r="1.1" fill="#ffffff"/>
+    <circle cx="73" cy="55" r="1.1" fill="#ffffff"/>
+    <!-- Eyebrows -->
+    <path d="M43 49 Q49 46 54 49" fill="none" stroke="#5c2808" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M66 49 Q71 46 77 49" fill="none" stroke="#5c2808" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Nose -->
+    <path d="M60 58 Q62 62 59 64" fill="none" stroke="#c88354" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- Big cheerful grin -->
+    <path d="M49 69 Q60 79 71 69 Z" fill="#9f1239"/>
+    <path d="M51 69.5 Q60 73 69 69.5 Z" fill="#ffffff"/>
+    <!-- Tousled squire hair -->
+    <path d="M33 56 C31 36 45 24 62 25 C78 26 89 37 87 56 C84 46 78 41 72 41 C66 43 60 36 52 42 C45 38 38 45 33 56 Z" fill="url(#hair)"/>
+    <path d="M48 27 C54 18 66 20 71 27 C64 25 56 25 48 27 Z" fill="#78350f"/>
+    <path d="M38 40 C44 33 53 33 57 38" fill="none" stroke="#b45309" stroke-width="1.8" opacity="0.55" stroke-linecap="round"/>
+    <!-- Feather cap tilt -->
+    <path d="M32 41 C37 22 76 19 87 38 C76 32 45 33 32 41 Z" fill="#1d4ed8"/>
+    <path d="M32 41 C45 33 76 32 87 38 C76 35 45 36 32 41 Z" fill="#fbbf24"/>
+    <path d="M77 27 C86 14 97 13 102 18 C94 20 88 26 81 32 Z" fill="#fef3c7"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fbbf24" stroke-opacity="0.45" stroke-width="2"/>
+</svg>

@@ -62,15 +62,13 @@ impl LichessClient {
         let url = "https://lichess.org/api/puzzle/next";
 
         let resp = self
-            .http
             .get(url)
-            .header("Authorization", self.auth_header())
             .send()
             .await
             .map_err(|e| format!("request failed: {e}"))?;
 
         if !resp.status().is_success() {
-            return Err(format!("Lichess API error: {}", resp.status()));
+            return Err(Self::format_http_error("Lichess API error", &resp));
         }
 
         let puzzle: LichessPuzzle = resp.json().await.map_err(|e| format!("parse error: {e}"))?;

@@ -1,0 +1,1340 @@
+import { Button, ScrollView, LineEdit, Slider } from "std-widgets.slint";
+import { ChessBoard } from "board.slint";
+import { IconButton, CoachAvatar, CapturedPiecesStrip } from "widgets.slint";
+import { CourseTargetEntry, BotPersonaEntry } from "structs.slint";
+
+// PlayPage: Character Persona Picker + Custom Engine (Focused Prep, Human Elo, Spar Weak)
+// with optional tight Eval Bar, smooth Elo Slider, and expanded time controls.
+export component PlayPage inherits HorizontalLayout {
+    in-out property <bool> play-active;
+    in-out property <bool> play-board-flipped;
+    in-out property <[string]> play-board-pieces;
+    in-out property <string> play-book-state;
+    in-out property <bool> play-can-review;
+    in-out property <string> play-color;
+    in-out property <string> play-active-side: "White";
+    in-out property <int> play-elo;
+    in-out property <string> play-mode;
+    in-out property <string> play-style;
+    in-out property <string> play-course-id;
+    in-out property <string> play-course-title;
+    in-out property <string> play-course-search;
+    in-out property <[CourseTargetEntry]> play-courses;
+    in-out property <int> play-last-move-from;
+    in-out property <int> play-last-move-to;
+    in-out property <[bool]> play-legal-targets;
+    in-out property <bool> play-promotion-open;
+    in-out property <int> play-selected-square;
+    in-out property <string> play-status;
+    in-out property <string> play-summary;
+    in-out property <bool> play-thinking;
+    in-out property <bool> promotion-is-white;
+    in-out property <string> play-engine-kind;
+    in-out property <string> play-maia-status;
+    in-out property <string> play-time-control;
+    in-out property <string> play-white-clock;
+    in-out property <string> play-black-clock;
+    in-out property <bool> play-white-low-time;
+    in-out property <bool> play-black-low-time;
+    in-out property <int> play-hint-level;
+    in-out property <int> play-hint-square;
+    in-out property <string> play-hint-arrow;
+    in-out property <bool> play-can-takeback;
+    in-out property <string> play-coach-note;
+    in-out property <string> play-anim-piece;
+    in-out property <int> play-anim-from;
+    in-out property <int> play-anim-to;
+    in-out property <float> play-anim-progress;
+    in-out property <string> play-anim-rook-piece;
+    in-out property <int> play-anim-rook-from;
+    in-out property <int> play-anim-rook-to;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <string> coach-avatar: "coach_grandmaster";
+    in property <length> board-max-size: 480px;
+
+    // Live Eval Bar, Hints & Character Persona Picker properties
+    in property <bool> show-eval-bar: true;
+    in property <bool> hints-enabled: true;
+    in-out property <float> play-eval-ratio: 0.5;
+    in-out property <string> play-eval-label: "0.0";
+    in-out property <[string]> play-captured-by-white: [];
+    in-out property <[string]> play-captured-by-black: [];
+    in-out property <string> play-white-material-adv: "";
+    in-out property <string> play-black-material-adv: "";
+    in-out property <string> play-opponent-tab: "characters";
+    in-out property <string> play-persona-category: "All";
+    in-out property <string> play-persona-id: "merry_and_pippin";
+    in-out property <string> play-persona-name: "";
+    in-out property <string> play-persona-title: "";
+    in-out property <string> play-persona-bio: "";
+    in-out property <string> play-persona-opening-tag: "";
+    in-out property <string> play-persona-specialty: "";
+    in-out property <[BotPersonaEntry]> play-personas: [];
+
+    callback play-choose-promotion(string);
+    callback play-click-square(int);
+    callback play-new-game(string, int);
+    callback play-filter-courses(string);
+    callback play-request-hint();
+    callback play-takeback();
+    callback play-resign();
+    callback play-review-game();
+    callback play-select-persona(string);
+
+    pure function persona-avatar(id: string) -> image {
+        return id == "pip_the_squire" ? @image-url("avatars/pip_the_squire.svg")
+            : id == "barnaby_weird" ? @image-url("avatars/barnaby_weird.svg")
+            : id == "clara_club" ? @image-url("avatars/clara_club.svg")
+            : id == "baron_vienna" ? @image-url("avatars/baron_vienna.svg")
+            : id == "inspector_caro" ? @image-url("avatars/inspector_caro.svg")
+            : id == "chef_fried_liver" ? @image-url("avatars/chef_fried_liver.svg")
+            : id == "valkyrie_scandi" ? @image-url("avatars/valkyrie_scandi.svg")
+            : id == "dr_trompowsky" ? @image-url("avatars/dr_trompowsky.svg")
+            : id == "merry_and_pippin" ? @image-url("avatars/merry_and_pippin.svg")
+            : id == "zorp_alien" ? @image-url("avatars/zorp_alien.svg")
+            : id == "sgt_icbm" ? @image-url("avatars/sgt_icbm.svg")
+            : id == "headless_horseman" ? @image-url("avatars/headless_horseman.svg")
+            : id == "warden_rook" ? @image-url("avatars/warden_rook.svg")
+            : id == "duchess_pawns" ? @image-url("avatars/duchess_pawns.svg")
+            : id == "sir_knights" ? @image-url("avatars/sir_knights.svg")
+            : id == "sentinel_backrank" ? @image-url("avatars/sentinel_backrank.svg")
+            : id == "gm_tal" ? @image-url("avatars/gm_tal.svg")
+            : id == "gm_fischer" ? @image-url("avatars/gm_fischer.svg")
+            : id == "gm_capablanca" ? @image-url("avatars/gm_capablanca.svg")
+            : id == "gm_kasparov" ? @image-url("avatars/gm_kasparov.svg")
+            : id == "gm_carlsen" ? @image-url("avatars/gm_carlsen.svg")
+            : id == "toby_wayward" ? @image-url("avatars/toby_wayward.svg")
+            : id == "greta_scholar" ? @image-url("avatars/greta_scholar.svg")
+            : id == "zara_englund" ? @image-url("avatars/zara_englund.svg")
+            : id == "otto_rookie" ? @image-url("avatars/otto_rookie.svg")
+            : id == "viktor_danish" ? @image-url("avatars/viktor_danish.svg")
+            : id == "aria_stafford" ? @image-url("avatars/aria_stafford.svg")
+            : id == "bram_blackmar" ? @image-url("avatars/bram_blackmar.svg")
+            : id == "nadia_benko" ? @image-url("avatars/nadia_benko.svg")
+            : id == "marco_london" ? @image-url("avatars/marco_london.svg")
+            : id == "elena_kid" ? @image-url("avatars/elena_kid.svg")
+            : id == "tomas_ladder" ? @image-url("avatars/tomas_ladder.svg")
+            : id == "ivy_opposition" ? @image-url("avatars/ivy_opposition.svg")
+            : id == "gareth_skewer" ? @image-url("avatars/gareth_skewer.svg")
+            : id == "lyra_bishop" ? @image-url("avatars/lyra_bishop.svg")
+            : id == "cedric_fork" ? @image-url("avatars/cedric_fork.svg")
+            : @image-url("avatars/custom_engine.svg");
+    }
+
+    private property <bool> top-clock-low: root.play-board-flipped ? root.play-white-low-time : root.play-black-low-time;
+    private property <string> top-clock-side: root.play-board-flipped ? "White" : "Black";
+    private property <string> top-clock-text: root.play-board-flipped ? root.play-white-clock : root.play-black-clock;
+    private property <bool> bottom-clock-low: root.play-board-flipped ? root.play-black-low-time : root.play-white-low-time;
+    private property <string> bottom-clock-side: root.play-board-flipped ? "Black" : "White";
+    private property <string> bottom-clock-text: root.play-board-flipped ? root.play-black-clock : root.play-white-clock;
+    private property <string> opponent-clock-name:
+        root.play-opponent-tab == "characters" && root.play-persona-name != ""
+            ? root.play-persona-name
+            : "Opponent";
+    private property <float> eval-ratio-clamped: max(0.0, min(1.0, root.play-eval-ratio));
+    private property <length> board-col-max-width: max(480px, root.board-max-size) + (root.show-eval-bar ? 26px : 0px);
+
+    spacing: 20px;
+    padding: 14px;
+
+    // Left Column: Active Opponent Banner + Optional Clocks + Optional Live Eval Bar + Auto-Capped Board
+    VerticalLayout {
+        spacing: 8px;
+        horizontal-stretch: 1;
+
+        // Compact Active Opponent Banner
+        Rectangle {
+            min-width: 340px;
+            max-width: root.board-col-max-width;
+            height: 48px;
+            background: #18181f;
+            border-color: root.play-opponent-tab == "characters" ? #eab30855 : #7c3aed66;
+            border-width: 1px;
+            border-radius: 8px;
+
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 10px;
+                padding-top: 6px;
+                padding-bottom: 6px;
+                spacing: 10px;
+
+                // 34x34 Rounded Avatar
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 7px;
+                    background: #23232c;
+                    border-width: 1px;
+                    border-color: root.play-opponent-tab == "characters" ? #eab30888 : #8b5cf688;
+                    clip: true;
+
+                    Image {
+                        width: 34px;
+                        height: 34px;
+                        source: root.persona-avatar(root.play-opponent-tab == "characters" ? root.play-persona-id : "custom_engine");
+                        image-fit: contain;
+                    }
+                }
+
+                // Name + Opening / Specialty / Engine Subtitle
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+
+                        Text {
+                            text: root.play-opponent-tab == "characters"
+                                ? (root.play-persona-name != "" ? root.play-persona-name : "Select Character")
+                                : (root.play-engine-kind == "maia" ? "Maia (Lc0) Engine" : "Stockfish Human Engine");
+                            color: #ffffff;
+                            font-size: 13px;
+                            font-weight: 700;
+                            overflow: elide;
+                            vertical-alignment: center;
+                        }
+
+                        if (root.play-opponent-tab != "characters") : Rectangle {
+                            height: 17px;
+                            width: custom-badge-lbl.preferred-width + 10px;
+                            border-radius: 8.5px;
+                            background: #6d28d933;
+                            border-width: 1px;
+                            border-color: #a78bfa88;
+                            custom-badge-lbl := Text {
+                                text: "Custom Engine";
+                                color: #c4b5fd;
+                                font-size: 9.5px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        if (root.play-opponent-tab == "characters" && root.play-persona-specialty != "") : Rectangle {
+                            height: 17px;
+                            width: banner-spec-lbl.preferred-width + 10px;
+                            border-radius: 8.5px;
+                            background: #0f766e33;
+                            border-width: 1px;
+                            border-color: #14b8a688;
+                            banner-spec-lbl := Text {
+                                text: root.play-persona-specialty;
+                                color: #5eead4;
+                                font-size: 9.5px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Text {
+                        text: root.play-opponent-tab == "characters"
+                            ? (root.play-persona-opening-tag != ""
+                                ? (root.play-persona-title != ""
+                                    ? root.play-persona-title + " · " + root.play-persona-opening-tag
+                                    : root.play-persona-opening-tag)
+                                : (root.play-persona-title != "" ? root.play-persona-title : "Pick a character on the right"))
+                            : ((root.play-mode == "focused" ? "Focused Prep"
+                                : root.play-mode == "spar" ? "Spar Weak"
+                                : "Human Elo") + " · " + root.play-style);
+                        color: #a1a1aa;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                }
+
+                // Thinking Indicator + Gold Elo Pill
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: end;
+
+                    if (root.play-thinking) : Text {
+                        text: "Thinking…";
+                        color: #fbbf24;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 24px;
+                            width: banner-elo-lbl.preferred-width + 14px;
+                            border-radius: 12px;
+                            background: #eab30824;
+                            border-width: 1px;
+                            border-color: #eab308aa;
+                            banner-elo-lbl := Text {
+                                text: root.play-elo + " Elo";
+                                color: #fde047;
+                                font-size: 11px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Top Player Strip (Side label + Captured Pieces + Optional Clock)
+        Rectangle {
+            min-width: 340px;
+            max-width: root.board-col-max-width;
+            height: root.play-time-control != "Off" ? 36px : 30px;
+            background: (root.play-time-control != "Off" && root.top-clock-low) ? #2a1215 : #1a1a1e;
+            border-color: (root.play-time-control != "Off" && root.top-clock-low) ? #991b1b : #27272a;
+            border-width: 1px;
+            border-radius: 8px;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 8px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                spacing: 8px;
+
+                VerticalLayout {
+                    width: 10px;
+                    alignment: center;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 3px;
+                        background: root.top-clock-side == "White" ? #f4f4f5 : #27272a;
+                        border-width: 1px;
+                        border-color: root.top-clock-side == "White" ? #a1a1aa : #71717a;
+                    }
+                }
+
+                Text {
+                    text: root.top-clock-side + (root.top-clock-side == root.play-active-side ? " (You)" : " (" + root.opponent-clock-name + ")");
+                    color: (root.play-time-control != "Off" && root.top-clock-low) ? #fca5a5 : #d4d4d8;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    CapturedPiecesStrip {
+                        pieces: root.play-board-flipped ? root.play-captured-by-white : root.play-captured-by-black;
+                        material-adv: root.play-board-flipped ? root.play-white-material-adv : root.play-black-material-adv;
+                        piece-set: root.piece-set;
+                        icon-size: 16px;
+                    }
+                }
+
+                if (root.play-time-control != "Off") : Rectangle {
+                    width: 86px;
+                    background: root.top-clock-low ? #991b1b : #27272a;
+                    border-color: root.top-clock-low ? #ef4444 : #3f3f46;
+                    border-width: 1px;
+                    border-radius: 6px;
+                    Text {
+                        text: root.top-clock-text;
+                        color: root.top-clock-low ? #fca5a5 : #ffffff;
+                        font-size: 14px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // Tight Live Eval Bar + Auto-Capped ChessBoard pair (zero binding loops)
+        HorizontalLayout {
+            spacing: root.show-eval-bar ? 4px : 0px;
+            alignment: start;
+            vertical-stretch: 1;
+
+            if (root.show-eval-bar) : Rectangle {
+                width: 22px;
+                vertical-stretch: 1;
+                background: #00000000;
+
+                Rectangle {
+                    x: 0px;
+                    y: (parent.height - play-board.rendered-size) / 2;
+                    width: 22px;
+                    height: play-board.rendered-size;
+                    background: #18181b;
+                    border-radius: 4px;
+                    border-color: #3f3f46;
+                    border-width: 1px;
+                    clip: true;
+
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height * (1.0 - root.eval-ratio-clamped);
+                        width: parent.width;
+                        height: parent.height * root.eval-ratio-clamped;
+                        background: #f4f4f5;
+                        animate y { duration: 160ms; easing: ease-out; }
+                        animate height { duration: 160ms; easing: ease-out; }
+                    }
+
+                    Text {
+                        width: parent.width;
+                        y: root.eval-ratio-clamped >= 0.5 ? parent.height - 15px : 3px;
+                        text: root.play-eval-label;
+                        color: root.eval-ratio-clamped >= 0.5 ? #18181b : #f4f4f5;
+                        font-size: 8.5px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            play-board := ChessBoard {
+                align-left: root.show-eval-bar;
+                max-board-size: root.board-max-size;
+                pieces: root.play-board-pieces;
+                selected-square: root.play-selected-square;
+                last-move-from: root.play-last-move-from;
+                last-move-to: root.play-last-move-to;
+                legal-targets: root.play-legal-targets;
+                flipped: root.play-board-flipped;
+                interactive: !root.play-thinking;
+                show-promotion: root.play-promotion-open;
+                promotion-white: root.promotion-is-white;
+                hint-square: root.play-hint-square;
+                hint-arrow-commands: root.play-hint-arrow;
+                anim-piece: root.play-anim-piece;
+                anim-from: root.play-anim-from;
+                anim-to: root.play-anim-to;
+                anim-progress: root.play-anim-progress;
+                anim-rook-piece: root.play-anim-rook-piece;
+                anim-rook-from: root.play-anim-rook-from;
+                anim-rook-to: root.play-anim-rook-to;
+                board-theme: root.board-theme;
+                piece-set: root.piece-set;
+                square-clicked(index) => { root.play-click-square(index); }
+                promotion-selected(piece) => { root.play-choose-promotion(piece); }
+            }
+        }
+
+        // Bottom Player Strip (Side label + Captured Pieces + Optional Clock)
+        Rectangle {
+            min-width: 340px;
+            max-width: root.board-col-max-width;
+            height: root.play-time-control != "Off" ? 36px : 30px;
+            background: (root.play-time-control != "Off" && root.bottom-clock-low) ? #2a1215 : #1a1a1e;
+            border-color: (root.play-time-control != "Off" && root.bottom-clock-low) ? #991b1b : #27272a;
+            border-width: 1px;
+            border-radius: 8px;
+
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 8px;
+                padding-top: 3px;
+                padding-bottom: 3px;
+                spacing: 8px;
+
+                VerticalLayout {
+                    width: 10px;
+                    alignment: center;
+                    Rectangle {
+                        width: 10px;
+                        height: 10px;
+                        border-radius: 3px;
+                        background: root.bottom-clock-side == "White" ? #f4f4f5 : #27272a;
+                        border-width: 1px;
+                        border-color: root.bottom-clock-side == "White" ? #a1a1aa : #71717a;
+                    }
+                }
+
+                Text {
+                    text: root.bottom-clock-side + (root.bottom-clock-side == root.play-active-side ? " (You)" : " (" + root.opponent-clock-name + ")");
+                    color: (root.play-time-control != "Off" && root.bottom-clock-low) ? #fca5a5 : #d4d4d8;
+                    font-size: 12px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    CapturedPiecesStrip {
+                        pieces: root.play-board-flipped ? root.play-captured-by-black : root.play-captured-by-white;
+                        material-adv: root.play-board-flipped ? root.play-black-material-adv : root.play-white-material-adv;
+                        piece-set: root.piece-set;
+                        icon-size: 16px;
+                    }
+                }
+
+                if (root.play-time-control != "Off") : Rectangle {
+                    width: 86px;
+                    background: root.bottom-clock-low ? #991b1b : #27272a;
+                    border-color: root.bottom-clock-low ? #ef4444 : #3f3f46;
+                    border-width: 1px;
+                    border-radius: 6px;
+                    Text {
+                        text: root.bottom-clock-text;
+                        color: root.bottom-clock-low ? #fca5a5 : #ffffff;
+                        font-size: 14px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    // Right Column: Opponent Picker (Characters vs Custom Engine) + Shared Game Controls
+    ScrollView {
+        width: 390px;
+        VerticalLayout {
+            spacing: 10px;
+            alignment: start;
+            padding-right: 10px;
+
+            Text { text: "Play vs Forge Bot"; color: #ffffff; font-size: 18px; font-weight: 700; }
+
+            // Top Segmented Tab Switch: Characters vs Custom Engine
+            Rectangle {
+                height: 36px;
+                background: #18181b;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: #27272a;
+
+                HorizontalLayout {
+                    padding: 3px;
+                    spacing: 4px;
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 6px;
+                        background: root.play-opponent-tab == "characters" ? #6d28d9 : #00000000;
+                        border-width: root.play-opponent-tab == "characters" ? 1px : 0px;
+                        border-color: #a78bfa88;
+                        animate background { duration: 120ms; }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-opponent-tab = "characters"; }
+                        }
+                        Text {
+                            text: "Characters";
+                            color: root.play-opponent-tab == "characters" ? #ffffff : #a1a1aa;
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 6px;
+                        background: root.play-opponent-tab != "characters" ? #6d28d9 : #00000000;
+                        border-width: root.play-opponent-tab != "characters" ? 1px : 0px;
+                        border-color: #a78bfa88;
+                        animate background { duration: 120ms; }
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-opponent-tab = "engine"; }
+                        }
+                        Text {
+                            text: "Custom Engine";
+                            color: root.play-opponent-tab != "characters" ? #ffffff : #a1a1aa;
+                            font-size: 12.5px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // TAB 1: CHARACTER PERSONAS
+            if (root.play-opponent-tab == "characters") : VerticalLayout {
+                spacing: 8px;
+
+                // Category Filter Pills (2 neat rows)
+                VerticalLayout {
+                    spacing: 5px;
+                    HorizontalLayout {
+                        spacing: 5px;
+                        height: 26px;
+                        for cat in ["All", "Beginner", "Club"] : Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 6px;
+                            background: root.play-persona-category == cat ? #6d28d9 : #222228;
+                            border-width: 1px;
+                            border-color: root.play-persona-category == cat ? #a78bfa : #2e2e36;
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.play-persona-category = cat; }
+                            }
+                            Text {
+                                text: cat;
+                                color: root.play-persona-category == cat ? #ffffff : #d4d4d8;
+                                font-size: 11px;
+                                font-weight: root.play-persona-category == cat ? 700 : 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 5px;
+                        height: 26px;
+                        for cat in ["Gambits", "Endgame", "GM"] : Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 6px;
+                            background: root.play-persona-category == cat ? #6d28d9 : #222228;
+                            border-width: 1px;
+                            border-color: root.play-persona-category == cat ? #a78bfa : #2e2e36;
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.play-persona-category = cat; }
+                            }
+                            Text {
+                                text: cat;
+                                color: root.play-persona-category == cat ? #ffffff : #d4d4d8;
+                                font-size: 11px;
+                                font-weight: root.play-persona-category == cat ? 700 : 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+
+                // Scrollable Character List (height: 220px)
+                Rectangle {
+                    height: 220px;
+                    background: #141418;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272a;
+
+                    ScrollView {
+                        width: 100%;
+                        height: 100%;
+
+                        VerticalLayout {
+                            padding: 5px;
+                            spacing: 0px;
+                            alignment: start;
+
+                            for p in root.play-personas : Rectangle {
+                                property <bool> cat-match: root.play-persona-category == "All" || p.category == root.play-persona-category;
+                                height: cat-match ? 62px : 0px;
+                                clip: true;
+
+                                if (cat-match) : Rectangle {
+                                    x: 0px;
+                                    y: 2px;
+                                    width: parent.width;
+                                    height: 58px;
+                                    border-radius: 7px;
+                                    background: root.play-persona-id == p.id
+                                        ? #261f3d
+                                        : card-touch.has-hover ? #25252d : #1c1c22;
+                                    border-width: 1px;
+                                    border-color: root.play-persona-id == p.id
+                                        ? #eab308cc
+                                        : card-touch.has-hover ? #3f3f4a : #27272f;
+                                    animate background { duration: 100ms; }
+
+                                    card-touch := TouchArea {
+                                        width: 100%;
+                                        height: 100%;
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.play-select-persona(p.id); }
+                                    }
+
+                                    HorizontalLayout {
+                                        padding-left: 7px;
+                                        padding-right: 8px;
+                                        padding-top: 7px;
+                                        padding-bottom: 7px;
+                                        spacing: 9px;
+
+                                        // 42x42 Crisp Character Avatar
+                                        Rectangle {
+                                            width: 42px;
+                                            height: 42px;
+                                            border-radius: 7px;
+                                            background: #23232c;
+                                            border-width: 1px;
+                                            border-color: root.play-persona-id == p.id ? #eab308 : #33333d;
+                                            clip: true;
+
+                                            Image {
+                                                width: 42px;
+                                                height: 42px;
+                                                source: root.persona-avatar(p.id);
+                                                image-fit: contain;
+                                            }
+                                        }
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 3px;
+                                            alignment: center;
+
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                alignment: space-between;
+
+                                                Text {
+                                                    text: p.name;
+                                                    color: #ffffff;
+                                                    font-size: 12.5px;
+                                                    font-weight: 700;
+                                                    overflow: elide;
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                Rectangle {
+                                                    height: 19px;
+                                                    width: card-elo-lbl.preferred-width + 12px;
+                                                    border-radius: 9.5px;
+                                                    background: root.play-persona-id == p.id ? #eab30833 : #eab3081c;
+                                                    border-width: 1px;
+                                                    border-color: root.play-persona-id == p.id ? #eab308 : #eab30866;
+                                                    card-elo-lbl := Text {
+                                                        text: p.elo;
+                                                        color: #fde047;
+                                                        font-size: 10.5px;
+                                                        font-weight: 800;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+
+                                            HorizontalLayout {
+                                                spacing: 5px;
+                                                alignment: start;
+
+                                                Text {
+                                                    text: p.opening-tag != ""
+                                                        ? p.title + " · " + p.opening-tag
+                                                        : p.title;
+                                                    color: #a1a1aa;
+                                                    font-size: 10.5px;
+                                                    overflow: elide;
+                                                    horizontal-stretch: 1;
+                                                    vertical-alignment: center;
+                                                }
+
+                                                if (p.specialty != "") : Rectangle {
+                                                    height: 16px;
+                                                    width: card-spec-lbl.preferred-width + 10px;
+                                                    border-radius: 8px;
+                                                    background: #0f766e33;
+                                                    border-width: 1px;
+                                                    border-color: #14b8a688;
+                                                    card-spec-lbl := Text {
+                                                        text: p.specialty;
+                                                        color: #5eead4;
+                                                        font-size: 9px;
+                                                        font-weight: 700;
+                                                        horizontal-alignment: center;
+                                                        vertical-alignment: center;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Compact Selected Character Bio Card
+                if (root.play-persona-name != "" || root.play-persona-bio != "") : Rectangle {
+                    background: #181820;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #2f2f3c;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: space-between;
+
+                            Text {
+                                text: root.play-persona-name != ""
+                                    ? (root.play-persona-title != ""
+                                        ? root.play-persona-name + " — " + root.play-persona-title
+                                        : root.play-persona-name)
+                                    : "Selected Character";
+                                color: #f4f4f5;
+                                font-size: 12px;
+                                font-weight: 700;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+
+                            if (root.play-style != "") : Rectangle {
+                                height: 18px;
+                                width: bio-style-lbl.preferred-width + 12px;
+                                border-radius: 9px;
+                                background: #6d28d92e;
+                                border-width: 1px;
+                                border-color: #8b5cf688;
+                                bio-style-lbl := Text {
+                                    text: root.play-style;
+                                    color: #c4b5fd;
+                                    font-size: 9.5px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        if (root.play-persona-bio != "") : Text {
+                            text: root.play-persona-bio;
+                            color: #d4d4d8;
+                            font-size: 11.5px;
+                            wrap: word-wrap;
+                        }
+
+                        if (root.play-persona-opening-tag != "" || root.play-persona-specialty != "") : HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+
+                            if (root.play-persona-opening-tag != "") : Rectangle {
+                                height: 20px;
+                                max-width: 210px;
+                                border-radius: 5px;
+                                background: #261f3d;
+                                border-width: 1px;
+                                border-color: #6d28d988;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: "Book: " + root.play-persona-opening-tag;
+                                        color: #ddd6fe;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            if (root.play-persona-specialty != "") : Rectangle {
+                                height: 20px;
+                                max-width: 160px;
+                                border-radius: 5px;
+                                background: #0f766e2e;
+                                border-width: 1px;
+                                border-color: #14b8a688;
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    Text {
+                                        text: "Focus: " + root.play-persona-specialty;
+                                        color: #5eead4;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // TAB 2: CUSTOM ENGINE
+            if (root.play-opponent-tab != "characters") : VerticalLayout {
+                spacing: 8px;
+
+                // Bot Mode Selector
+                Text { text: "Bot Mode:"; color: #a1a1aa; font-size: 12px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: 32px;
+                        background: root.play-mode == "focused" ? #6d28d9 : #27272a;
+                        border-radius: 6px;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-mode = "focused"; }
+                        }
+                        Text { text: "Focused"; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1; height: 32px;
+                        background: root.play-mode == "human" ? #0f766e : #27272a;
+                        border-radius: 6px;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-mode = "human"; }
+                        }
+                        Text { text: "Human Elo"; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1; height: 32px;
+                        background: root.play-mode == "spar" ? #b45309 : #27272a;
+                        border-radius: 6px;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-mode = "spar"; }
+                        }
+                        Text { text: "Spar Weak"; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                Text {
+                    text: root.play-mode == "focused"
+                        ? "Plays lines from your selected course (or weighted repertoire), then continues like a human at your target Elo."
+                        : root.play-mode == "spar"
+                            ? "Targets your weakest repertoire lines (low stability / high lapses) so you battle-test trouble spots in real games."
+                            : "Plays typical human openings for this rating (Lichess human book) with realistic human inaccuracies and tactical misses.";
+                    color: #9ca3af; font-size: 11px; wrap: word-wrap;
+                }
+
+                // Engine Backend Selector
+                Text { text: "Engine Backend:"; color: #a1a1aa; font-size: 12px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Rectangle {
+                        horizontal-stretch: 1; height: 28px;
+                        background: root.play-engine-kind == "stockfish" ? #4c1d95 : #27272a;
+                        border-radius: 5px;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-engine-kind = "stockfish"; }
+                        }
+                        Text { text: "Stockfish Human"; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1; height: 28px;
+                        background: root.play-engine-kind == "maia" ? #0f766e : #27272a;
+                        border-radius: 5px;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-engine-kind = "maia"; }
+                        }
+                        Text { text: "Maia (Lc0)"; color: white; font-size: 12px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                if (root.play-maia-status != "") : Text {
+                    text: root.play-maia-status;
+                    color: #9ca3af;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                }
+
+                // Course Scope Picker (Focused Prep & Spar Weaknesses modes)
+                if (root.play-mode == "focused" || root.play-mode == "spar") : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: "Course Scope: " + (root.play-course-id == "" ? "All Courses (Weighted)" : root.play-course-title);
+                        color: #c4b5fd; font-size: 12px; font-weight: 600; wrap: word-wrap;
+                    }
+                    LineEdit {
+                        placeholder-text: "Filter courses (e.g. Vienna, Caro-Kann)…";
+                        text <=> root.play-course-search;
+                        edited(txt) => { root.play-filter-courses(txt); }
+                    }
+                    Rectangle {
+                        height: 126px;
+                        background: #18181b;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #27272a;
+                        ScrollView {
+                            width: parent.width;
+                            height: parent.height;
+                            VerticalLayout {
+                                padding: 4px;
+                                spacing: 4px;
+                                alignment: start;
+                                Rectangle {
+                                    height: 28px;
+                                    background: root.play-course-id == "" ? #5b21b6 : #27272a;
+                                    border-radius: 4px;
+                                    TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => {
+                                            root.play-course-id = "";
+                                            root.play-course-title = "All Courses (Weighted)";
+                                        }
+                                    }
+                                    Text {
+                                        x: 8px; width: parent.width - 16px; height: parent.height;
+                                        text: "All Courses (Weighted by lines)";
+                                        color: white; font-size: 12px; vertical-alignment: center; overflow: elide;
+                                    }
+                                }
+                                for c in root.play-courses : Rectangle {
+                                    property <bool> side-ok: c.side == root.play-color || root.play-color == "Random" || c.side == "Mixed";
+                                    height: side-ok ? 28px : 0px;
+                                    clip: true;
+                                    if (side-ok) : Rectangle {
+                                        width: parent.width;
+                                        height: 28px;
+                                        background: root.play-course-id == c.id ? #5b21b6 : #222226;
+                                        border-radius: 4px;
+                                        TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                root.play-course-id = c.id;
+                                                root.play-course-title = c.label;
+                                            }
+                                        }
+                                        Text {
+                                            x: 8px; width: parent.width - 16px; height: parent.height;
+                                            text: c.label;
+                                            color: #e4e4e7; font-size: 12px; vertical-alignment: center; overflow: elide;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Smooth Elo Slider + Live Readout + Quick Presets
+                Rectangle {
+                    background: #181820;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #27272f;
+
+                    VerticalLayout {
+                        padding: 9px;
+                        spacing: 6px;
+
+                        HorizontalLayout {
+                            alignment: space-between;
+                            Text {
+                                text: "Target Rating (600–2600)";
+                                color: #a1a1aa;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                height: 22px;
+                                width: slider-elo-lbl.preferred-width + 14px;
+                                border-radius: 11px;
+                                background: #eab30824;
+                                border-width: 1px;
+                                border-color: #eab30899;
+                                slider-elo-lbl := Text {
+                                    text: root.play-elo + " Elo";
+                                    color: #fde047;
+                                    font-size: 11px;
+                                    font-weight: 800;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Slider {
+                            minimum: 600;
+                            maximum: 2600;
+                            value: root.play-elo;
+                            changed(v) => { root.play-elo = round(v / 50) * 50; }
+                        }
+
+                        HorizontalLayout {
+                            spacing: 4px;
+                            for preset in [800, 1200, 1500, 1800, 2200, 2500] : Rectangle {
+                                horizontal-stretch: 1;
+                                height: 24px;
+                                background: root.play-elo == preset ? #6d28d9 : #24242c;
+                                border-radius: 5px;
+                                border-width: 1px;
+                                border-color: root.play-elo == preset ? #a78bfa : #32323c;
+                                TouchArea {
+                                    mouse-cursor: MouseCursor.pointer;
+                                    clicked => { root.play-elo = preset; }
+                                }
+                                Text {
+                                    text: preset;
+                                    color: white;
+                                    font-size: 10.5px;
+                                    font-weight: root.play-elo == preset ? 700 : 500;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Style Personality Pills
+                VerticalLayout {
+                    spacing: 5px;
+                    Text { text: "Style Personality:"; color: #a1a1aa; font-size: 12px; }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        for st in ["Balanced", "Aggressive", "Solid", "Tricky", "Positional"] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 27px;
+                            background: root.play-style == st ? #4c1d95 : #27272a;
+                            border-radius: 5px;
+                            border-width: 1px;
+                            border-color: root.play-style == st ? #a78bfa : #32323a;
+                            TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.play-style = st; }
+                            }
+                            Text {
+                                text: st;
+                                color: white;
+                                font-size: 10.5px;
+                                font-weight: root.play-style == st ? 700 : 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Divider between opponent picker and shared game setup controls
+            Rectangle {
+                height: 1px;
+                background: #27272a;
+            }
+
+            // Shared: Side Selector
+            HorizontalLayout {
+                spacing: 6px;
+                Text { text: "You play:"; color: #a1a1aa; font-size: 12px; vertical-alignment: center; }
+                for side in ["White", "Random", "Black"] : Rectangle {
+                    horizontal-stretch: 1;
+                    height: 32px;
+                    background: root.play-color == side
+                        ? #6d28d9
+                        : side-touch.has-hover ? #32323c : #27272a;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: root.play-color == side
+                        ? #a78bfa
+                        : side-touch.has-hover ? #4b4b58 : #32323a;
+                    animate background { duration: 100ms; }
+                    side-touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            if (root.play-color != side) {
+                                root.play-color = side;
+                                root.play-course-id = "";
+                                root.play-course-title = "All Courses (Weighted)";
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 5px;
+                        alignment: center;
+                        VerticalLayout {
+                            width: 15px;
+                            alignment: center;
+                            Image {
+                                width: 15px;
+                                height: 15px;
+                                source: side == "White" ? @image-url("icons/color_white.svg")
+                                    : side == "Random" ? @image-url("icons/color_random.svg")
+                                    : @image-url("icons/color_black.svg");
+                                image-fit: contain;
+                            }
+                        }
+                        Text {
+                            text: side;
+                            color: root.play-color == side ? #ffffff : #e4e4e7;
+                            font-size: 12px;
+                            font-weight: root.play-color == side ? 700 : 600;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Shared: Expanded Time Controls (12 options across 2 compact rows)
+            VerticalLayout {
+                spacing: 5px;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Time Control:"; color: #a1a1aa; font-size: 12px; vertical-alignment: center; }
+                    Text {
+                        text: root.play-time-control == "Off" ? "Untimed" : root.play-time-control;
+                        color: #c4b5fd;
+                        font-size: 11px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for tc in ["Off", "1+0", "1+1", "2+1", "3+0", "3+2"] : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 25px;
+                        background: root.play-time-control == tc ? #6d28d9 : #27272a;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: root.play-time-control == tc ? #a78bfa : #32323a;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-time-control = tc; }
+                        }
+                        Text {
+                            text: tc;
+                            color: white;
+                            font-size: 10.5px;
+                            font-weight: root.play-time-control == tc ? 700 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for tc in ["5+0", "5+3", "10+0", "10+5", "15+10", "30+0"] : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 25px;
+                        background: root.play-time-control == tc ? #6d28d9 : #27272a;
+                        border-radius: 5px;
+                        border-width: 1px;
+                        border-color: root.play-time-control == tc ? #a78bfa : #32323a;
+                        TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { root.play-time-control = tc; }
+                        }
+                        Text {
+                            text: tc;
+                            color: white;
+                            font-size: 10.5px;
+                            font-weight: root.play-time-control == tc ? 700 : 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Action Buttons
+            HorizontalLayout {
+                spacing: 8px;
+                Button {
+                    text: "New Game";
+                    primary: true;
+                    horizontal-stretch: 2;
+                    clicked => {
+                        root.play-new-game(root.play-color, root.play-elo);
+                    }
+                }
+                IconButton {
+                    icon: @image-url("icons/flip.svg");
+                    label: "Flip";
+                    clicked => { root.play-board-flipped = !root.play-board-flipped; }
+                }
+            }
+            if (root.play-active) : HorizontalLayout {
+                spacing: 8px;
+                if (root.hints-enabled) : IconButton {
+                    horizontal-stretch: 1;
+                    icon: @image-url("icons/hint.svg");
+                    accent: true;
+                    label: root.play-hint-level == 0 ? "Hint 1/2"
+                        : root.play-hint-level == 1 ? "Hint 2/2"
+                        : "Shown";
+                    enabled: !root.play-thinking;
+                    clicked => { root.play-request-hint(); }
+                }
+                IconButton {
+                    horizontal-stretch: 1;
+                    icon: @image-url("icons/retry.svg");
+                    label: "Takeback";
+                    enabled: root.play-can-takeback && !root.play-thinking;
+                    clicked => { root.play-takeback(); }
+                }
+            }
+            if (root.play-active) : Button {
+                text: "Resign";
+                clicked => { root.play-resign(); }
+            }
+            if (root.play-coach-note != "") : Rectangle {
+                background: #1f1b24;
+                border-color: #7c3aed;
+                border-width: 1px;
+                border-radius: 6px;
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        width: 26px;
+                        alignment: start;
+                        CoachAvatar {
+                            coach-id: root.coach-avatar;
+                            avatar-size: 26px;
+                        }
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text {
+                            text: "Coach Note";
+                            color: #c4b5fd;
+                            font-size: 11px;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: root.play-coach-note;
+                            color: #f4f4f5;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+            if (root.play-book-state != "") : Text {
+                text: root.play-book-state;
+                color: #a78bfa;
+                font-size: 13px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text { text: root.play-status; color: #e4e4e7; font-size: 13px; wrap: word-wrap; }
+            if (root.play-summary != "") : Text {
+                text: root.play-summary;
+                color: #a1a1aa;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            if (!root.play-active && root.play-can-review) : Button {
+                text: "Review This Game";
+                clicked => { root.play-review-game(); }
+            }
+        }
+    }
+}

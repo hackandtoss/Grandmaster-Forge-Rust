@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#78350f"/>
+      <stop offset="52%" stop-color="#451a03"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+    <radialGradient id="decoGlow" cx="0.5" cy="0.34" r="0.58">
+      <stop offset="0%" stop-color="#fde68a" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#1c1917" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6d5b8"/>
+      <stop offset="100%" stop-color="#d29e79"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#decoGlow)"/>
+    <!-- 1920s Art-Deco Champagne-Gold Fan Backdrop -->
+    <g stroke="#fbbf24" stroke-width="1" opacity="0.28" fill="none">
+      <circle cx="60" cy="56" r="46"/>
+      <circle cx="60" cy="56" r="38"/>
+      <line x1="60" y1="8" x2="60" y2="20"/>
+      <line x1="28" y1="18" x2="36" y2="28"/>
+      <line x1="92" y1="18" x2="84" y2="28"/>
+    </g>
+    <!-- Immaculate 1920s Black Tuxedo, Wing Collar & White Silk Bow Tie -->
+    <path d="M14 122 C18 94 35 85 60 85 C85 85 102 94 106 122 Z" fill="#09090b"/>
+    <polygon points="46,85 60,118 74,85" fill="#fafaf9"/>
+    <!-- Satin tuxedo lapels -->
+    <polygon points="34,86 52,114 43,120 27,94" fill="#27272a"/>
+    <polygon points="86,86 68,114 77,120 93,94" fill="#27272a"/>
+    <!-- Crisp white bow tie -->
+    <polygon points="49,88 59,93 49,98" fill="#ffffff" stroke="#d4d4d8" stroke-width="0.8"/>
+    <polygon points="71,88 61,93 71,98" fill="#ffffff" stroke="#d4d4d8" stroke-width="0.8"/>
+    <rect x="58" y="90.5" width="4" height="5" rx="1.2" fill="#e4e4e7"/>
+    <!-- Gold pocket square gleam -->
+    <polygon points="83,104 94,101 91,109" fill="#fde68a"/>
+    <!-- Neck -->
+    <rect x="53" y="75" width="14" height="13" rx="4" fill="#c99570"/>
+    <!-- Ears -->
+    <ellipse cx="38" cy="58" rx="4.2" ry="5.8" fill="url(#skin)"/>
+    <ellipse cx="82" cy="58" rx="4.2" ry="5.8" fill="url(#skin)"/>
+    <!-- Refined aristocratic face -->
+    <path d="M40 46 C40 34 80 34 80 46 C80 67 71 82 60 82 C49 82 40 67 40 46 Z" fill="url(#skin)"/>
+    <!-- Slicked-back glossy 1920s dark hair -->
+    <path d="M37 52 C36 28 48 20 60 20 C72 20 84 28 83 52 C80 39 73 33 60 33 C47 33 40 39 37 52 Z" fill="#18181b"/>
+    <path d="M44 27 Q60 22 76 27" fill="none" stroke="#71717a" stroke-width="2" opacity="0.6" stroke-linecap="round"/>
+    <path d="M47 31 Q60 27 73 31" fill="none" stroke="#a1a1aa" stroke-width="1.2" opacity="0.45" stroke-linecap="round"/>
+    <!-- Calm effortless eyes -->
+    <ellipse cx="49.5" cy="56" rx="4" ry="3.2" fill="#ffffff"/>
+    <ellipse cx="70.5" cy="56" rx="4" ry="3.2" fill="#ffffff"/>
+    <circle cx="50" cy="56" r="2.1" fill="#1c1917"/>
+    <circle cx="70" cy="56" r="2.1" fill="#1c1917"/>
+    <circle cx="50.7" cy="55.1" r="0.8" fill="#ffffff"/>
+    <circle cx="70.7" cy="55.1" r="0.8" fill="#ffffff"/>
+    <!-- Poised eyebrows -->
+    <path d="M43 50 Q49.5 48 55 50.5" fill="none" stroke="#18181b" stroke-width="2" stroke-linecap="round"/>
+    <path d="M65 50.5 Q70.5 48 77 50" fill="none" stroke="#18181b" stroke-width="2" stroke-linecap="round"/>
+    <!-- Nose & serene confident smile -->
+    <path d="M60 55 L61.2 63.5 L58.6 64.5" fill="none" stroke="#b9835b" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M53 72 Q60 75 67 72" fill="none" stroke="#7c2d12" stroke-width="1.9" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fde68a" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

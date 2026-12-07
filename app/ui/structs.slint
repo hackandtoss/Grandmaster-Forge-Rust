@@ -1,0 +1,102 @@
+export struct GameEntry {
+    id: string,
+    white: string,
+    black: string,
+    result: string,
+    date: string,
+    opponent: string,
+    opponent-elo: string,
+    is-bot: bool,
+    avatar-id: string,
+    outcome-kind: string, // "win" | "loss" | "draw" | ""
+    reviewed: bool,
+    accuracy-text: string,
+}
+
+export struct OpeningLineEntry {
+    id: string,
+    name: string,
+    moves: string,
+    confidence: float,
+    start_fen: string,
+    side: string,
+    source: string,
+    line_count: int,
+}
+
+export struct CourseDetailEntry {
+    id: string,
+    title: string,
+    meta: string,
+    is_chapter: bool,
+}
+
+export struct CourseTargetEntry {
+    id: string,
+    label: string,
+    side: string,
+}
+
+export struct HistoryEntry {
+    kind: string,
+    target: string,
+    outcome: string,
+    delta: float,
+    date: string,
+}
+
+export struct ReviewStatEntry {
+    label: string,
+    count: int,
+}
+
+export struct LiveLineEntry {
+    rank: int,
+    score: string,
+    line: string,
+    first-uci: string,
+    white-better: bool,
+}
+
+export struct ExplorerMoveEntry {
+    uci: string,
+    san: string,
+    games: int,
+    games-text: string,
+    white-pct: float,
+    draw-pct: float,
+    black-pct: float,
+    in-repertoire: bool,
+    opening: string,
+}
+
+export struct EvalGraphMarker {
+    ply-index: int,
+    x-ratio: float,
+    y-ratio: float,
+    rating: string,
+    move-label: string,
+    eval-text: string,
+}
+
+export struct BotPersonaEntry {
+    id: string,
+    name: string,
+    title: string,
+    category: string,
+    elo: int,
+    style: string,
+    bio: string,
+    opening-tag: string,
+    specialty: string,
+}
+
+export struct MovePairEntry {
+    move-num: int,
+    white-ply: int,
+    white-san: string,
+    white-class: string,
+    black-ply: int,
+    black-san: string,
+    black-class: string,
+}

@@ -1,0 +1,1304 @@
+import { ScrollView } from "std-widgets.slint";
+import { IconButton, CoachAvatar } from "widgets.slint";
+
+component PillSwitch inherits Rectangle {
+    in property <bool> checked: false;
+    callback toggled();
+
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? #eab308 : #272b36;
+    border-width: 1px;
+    border-color: root.checked ? #facc15 : #3b4254;
+    animate background { duration: 140ms; }
+    animate border-color { duration: 140ms; }
+
+    Rectangle {
+        x: root.checked ? 20px : 3px;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: root.checked ? #111318 : #d4d4d8;
+        animate x { duration: 140ms; }
+    }
+
+    TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
+}
+
+component SettingToggleRow inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> checked: false;
+    callback toggled();
+
+    height: 60px;
+    border-radius: 10px;
+    background: area.has-hover ? #202430 : #1b1e27;
+    border-width: 1px;
+    border-color: area.has-hover ? #3b4254 : #282c38;
+    animate background { duration: 120ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.toggled(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.title;
+                color: #f4f4f5;
+                font-size: 13px;
+                font-weight: 700;
+            }
+            Text {
+                text: root.description;
+                color: #9ca3af;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            PillSwitch {
+                checked: root.checked;
+                toggled => { root.toggled(); }
+            }
+        }
+    }
+}
+
+component ModalTabButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    horizontal-stretch: 1;
+    height: 34px;
+    border-radius: 7px;
+    background: root.active ? #252a38 : (area.has-hover ? #1d212c : #00000000);
+    border-width: 1px;
+    border-color: root.active ? #eab30888 : #00000000;
+    animate background { duration: 120ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+
+    Text {
+        text: root.label;
+        color: root.active ? #fde047 : (area.has-hover ? #e4e4e7 : #a1a1aa);
+        font-size: 12px;
+        font-weight: root.active ? 700 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component BoardThemeCard inherits Rectangle {
+    in property <string> label;
+    in property <color> light-color;
+    in property <color> dark-color;
+    in property <bool> selected: false;
+    callback chosen();
+
+    horizontal-stretch: 1;
+    height: 102px;
+    border-radius: 9px;
+    background: root.selected ? #232836 : (area.has-hover ? #1e222d : #1a1d26);
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? #eab308 : (area.has-hover ? #454d60 : #2a2f3c);
+    animate background { duration: 120ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 7px;
+
+        Rectangle {
+            height: 60px;
+            border-radius: 6px;
+            clip: true;
+            background: root.dark-color;
+            border-width: 1px;
+            border-color: #00000044;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: parent.width / 2;
+                height: parent.height / 2;
+                background: root.light-color;
+            }
+            Rectangle {
+                x: parent.width / 2;
+                y: parent.height / 2;
+                width: parent.width / 2;
+                height: parent.height / 2;
+                background: root.light-color;
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.selected ? #fde047 : #e4e4e7;
+            font-size: 11px;
+            font-weight: root.selected ? 700 : 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component PieceSetCard inherits Rectangle {
+    in property <string> label;
+    in property <image> light-piece;
+    in property <image> dark-piece;
+    in property <bool> selected: false;
+    callback chosen();
+
+    horizontal-stretch: 1;
+    height: 102px;
+    border-radius: 9px;
+    background: root.selected ? #232836 : (area.has-hover ? #1e222d : #1a1d26);
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? #eab308 : (area.has-hover ? #454d60 : #2a2f3c);
+    animate background { duration: 120ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 7px;
+
+        Rectangle {
+            height: 60px;
+            border-radius: 6px;
+            background: #11131a;
+            border-width: 1px;
+            border-color: root.selected ? #eab30844 : #232734;
+
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 6px;
+                alignment: center;
+
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 40px;
+                        height: 40px;
+                        source: root.light-piece;
+                        image-fit: contain;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Image {
+                        width: 40px;
+                        height: 40px;
+                        source: root.dark-piece;
+                        image-fit: contain;
+                    }
+                }
+            }
+        }
+
+        Text {
+            text: root.label;
+            color: root.selected ? #fde047 : #e4e4e7;
+            font-size: 11px;
+            font-weight: root.selected ? 700 : 600;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+component CoachAvatarCard inherits Rectangle {
+    in property <string> coach-id;
+    in property <string> coach-name;
+    in property <string> coach-subtitle;
+    in property <bool> selected: false;
+    callback chosen();
+
+    horizontal-stretch: 1;
+    height: 112px;
+    border-radius: 10px;
+    background: root.selected ? #232836 : (area.has-hover ? #1e222d : #1a1d26);
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? #eab308 : (area.has-hover ? #454d60 : #2a2f3c);
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        alignment: center;
+
+        HorizontalLayout {
+            alignment: center;
+            CoachAvatar {
+                coach-id: root.coach-id;
+                avatar-size: 46px;
+            }
+        }
+
+        VerticalLayout {
+            spacing: 2px;
+            alignment: center;
+
+            Text {
+                text: root.coach-name;
+                color: root.selected ? #fde047 : #f4f4f5;
+                font-size: 12px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.coach-subtitle;
+                color: root.selected ? #d4d4d8 : #9ca3af;
+                font-size: 10.5px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+component FormatPillButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback chosen();
+
+    horizontal-stretch: 1;
+    height: 34px;
+    border-radius: 7px;
+    background: root.selected ? #eab30829 : (area.has-hover ? #262b38 : #11131a);
+    border-width: 1px;
+    border-color: root.selected ? #eab308 : (area.has-hover ? #454d60 : #2d3242);
+    animate background { duration: 100ms; }
+    animate border-color { duration: 100ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+
+    Text {
+        text: root.label;
+        color: root.selected ? #fde047 : #d4d4d8;
+        font-size: 11.5px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component GameSettingsModal inherits Rectangle {
+    in property <string> board-theme;
+    in property <string> piece-set;
+    in property <int> board-size-px;
+    in property <int> deep-review-depth;
+    in property <bool> show-eval-bar: true;
+    in property <bool> show-review-arrows: false;
+    in property <bool> hints-enabled: true;
+    in property <bool> sound-enabled: true;
+    in property <bool> console-visible: false;
+    in property <bool> console-on-startup: false;
+    in property <string> coach-avatar: "coach_grandmaster";
+    in property <string> date-format: "DD/MM/YY";
+    in property <string> time-format: "12h";
+
+    callback set-board-theme(string);
+    callback set-piece-set(string);
+    callback adjust-board-size(int);
+    callback set-deep-review-depth(int);
+    callback toggle-show-eval-bar();
+    callback toggle-show-review-arrows();
+    callback toggle-hints-enabled();
+    callback toggle-sound-enabled();
+    callback toggle-console();
+    callback toggle-console-startup();
+    callback set-coach-avatar(string);
+    callback set-date-format(string);
+    callback set-time-format(string);
+    callback close-clicked();
+
+    private property <string> active-tab: "gameplay";
+    private property <string> preview-date:
+        root.date-format == "MM/DD/YY" ? "12/07/26" :
+        root.date-format == "YYYY-MM-DD" ? "2026-12-07" :
+        "07/12/26";
+    private property <string> preview-time:
+        root.time-format == "24h" ? "11:51" : "11:51 AM";
+
+    background: #000000bf;
+
+    // Click outside card to close modal.
+    TouchArea {
+        clicked => { root.close-clicked(); }
+    }
+
+    Rectangle {
+        width: 680px;
+        height: 580px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: #16181f;
+        border-radius: 14px;
+        border-color: #2e3340;
+        border-width: 1.5px;
+        clip: true;
+
+        // Absorb clicks inside the modal card.
+        TouchArea {}
+
+        VerticalLayout {
+            width: parent.width;
+            height: parent.height;
+            padding: 20px;
+            spacing: 14px;
+
+            // Header
+            HorizontalLayout {
+                spacing: 10px;
+
+                VerticalLayout {
+                    width: 28px;
+                    alignment: center;
+                    Rectangle {
+                        width: 28px;
+                        height: 28px;
+                        border-radius: 8px;
+                        background: #eab3081f;
+                        border-width: 1px;
+                        border-color: #eab30855;
+                        Image {
+                            width: 16px;
+                            height: 16px;
+                            x: 6px;
+                            y: 6px;
+                            source: @image-url("icons/nav/settings.svg");
+                            image-fit: contain;
+                            colorize: #facc15;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: "Studio Settings";
+                        color: #ffffff;
+                        font-size: 16px;
+                        font-weight: 800;
+                    }
+                    Text {
+                        text: "Configure gameplay aids, coach persona, date formats, board themes, and piece sets";
+                        color: #9ca3af;
+                        font-size: 11px;
+                    }
+                }
+
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 7px;
+                    background: close-area.has-hover ? #282d3a : #1d2029;
+                    border-width: 1px;
+                    border-color: close-area.has-hover ? #454d60 : #2a2f3c;
+                    animate background { duration: 100ms; }
+
+                    close-area := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.close-clicked(); }
+                    }
+
+                    Image {
+                        width: 15px;
+                        height: 15px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("icons/close.svg");
+                        image-fit: contain;
+                        colorize: close-area.has-hover ? #ffffff : #a1a1aa;
+                    }
+                }
+            }
+
+            // 4-Tab Segmented Switcher
+            Rectangle {
+                height: 42px;
+                border-radius: 9px;
+                background: #11131a;
+                border-width: 1px;
+                border-color: #252936;
+
+                HorizontalLayout {
+                    padding: 4px;
+                    spacing: 4px;
+
+                    ModalTabButton {
+                        label: "Gameplay";
+                        active: root.active-tab == "gameplay";
+                        clicked => { root.active-tab = "gameplay"; }
+                    }
+                    ModalTabButton {
+                        label: "Coach & Dates";
+                        active: root.active-tab == "coach";
+                        clicked => { root.active-tab = "coach"; }
+                    }
+                    ModalTabButton {
+                        label: "Board Themes (18)";
+                        active: root.active-tab == "boards";
+                        clicked => { root.active-tab = "boards"; }
+                    }
+                    ModalTabButton {
+                        label: "Piece Sets (16)";
+                        active: root.active-tab == "pieces";
+                        clicked => { root.active-tab = "pieces"; }
+                    }
+                }
+            }
+
+            // Tab 1: Gameplay
+            if (root.active-tab == "gameplay") : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                VerticalLayout {
+                    width: 640px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    alignment: start;
+
+                    SettingToggleRow {
+                        title: "Show Evaluation Bar";
+                        description: "Display evaluation bar during Game Review and Play vs Bot";
+                        checked: root.show-eval-bar;
+                        toggled => { root.toggle-show-eval-bar(); }
+                    }
+
+                    SettingToggleRow {
+                        title: "Show Game Review Arrows";
+                        description: "Display engine best-move and blunder arrows on the Game Review board — Off by default";
+                        checked: root.show-review-arrows;
+                        toggled => { root.toggle-show-review-arrows(); }
+                    }
+
+                    SettingToggleRow {
+                        title: "Enable Coaching Hints";
+                        description: "Allow Hint buttons during Play vs Bot, Repertoire Drills, and Endgames";
+                        checked: root.hints-enabled;
+                        toggled => { root.toggle-hints-enabled(); }
+                    }
+
+                    SettingToggleRow {
+                        title: "Sound Effects";
+                        description: "Move, capture, check, and drill audio feedback";
+                        checked: root.sound-enabled;
+                        toggled => { root.toggle-sound-enabled(); }
+                    }
+
+                    // Board Max Size Stepper
+                    Rectangle {
+                        height: 64px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #282c38;
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: "Board Max Size";
+                                    color: #f4f4f5;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "Maximum chessboard dimension across training screens (360–640 px)";
+                                    color: #9ca3af;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: center;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        icon: @image-url("icons/minus.svg");
+                                        enabled: root.board-size-px > 360;
+                                        clicked => { root.adjust-board-size(-40); }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 72px;
+                                        height: 30px;
+                                        border-radius: 6px;
+                                        background: #11131a;
+                                        border-width: 1px;
+                                        border-color: #2d3242;
+                                        Text {
+                                            text: root.board-size-px + " px";
+                                            color: #f4f4f5;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        icon: @image-url("icons/plus.svg");
+                                        enabled: root.board-size-px < 640;
+                                        clicked => { root.adjust-board-size(40); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Deep Game Review Depth Selector Pills
+                    Rectangle {
+                        height: 76px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #282c38;
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 12px;
+
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: "Deep Game Review Depth";
+                                    color: #f4f4f5;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "Stockfish search depth for deep post-game analysis";
+                                    color: #9ca3af;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: center;
+
+                                for depth in [16, 18, 20, 22, 24] : VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 44px;
+                                        height: 30px;
+                                        border-radius: 7px;
+                                        background: root.deep-review-depth == depth ? #eab30829
+                                            : depth-area.has-hover ? #262b38 : #11131a;
+                                        border-width: 1px;
+                                        border-color: root.deep-review-depth == depth ? #eab308
+                                            : depth-area.has-hover ? #454d60 : #2d3242;
+                                        animate background { duration: 100ms; }
+
+                                        depth-area := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => { root.set-deep-review-depth(depth); }
+                                        }
+
+                                        Text {
+                                            text: "D" + depth;
+                                            color: root.deep-review-depth == depth ? #fde047 : #d4d4d8;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Debug Console Controls
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #282c38;
+
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            spacing: 8px;
+
+                            HorizontalLayout {
+                                spacing: 10px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: 1px;
+                                    Text {
+                                        text: "Debug Console";
+                                        color: #f4f4f5;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                    }
+                                    Text {
+                                        text: "Diagnostic console window for engine UCI logs and troubleshooting";
+                                        color: #9ca3af;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 12px;
+
+                                Rectangle {
+                                    width: 176px;
+                                    height: 30px;
+                                    border-radius: 7px;
+                                    background: root.console-visible
+                                        ? (console-btn.has-hover ? #eab30833 : #eab3081f)
+                                        : (console-btn.has-hover ? #282e3b : #13161f);
+                                    border-width: 1px;
+                                    border-color: root.console-visible ? #eab30888
+                                        : (console-btn.has-hover ? #4b5563 : #2f3542);
+                                    animate background { duration: 100ms; }
+
+                                    console-btn := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => { root.toggle-console(); }
+                                    }
+
+                                    Text {
+                                        text: root.console-visible ? "Hide Debug Console" : "Show Debug Console";
+                                        color: root.console-visible ? #fde047 : #e4e4e7;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    alignment: center;
+
+                                    Text {
+                                        text: "Show on Startup";
+                                        color: #d4d4d8;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        PillSwitch {
+                                            checked: root.console-on-startup;
+                                            toggled => { root.toggle-console-startup(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tab 2: Coach & Dates
+            if (root.active-tab == "coach") : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                VerticalLayout {
+                    width: 640px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    alignment: start;
+
+                    // Choose Your Coach
+                    VerticalLayout {
+                        spacing: 8px;
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: "Choose Your Coach";
+                                color: #f4f4f5;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "Select the coach portrait shown in Game Review commentary and training notes";
+                                color: #9ca3af;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+
+                        // Row 1 (3 coaches)
+                        HorizontalLayout {
+                            spacing: 10px;
+                            CoachAvatarCard {
+                                coach-id: "coach_grandmaster";
+                                coach-name: "GM Viktor";
+                                coach-subtitle: "Classical Mentor";
+                                selected: root.coach-avatar == "coach_grandmaster";
+                                chosen => { root.set-coach-avatar("coach_grandmaster"); }
+                            }
+                            CoachAvatarCard {
+                                coach-id: "coach_professor";
+                                coach-name: "Prof. Elena";
+                                coach-subtitle: "Tactical Coach";
+                                selected: root.coach-avatar == "coach_professor";
+                                chosen => { root.set-coach-avatar("coach_professor"); }
+                            }
+                            CoachAvatarCard {
+                                coach-id: "coach_wizard";
+                                coach-name: "Merlin";
+                                coach-subtitle: "Gambit Sage";
+                                selected: root.coach-avatar == "coach_wizard";
+                                chosen => { root.set-coach-avatar("coach_wizard"); }
+                            }
+                        }
+
+                        // Row 2 (3 coaches)
+                        HorizontalLayout {
+                            spacing: 10px;
+                            CoachAvatarCard {
+                                coach-id: "coach_robot";
+                                coach-name: "Forge AI";
+                                coach-subtitle: "Precision Engine";
+                                selected: root.coach-avatar == "coach_robot";
+                                chosen => { root.set-coach-avatar("coach_robot"); }
+                            }
+                            CoachAvatarCard {
+                                coach-id: "coach_knight";
+                                coach-name: "Sir Aldric";
+                                coach-subtitle: "Endgame Captain";
+                                selected: root.coach-avatar == "coach_knight";
+                                chosen => { root.set-coach-avatar("coach_knight"); }
+                            }
+                            CoachAvatarCard {
+                                coach-id: "coach_owl";
+                                coach-name: "Athena";
+                                coach-subtitle: "Strategic Owl";
+                                selected: root.coach-avatar == "coach_owl";
+                                chosen => { root.set-coach-avatar("coach_owl"); }
+                            }
+                        }
+                    }
+
+                    // Game Review Date Format
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #282c38;
+
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text {
+                                    text: "Game Review Date Format";
+                                    color: #f4f4f5;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "Format used for game dates in your Game Review history";
+                                    color: #9ca3af;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                FormatPillButton {
+                                    label: "DD/MM/YY";
+                                    selected: root.date-format == "DD/MM/YY";
+                                    chosen => { root.set-date-format("DD/MM/YY"); }
+                                }
+                                FormatPillButton {
+                                    label: "MM/DD/YY";
+                                    selected: root.date-format == "MM/DD/YY";
+                                    chosen => { root.set-date-format("MM/DD/YY"); }
+                                }
+                                FormatPillButton {
+                                    label: "YYYY-MM-DD";
+                                    selected: root.date-format == "YYYY-MM-DD";
+                                    chosen => { root.set-date-format("YYYY-MM-DD"); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Game Review Time Format
+                    Rectangle {
+                        height: 92px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #282c38;
+
+                        VerticalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            spacing: 8px;
+
+                            VerticalLayout {
+                                spacing: 1px;
+                                Text {
+                                    text: "Game Review Time Format";
+                                    color: #f4f4f5;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: "Choose 12-hour AM/PM or 24-hour clock timestamps";
+                                    color: #9ca3af;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+
+                            HorizontalLayout {
+                                spacing: 8px;
+
+                                FormatPillButton {
+                                    label: "12-Hour (HH:MM AM/PM)";
+                                    selected: root.time-format == "12h";
+                                    chosen => { root.set-time-format("12h"); }
+                                }
+                                FormatPillButton {
+                                    label: "24-Hour (HH:MM)";
+                                    selected: root.time-format == "24h";
+                                    chosen => { root.set-time-format("24h"); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Live Formatted Preview Chip
+                    Rectangle {
+                        height: 38px;
+                        border-radius: 8px;
+                        background: #11131a;
+                        border-width: 1px;
+                        border-color: #eab30855;
+
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            alignment: center;
+
+                            Text {
+                                text: "Preview:";
+                                color: #9ca3af;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: root.preview-date + " · " + root.preview-time;
+                                color: #fde047;
+                                font-size: 12px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tab 3: Board Themes (18 boards in 6 rows x 3 columns)
+            if (root.active-tab == "boards") : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                VerticalLayout {
+                    width: 640px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    alignment: start;
+
+                    // Row 1
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BoardThemeCard {
+                            label: "Classic";
+                            light-color: #f0d9b5;
+                            dark-color: #b58863;
+                            selected: root.board-theme == "classic";
+                            chosen => { root.set-board-theme("classic"); }
+                        }
+                        BoardThemeCard {
+                            label: "Tournament Green";
+                            light-color: #eeeed2;
+                            dark-color: #769656;
+                            selected: root.board-theme == "green";
+                            chosen => { root.set-board-theme("green"); }
+                        }
+                        BoardThemeCard {
+                            label: "Ice Blue";
+                            light-color: #dee3e6;
+                            dark-color: #8ca2ad;
+                            selected: root.board-theme == "blue";
+                            chosen => { root.set-board-theme("blue"); }
+                        }
+                    }
+
+                    // Row 2
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BoardThemeCard {
+                            label: "Royal Purple";
+                            light-color: #e8e0f0;
+                            dark-color: #7b61a8;
+                            selected: root.board-theme == "purple";
+                            chosen => { root.set-board-theme("purple"); }
+                        }
+                        BoardThemeCard {
+                            label: "Walnut Wood";
+                            light-color: #d9c3a3;
+                            dark-color: #8b5a2b;
+                            selected: root.board-theme == "walnut";
+                            chosen => { root.set-board-theme("walnut"); }
+                        }
+                        BoardThemeCard {
+                            label: "Midnight Slate";
+                            light-color: #cbd5e1;
+                            dark-color: #475569;
+                            selected: root.board-theme == "slate";
+                            chosen => { root.set-board-theme("slate"); }
+                        }
+                    }
+
+                    // Row 3
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BoardThemeCard {
+                            label: "Star Wars";
+                            light-color: #dce4ec;
+                            dark-color: #3b4d63;
+                            selected: root.board-theme == "starwars";
+                            chosen => { root.set-board-theme("starwars"); }
+                        }
+                        BoardThemeCard {
+                            label: "Middle-earth";
+                            light-color: #e8e1cc;
+                            dark-color: #566e4b;
+                            selected: root.board-theme == "lotr";
+                            chosen => { root.set-board-theme("lotr"); }
+                        }
+                        BoardThemeCard {
+                            label: "Azeroth";
+                            light-color: #e4d5b7;
+                            dark-color: #485c75;
+                            selected: root.board-theme == "warcraft";
+                            chosen => { root.set-board-theme("warcraft"); }
+                        }
+                    }
+
+                    // Row 4
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BoardThemeCard {
+                            label: "Dungeon Grid";
+                            light-color: #e5d7be;
+                            dark-color: #6a5544;
+                            selected: root.board-theme == "dnd";
+                            chosen => { root.set-board-theme("dnd"); }
+                        }
+                        BoardThemeCard {
+                            label: "Halloween";
+                            light-color: #dfd8cc;
+                            dark-color: #4e3d5c;
+                            selected: root.board-theme == "halloween";
+                            chosen => { root.set-board-theme("halloween"); }
+                        }
+                        BoardThemeCard {
+                            label: "Warhammer";
+                            light-color: #d6d3ce;
+                            dark-color: #594643;
+                            selected: root.board-theme == "warhammer";
+                            chosen => { root.set-board-theme("warhammer"); }
+                        }
+                    }
+
+                    // Row 5
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BoardThemeCard {
+                            label: "Ringworld";
+                            light-color: #d8e4e8;
+                            dark-color: #3b6270;
+                            selected: root.board-theme == "halo";
+                            chosen => { root.set-board-theme("halo"); }
+                        }
+                        BoardThemeCard {
+                            label: "Hogwarts";
+                            light-color: #eadfc8;
+                            dark-color: #6e4444;
+                            selected: root.board-theme == "harrypotter";
+                            chosen => { root.set-board-theme("harrypotter"); }
+                        }
+                        BoardThemeCard {
+                            label: "Starfleet";
+                            light-color: #dce2ec;
+                            dark-color: #3e5070;
+                            selected: root.board-theme == "startrek";
+                            chosen => { root.set-board-theme("startrek"); }
+                        }
+                    }
+
+                    // Row 6
+                    HorizontalLayout {
+                        spacing: 10px;
+                        BoardThemeCard {
+                            label: "Cyberpunk";
+                            light-color: #d2e4eb;
+                            dark-color: #363d66;
+                            selected: root.board-theme == "cyberpunk";
+                            chosen => { root.set-board-theme("cyberpunk"); }
+                        }
+                        BoardThemeCard {
+                            label: "Shogunate";
+                            light-color: #ebe2c8;
+                            dark-color: #7a4c42;
+                            selected: root.board-theme == "samurai";
+                            chosen => { root.set-board-theme("samurai"); }
+                        }
+                        BoardThemeCard {
+                            label: "High Seas";
+                            light-color: #e8dcb8;
+                            dark-color: #3d6b75;
+                            selected: root.board-theme == "pirate";
+                            chosen => { root.set-board-theme("pirate"); }
+                        }
+                    }
+                }
+            }
+
+            // Tab 4: Piece Sets (16 sets in 4 rows x 4 columns)
+            if (root.active-tab == "pieces") : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                VerticalLayout {
+                    width: 640px;
+                    padding-right: 16px;
+                    spacing: 10px;
+                    alignment: start;
+
+                    // Row 1
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PieceSetCard {
+                            label: "Classic";
+                            light-piece: @image-url("pieces/wP.svg");
+                            dark-piece: @image-url("pieces/bK.svg");
+                            selected: root.piece-set == "classic";
+                            chosen => { root.set-piece-set("classic"); }
+                        }
+                        PieceSetCard {
+                            label: "Neo";
+                            light-piece: @image-url("pieces/neo/wP.svg");
+                            dark-piece: @image-url("pieces/neo/bK.svg");
+                            selected: root.piece-set == "neo";
+                            chosen => { root.set-piece-set("neo"); }
+                        }
+                        PieceSetCard {
+                            label: "Alpha";
+                            light-piece: @image-url("pieces/alpha/wP.svg");
+                            dark-piece: @image-url("pieces/alpha/bK.svg");
+                            selected: root.piece-set == "alpha";
+                            chosen => { root.set-piece-set("alpha"); }
+                        }
+                        PieceSetCard {
+                            label: "Wood";
+                            light-piece: @image-url("pieces/wood/wP.svg");
+                            dark-piece: @image-url("pieces/wood/bK.svg");
+                            selected: root.piece-set == "wood";
+                            chosen => { root.set-piece-set("wood"); }
+                        }
+                    }
+
+                    // Row 2
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PieceSetCard {
+                            label: "Star Wars";
+                            light-piece: @image-url("pieces/starwars/wP.svg");
+                            dark-piece: @image-url("pieces/starwars/bK.svg");
+                            selected: root.piece-set == "starwars";
+                            chosen => { root.set-piece-set("starwars"); }
+                        }
+                        PieceSetCard {
+                            label: "Middle-earth";
+                            light-piece: @image-url("pieces/lotr/wP.svg");
+                            dark-piece: @image-url("pieces/lotr/bK.svg");
+                            selected: root.piece-set == "lotr";
+                            chosen => { root.set-piece-set("lotr"); }
+                        }
+                        PieceSetCard {
+                            label: "Azeroth";
+                            light-piece: @image-url("pieces/warcraft/wP.svg");
+                            dark-piece: @image-url("pieces/warcraft/bK.svg");
+                            selected: root.piece-set == "warcraft";
+                            chosen => { root.set-piece-set("warcraft"); }
+                        }
+                        PieceSetCard {
+                            label: "Dungeon";
+                            light-piece: @image-url("pieces/dnd/wP.svg");
+                            dark-piece: @image-url("pieces/dnd/bK.svg");
+                            selected: root.piece-set == "dnd";
+                            chosen => { root.set-piece-set("dnd"); }
+                        }
+                    }
+
+                    // Row 3
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PieceSetCard {
+                            label: "Halloween";
+                            light-piece: @image-url("pieces/halloween/wP.svg");
+                            dark-piece: @image-url("pieces/halloween/bK.svg");
+                            selected: root.piece-set == "halloween";
+                            chosen => { root.set-piece-set("halloween"); }
+                        }
+                        PieceSetCard {
+                            label: "Warhammer";
+                            light-piece: @image-url("pieces/warhammer/wP.svg");
+                            dark-piece: @image-url("pieces/warhammer/bK.svg");
+                            selected: root.piece-set == "warhammer";
+                            chosen => { root.set-piece-set("warhammer"); }
+                        }
+                        PieceSetCard {
+                            label: "Ringworld";
+                            light-piece: @image-url("pieces/halo/wP.svg");
+                            dark-piece: @image-url("pieces/halo/bK.svg");
+                            selected: root.piece-set == "halo";
+                            chosen => { root.set-piece-set("halo"); }
+                        }
+                        PieceSetCard {
+                            label: "Hogwarts";
+                            light-piece: @image-url("pieces/harrypotter/wP.svg");
+                            dark-piece: @image-url("pieces/harrypotter/bK.svg");
+                            selected: root.piece-set == "harrypotter";
+                            chosen => { root.set-piece-set("harrypotter"); }
+                        }
+                    }
+
+                    // Row 4
+                    HorizontalLayout {
+                        spacing: 10px;
+                        PieceSetCard {
+                            label: "Starfleet";
+                            light-piece: @image-url("pieces/startrek/wP.svg");
+                            dark-piece: @image-url("pieces/startrek/bK.svg");
+                            selected: root.piece-set == "startrek";
+                            chosen => { root.set-piece-set("startrek"); }
+                        }
+                        PieceSetCard {
+                            label: "Cyberpunk";
+                            light-piece: @image-url("pieces/cyberpunk/wP.svg");
+                            dark-piece: @image-url("pieces/cyberpunk/bK.svg");
+                            selected: root.piece-set == "cyberpunk";
+                            chosen => { root.set-piece-set("cyberpunk"); }
+                        }
+                        PieceSetCard {
+                            label: "Shogunate";
+                            light-piece: @image-url("pieces/samurai/wP.svg");
+                            dark-piece: @image-url("pieces/samurai/bK.svg");
+                            selected: root.piece-set == "samurai";
+                            chosen => { root.set-piece-set("samurai"); }
+                        }
+                        PieceSetCard {
+                            label: "High Seas";
+                            light-piece: @image-url("pieces/pirate/wP.svg");
+                            dark-piece: @image-url("pieces/pirate/bK.svg");
+                            selected: root.piece-set == "pirate";
+                            chosen => { root.set-piece-set("pirate"); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

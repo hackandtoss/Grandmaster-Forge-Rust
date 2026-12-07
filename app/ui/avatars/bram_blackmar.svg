@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#78350f"/>
+      <stop offset="52%" stop-color="#451a03"/>
+      <stop offset="100%" stop-color="#1c1917"/>
+    </linearGradient>
+    <radialGradient id="spark" cx="0.82" cy="0.24" r="0.52">
+      <stop offset="0%" stop-color="#fef08a" stop-opacity="0.85"/>
+      <stop offset="45%" stop-color="#f97316" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#451a03" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="48%" stop-color="#d97706"/>
+      <stop offset="100%" stop-color="#78350f"/>
+    </linearGradient>
+    <linearGradient id="lens" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f8d8be"/>
+      <stop offset="100%" stop-color="#d69c72"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#spark)"/>
+    <!-- Background brass steampunk gear -->
+    <g transform="translate(22 28)" opacity="0.35">
+      <circle cx="0" cy="0" r="14" fill="none" stroke="#f59e0b" stroke-width="4" stroke-dasharray="4 3"/>
+      <circle cx="0" cy="0" r="7" fill="none" stroke="#fbbf24" stroke-width="2"/>
+    </g>
+    <!-- Explosive spark burst top right -->
+    <g transform="translate(96 24)">
+      <polygon points="0,-14 3,-4 13,-8 5,0 14,7 3,5 0,15 -3,5 -13,8 -5,0 -12,-9 -3,-4" fill="#fef08a"/>
+      <circle cx="0" cy="0" r="4" fill="#ffffff"/>
+    </g>
+    <!-- Brass cannon muzzle crest in bottom right -->
+    <g transform="translate(95 96) rotate(-25)">
+      <rect x="-14" y="-8" width="26" height="16" rx="3" fill="url(#brass)" stroke="#451a03" stroke-width="1.2"/>
+      <ellipse cx="12" cy="0" rx="4" ry="8" fill="#1c1917" stroke="#fbbf24" stroke-width="1.5"/>
+    </g>
+    <!-- Leather engineer coat & brass harness -->
+    <path d="M10 122 C16 92 34 83 56 83 C78 83 96 92 102 122 Z" fill="#44403c"/>
+    <path d="M36 85 L44 122 L32 122 L26 92 Z" fill="#78350f"/>
+    <path d="M76 85 L68 122 L80 122 L86 92 Z" fill="#78350f"/>
+    <path d="M40 85 L56 108 L72 85 Z" fill="#292524"/>
+    <circle cx="38" cy="100" r="3" fill="url(#brass)"/>
+    <circle cx="74" cy="100" r="3" fill="url(#brass)"/>
+    <!-- Neck -->
+    <rect x="49" y="73" width="14" height="13" rx="5" fill="#cfa07b"/>
+    <!-- Ears -->
+    <circle cx="32" cy="58" r="5.5" fill="url(#skin)"/>
+    <circle cx="80" cy="58" r="5.5" fill="url(#skin)"/>
+    <!-- Sturdy face -->
+    <path d="M34 45 C34 32 78 32 78 45 L77 67 C75 77 66 83 56 83 C46 83 37 77 35 67 Z" fill="url(#skin)"/>
+    <!-- Soot smudge on cheek -->
+    <ellipse cx="70" cy="65" rx="5" ry="2.6" fill="#292524" opacity="0.25"/>
+    <!-- Gleaming eager eyes -->
+    <ellipse cx="46" cy="56" rx="4" ry="4" fill="#ffffff"/>
+    <ellipse cx="66" cy="56" rx="4" ry="4" fill="#ffffff"/>
+    <circle cx="46.6" cy="56.2" r="2.2" fill="#1c1917"/>
+    <circle cx="66.6" cy="56.2" r="2.2" fill="#1c1917"/>
+    <circle cx="47.4" cy="55.1" r="0.9" fill="#ffffff"/>
+    <circle cx="67.4" cy="55.1" r="0.9" fill="#ffffff"/>
+    <!-- Expressive brows -->
+    <path d="M40 50 Q46 47.5 51.5 50.5" fill="none" stroke="#451a03" stroke-width="2.2" stroke-linecap="round"/>
+    <path d="M60.5 50.5 Q66 47.5 72 50" fill="none" stroke="#451a03" stroke-width="2.2" stroke-linecap="round"/>
+    <!-- Nose & big bushy steampunk handlebar mustache + grin -->
+    <path d="M56 56 L58 62 L54 63.5" fill="none" stroke="#b9835b" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M47 71 Q56 77 65 71 Z" fill="#ffffff"/>
+    <path d="M38 68 C44 63 51 64 56 67 C61 64 68 63 74 68 C68 72 61 71 56 69 C51 71 44 72 38 68 Z" fill="#57260b"/>
+    <!-- Aviator leather cap -->
+    <path d="M31 46 C31 23 43 17 56 17 C69 17 81 23 81 46 Z" fill="#78350f" stroke="#451a03" stroke-width="1.3"/>
+    <path d="M56 17 L56 44" stroke="#b45309" stroke-width="2" opacity="0.6"/>
+    <!-- Steampunk brass goggles resting on brow -->
+    <rect x="30" y="34" width="52" height="5" rx="2" fill="#292524"/>
+    <circle cx="45" cy="37" r="9.5" fill="url(#brass)" stroke="#451a03" stroke-width="1.3"/>
+    <circle cx="67" cy="37" r="9.5" fill="url(#brass)" stroke="#451a03" stroke-width="1.3"/>
+    <circle cx="45" cy="37" r="6.3" fill="url(#lens)"/>
+    <circle cx="67" cy="37" r="6.3" fill="url(#lens)"/>
+    <path d="M41.5 34.5 A4.5 4.5 0 0 1 46.5 32.5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M63.5 34.5 A4.5 4.5 0 0 1 68.5 32.5" fill="none" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/>
+    <rect x="53.5" y="35" width="5" height="4" rx="1.5" fill="#fbbf24"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#f59e0b" stroke-opacity="0.65" stroke-width="2"/>
+</svg>

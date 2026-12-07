@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="55%" stop-color="#1e293b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="iron" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="50%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <radialGradient id="forgeGlow" cx="0.5" cy="0.54" r="0.35">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <!-- Stone citadel towers in background -->
+    <path d="M0 120 L0 44 L10 44 L10 52 L18 52 L18 44 L28 44 L28 120 Z" fill="#0f172a" opacity="0.45"/>
+    <path d="M92 120 L92 44 L102 44 L102 52 L110 52 L110 44 L120 44 L120 120 Z" fill="#0f172a" opacity="0.45"/>
+    <rect width="120" height="120" fill="url(#forgeGlow)"/>
+    <!-- Heavy Riveted Iron Pauldrons & Chestplate -->
+    <path d="M10 122 C14 92 32 82 60 82 C88 82 106 92 110 122 Z" fill="url(#iron)" stroke="#0f172a" stroke-width="1.5"/>
+    <path d="M16 96 Q32 84 44 96 L40 122 L12 122 Z" fill="#475569" stroke="#94a3b8" stroke-width="1.2"/>
+    <path d="M104 96 Q88 84 76 96 L80 122 L108 122 Z" fill="#475569" stroke="#94a3b8" stroke-width="1.2"/>
+    <!-- Rivets -->
+    <circle cx="26" cy="96" r="1.8" fill="#cbd5e1"/>
+    <circle cx="34" cy="93" r="1.8" fill="#cbd5e1"/>
+    <circle cx="94" cy="96" r="1.8" fill="#cbd5e1"/>
+    <circle cx="86" cy="93" r="1.8" fill="#cbd5e1"/>
+    <!-- Golden Rook Emblem on Breastplate -->
+    <g fill="#f59e0b" stroke="#78350f" stroke-width="0.8">
+      <rect x="52" y="96" width="4" height="5"/>
+      <rect x="58" y="96" width="4" height="5"/>
+      <rect x="64" y="96" width="4" height="5"/>
+      <rect x="52" y="100" width="16" height="4"/>
+      <polygon points="54,104 66,104 68,116 52,116"/>
+    </g>
+    <!-- Weathered grey warden beard emerging beneath helmet -->
+    <path d="M44 74 L76 74 L70 90 L60 95 L50 90 Z" fill="#cbd5e1" stroke="#64748b" stroke-width="1"/>
+    <path d="M53 76 L55 89 M60 76 L60 92 M67 76 L65 89" stroke="#64748b" stroke-width="1.2"/>
+    <!-- Iconic Rook-Battlement Great Helm -->
+    <!-- Crenellations on top -->
+    <path d="M35 34 L35 18 L45 18 L45 26 L54 26 L54 18 L66 18 L66 26 L75 26 L75 18 L85 18 L85 34 Z" fill="url(#iron)" stroke="#0f172a" stroke-width="1.4"/>
+    <!-- Helmet main cylinder/faceplate -->
+    <path d="M34 34 L86 34 L84 68 C82 78 72 82 60 82 C48 82 38 78 36 68 Z" fill="url(#iron)" stroke="#0f172a" stroke-width="1.5"/>
+    <!-- Vertical iron ridge -->
+    <line x1="60" y1="34" x2="60" y2="81" stroke="#334155" stroke-width="2.2"/>
+    <!-- Dark visor slit & glowing amber sentinel eyes -->
+    <path d="M40 50 L80 50 L77 60 L43 60 Z" fill="#09090b"/>
+    <polygon points="45,55 54,53 55,57 46,57" fill="#fbbf24"/>
+    <polygon points="75,55 66,53 65,57 74,57" fill="#fbbf24"/>
+    <!-- Breathing vents -->
+    <line x1="44" y1="67" x2="55" y2="67" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+    <line x1="46" y1="72" x2="55" y2="72" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+    <line x1="65" y1="67" x2="76" y2="67" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+    <line x1="65" y1="72" x2="74" y2="72" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#94a3b8" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

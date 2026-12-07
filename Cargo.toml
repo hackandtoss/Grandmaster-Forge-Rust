@@ -5,6 +5,8 @@ members = [
     "pgn_processor",
     "mastery_ui",
     "db_manager",
+    "forge_core",
+    "forge_cli",
     "app",
     "lichess_client",
     "chesscom_client",

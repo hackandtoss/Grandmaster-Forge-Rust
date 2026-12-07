@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#991b1b"/>
+      <stop offset="48%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+    <radialGradient id="energy" cx="0.5" cy="0.42" r="0.58">
+      <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.42"/>
+      <stop offset="55%" stop-color="#ef4444" stop-opacity="0.2"/>
+      <stop offset="100%" stop-color="#09090b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f6d1b3"/>
+      <stop offset="100%" stop-color="#cf9670"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#energy)"/>
+    <!-- Dynamic championship energy lightning shards -->
+    <polygon points="8,16 32,40 22,42 40,60 12,42 20,39" fill="#ef4444" opacity="0.32"/>
+    <polygon points="112,18 88,42 98,44 80,62 108,44 100,41" fill="#60a5fa" opacity="0.32"/>
+    <!-- Sharp Dark Blazer & Open-Collar Crimson-Navy Shirt -->
+    <path d="M12 122 C16 93 34 84 60 84 C86 84 104 93 108 122 Z" fill="#18181b"/>
+    <polygon points="44,85 60,118 76,85" fill="#1e3a8a"/>
+    <polygon points="48,85 60,104 72,85" fill="#991b1b"/>
+    <polygon points="34,85 50,114 40,120 26,93" fill="#27272a"/>
+    <polygon points="86,85 70,114 80,120 94,93" fill="#27272a"/>
+    <!-- Neck -->
+    <rect x="52" y="74" width="16" height="14" rx="4" fill="#c68d67"/>
+    <!-- Ears -->
+    <ellipse cx="36" cy="58" rx="4.5" ry="6" fill="url(#skin)"/>
+    <ellipse cx="84" cy="58" rx="4.5" ry="6" fill="url(#skin)"/>
+    <!-- Strong powerhouse face -->
+    <path d="M38 46 C38 34 82 34 82 46 L81 67 C79 77 71 83 60 83 C49 83 41 77 39 67 Z" fill="url(#skin)"/>
+    <!-- Thick wavy dark hair (Kasparov's iconic volume) -->
+    <path d="M34 54 C31 28 45 17 61 17 C78 17 89 29 86 54 C82 40 74 34 61 33 C48 33 39 40 34 54 Z" fill="#18181b"/>
+    <path d="M40 27 C48 19 68 18 79 27" fill="none" stroke="#3f3f46" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M44 33 C54 27 68 27 76 32" fill="none" stroke="#52525b" stroke-width="1.4" opacity="0.6" stroke-linecap="round"/>
+    <!-- Fierce calculating eyes -->
+    <ellipse cx="49" cy="56" rx="4.2" ry="3.3" fill="#ffffff"/>
+    <ellipse cx="71" cy="56" rx="4.2" ry="3.3" fill="#ffffff"/>
+    <circle cx="49.6" cy="56" r="2.2" fill="#1c1917"/>
+    <circle cx="70.4" cy="56" r="2.2" fill="#1c1917"/>
+    <circle cx="50.4" cy="55.1" r="0.85" fill="#ffffff"/>
+    <circle cx="71.2" cy="55.1" r="0.85" fill="#ffffff"/>
+    <!-- Furrowed fierce brows + focus crease -->
+    <path d="M41 49.5 L55.5 52.5" fill="none" stroke="#09090b" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M64.5 52.5 L79 49.5" fill="none" stroke="#09090b" stroke-width="2.8" stroke-linecap="round"/>
+    <line x1="60" y1="49" x2="60" y2="54" stroke="#b57d57" stroke-width="1.2"/>
+    <!-- Strong nose & intense determined expression -->
+    <path d="M60 55 L61.8 64 L57.8 65.5" fill="none" stroke="#b57d57" stroke-width="1.7" stroke-linecap="round"/>
+    <path d="M51 73 Q60 71 69 73" fill="none" stroke="#6b2b1a" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#ef4444" stroke-opacity="0.6" stroke-width="2"/>
+</svg>

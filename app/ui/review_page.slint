@@ -1,0 +1,1786 @@
+import { Button, ScrollView, TextEdit } from "std-widgets.slint";
+import { GameEntry, LiveLineEntry, EvalGraphMarker, MovePairEntry } from "structs.slint";
+import { ChessBoard } from "board.slint";
+import { LiveAnalysisPanel } from "analysis_panel.slint";
+import { IconButton, MoveRatingBadge, MoveRatingIcon, CoachAvatar, OpponentAvatar, CapturedPiecesStrip } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+// ReviewPage: Chess.com-style Game Review with tight eval bar, continuous area/line
+// evaluation graph, compact SVG transport controls, and auto-capped board sizing (no scrollbar).
+export component ReviewPage inherits HorizontalLayout {
+    in-out property <string> engine-notice;
+    in-out property <[GameEntry]> games;
+    in-out property <string> pgn-import-text;
+    in-out property <bool> promotion-is-white;
+    in-out property <bool> retry-mistake-active;
+    in-out property <bool> retry-mistake-wrong-attempt: false;
+    in-out property <string> retry-mistake-status;
+    in-out property <string> review-best-arrow;
+    in-out property <bool> review-board-flipped;
+    in-out property <[string]> review-board-pieces;
+    in-out property <[string]> review-captured-by-white: [];
+    in-out property <[string]> review-captured-by-black: [];
+    in-out property <string> review-white-material-adv: "";
+    in-out property <string> review-black-material-adv: "";
+    in-out property <string> review-eval-label;
+    in-out property <float> review-eval-ratio;
+    in-out property <int> review-last-move-from;
+    in-out property <int> review-last-move-to;
+    in-out property <[bool]> review-legal-targets;
+    in-out property <string> review-played-arrow;
+    in-out property <bool> review-promotion-open;
+    in-out property <int> review-selected-square;
+    in-out property <string> review-status;
+    in-out property <[string]> selected-game-classes;
+    in-out property <[float]> selected-game-eval-heights;
+    in-out property <string> selected-game-eval-area;
+    in-out property <string> selected-game-eval-line;
+    in-out property <[EvalGraphMarker]> selected-game-graph-markers;
+    in-out property <string> selected-game-id;
+    in-out property <[string]> selected-game-losses;
+    in-out property <[string]> selected-game-move-labels;
+    in-out property <[string]> selected-game-moves;
+    in-out property <string> selected-game-title;
+    in-out property <string> selected-move-best;
+    in-out property <string> selected-move-class;
+    in-out property <string> selected-move-eval;
+    in-out property <int> selected-move-index;
+    in-out property <string> selected-move-motif;
+    in-out property <string> selected-move-note;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <string> coach-avatar: "coach_grandmaster";
+    in property <length> board-max-size: 480px;
+    in property <bool> show-eval-bar: true;
+    in property <bool> show-review-arrows: false;
+    in property <bool> hints-enabled: true;
+    in-out property <int> review-hint-level: 0;
+    in-out property <int> review-hint-square: -1;
+    in-out property <string> review-hint-arrow: "";
+    in-out property <string> review-hint-text: "";
+    in-out property <[MovePairEntry]> selected-game-move-pairs;
+    in-out property <string> review-white-name: "White";
+    in-out property <string> review-white-accuracy: "—";
+    in-out property <string> review-white-elo: "—";
+    in-out property <string> review-black-name: "Black";
+    in-out property <string> review-black-accuracy: "—";
+    in-out property <string> review-black-elo: "—";
+    in-out property <bool> review-followup-available: false;
+    in-out property <bool> review-followup-active: false;
+    in-out property <string> review-followup-title: "";
+    in-out property <string> review-followup-line: "";
+    in-out property <string> review-followup-step-label: "";
+    in-out property <string> retry-mistake-side-mode: "mine";
+    in-out property <int> deep-review-depth: 20;
+    in-out property <bool> review-analyzing: false;
+    in-out property <float> review-analysis-progress: 0.0;
+    in-out property <string> review-analysis-progress-text: "";
+    in-out property <string> review-analysis-done-banner: "";
+    in-out property <string> review-anim-piece: "";
+    in-out property <int> review-anim-from: -1;
+    in-out property <int> review-anim-to: -1;
+    in-out property <float> review-anim-progress: 1.0;
+    in-out property <string> review-anim-rook-piece: "";
+    in-out property <int> review-anim-rook-from: -1;
+    in-out property <int> review-anim-rook-to: -1;
+    callback set-deep-review-depth(int);
+    callback analyze-selected-game();
+    callback deep-analyze-selected-game();
+    callback import-pgn(string);
+    callback review-choose-promotion(string);
+    callback review-click-square(int);
+    callback review-exit-retry();
+    callback review-next-mistake();
+    callback review-next-key-move();
+    callback review-start-retry-mistakes();
+    callback review-start-retry-opponent();
+    callback review-retry-try-again();
+    callback review-toggle-flip();
+    callback toggle-show-review-arrows();
+    callback review-request-hint();
+    callback review-show-followup();
+    callback review-followup-prev();
+    callback review-followup-next();
+    callback review-followup-exit();
+    callback select-game(string);
+    callback select-game-move(int);
+    callback show-game-review-brief-for(string);
+    callback focus-requested();
+    // Live analysis / sideline exploration
+    in property <[LiveLineEntry]> live-lines;
+    in property <string> live-status;
+    in-out property <bool> review-explore-enabled;
+    callback review-explore-toggled(bool);
+    callback live-line-clicked(string);
+    in property <bool> review-in-sideline;
+    in property <string> review-sideline-text;
+    callback review-sideline-reset();
+
+    spacing: 14px;
+    padding: 14px;
+
+    // Game Selection & PGN Import (Left Column)
+    VerticalLayout {
+        width: 288px;
+        spacing: 12px;
+
+        // Import PGN Panel
+        Rectangle {
+            background: #1a1a1e;
+            border-radius: 8px;
+            border-color: #27272a;
+            border-width: 1px;
+            height: 196px;
+
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                Text { text: "Import PGN Archive"; color: #ffffff; font-size: 13px; font-weight: 700; }
+                pgn-input := TextEdit {
+                    height: 102px;
+                    placeholder-text: "Paste full PGN here...";
+                    text <=> root.pgn-import-text;
+                }
+                Button {
+                    text: "Import & Analyze Game";
+                    clicked => {
+                        root.import-pgn(root.pgn-import-text);
+                    }
+                }
+            }
+        }
+
+        // Game List
+        Text {
+            text: "Reviewed Games";
+            color: #ffffff;
+            font-size: 15px;
+            font-weight: 700;
+        }
+
+        Rectangle {
+            background: #1a1a1e;
+            border-radius: 8px;
+            border-color: #27272a;
+            border-width: 1px;
+            vertical-stretch: 1;
+
+            ScrollView {
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+                    alignment: start;
+                    for game in root.games: Rectangle {
+                        background: root.selected-game-id == game.id
+                            ? #2d3242
+                            : card-touch.has-hover ? #282c38 : #21242e;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: root.selected-game-id == game.id
+                            ? #eab30888
+                            : card-touch.has-hover ? #3f4659 : #2d313e;
+                        height: 68px;
+                        animate background { duration: 100ms; }
+
+                        card-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.focus-requested();
+                                root.select-game(game.id);
+                            }
+                        }
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 7px;
+                            padding-bottom: 7px;
+                            spacing: 8px;
+
+                            // Left: Opponent Avatar
+                            VerticalLayout {
+                                width: 32px;
+                                alignment: center;
+                                OpponentAvatar {
+                                    avatar-id: game.avatar-id;
+                                    is-bot: game.is-bot;
+                                    avatar-size: 32px;
+                                }
+                            }
+
+                            // Middle: Opponent Name + Elo Badge (top), Date (bottom)
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    alignment: start;
+
+                                    Text {
+                                        text: game.opponent != "" ? game.opponent : game.black;
+                                        color: #ffffff;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+
+                                    if (game.opponent-elo != "") : VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            height: 16px;
+                                            width: elo-lbl.preferred-width + 8px;
+                                            border-radius: 4px;
+                                            background: #eab30820;
+                                            border-width: 1px;
+                                            border-color: #eab30866;
+                                            elo-lbl := Text {
+                                                text: game.opponent-elo;
+                                                color: #fde047;
+                                                font-size: 9.5px;
+                                                font-weight: 800;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    alignment: start;
+
+                                    Text {
+                                        text: game.date;
+                                        color: #94a3b8;
+                                        font-size: 10px;
+                                        overflow: elide;
+                                        vertical-alignment: center;
+                                    }
+
+                                    if (game.reviewed) : VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            height: 15px;
+                                            width: rev-tag-lbl.preferred-width + 8px;
+                                            border-radius: 4px;
+                                            background: #10b98124;
+                                            border-width: 1px;
+                                            border-color: #10b98188;
+                                            rev-tag-lbl := Text {
+                                                text: game.accuracy-text != ""
+                                                    ? "Reviewed · " + game.accuracy-text
+                                                    : "Reviewed";
+                                                color: #6ee7b7;
+                                                font-size: 9px;
+                                                font-weight: 800;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Right: Result Badge (+ / - / =) + Dedicated Review / Re-Review Pill
+                            VerticalLayout {
+                                width: 62px;
+                                spacing: 5px;
+                                alignment: center;
+
+                                HorizontalLayout {
+                                    alignment: end;
+                                    if (game.outcome-kind == "win" || game.outcome-kind == "loss" || game.outcome-kind == "draw") : Rectangle {
+                                        width: 20px;
+                                        height: 20px;
+                                        border-radius: 5px;
+                                        background: game.outcome-kind == "win" ? #16a34a
+                                            : game.outcome-kind == "loss" ? #dc2626
+                                            : #52525b;
+                                        Text {
+                                            text: game.outcome-kind == "win" ? "+"
+                                                : game.outcome-kind == "loss" ? "-"
+                                                : "=";
+                                            color: #ffffff;
+                                            font-size: 13px;
+                                            font-weight: 900;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Rectangle {
+                                    width: 62px;
+                                    height: 22px;
+                                    border-radius: 5px;
+                                    background: rev-btn-touch.pressed ? #5b21b6
+                                        : rev-btn-touch.has-hover ? #7c3aed
+                                        : root.selected-game-id == game.id ? #6d28d9
+                                        : game.reviewed ? #10b98122 : #eab30822;
+                                    border-width: 1px;
+                                    border-color: rev-btn-touch.has-hover || root.selected-game-id == game.id
+                                        ? #a78bfa
+                                        : game.reviewed ? #10b98188 : #eab30899;
+                                    animate background { duration: 100ms; }
+
+                                    Text {
+                                        text: game.reviewed ? "Re-Review" : "Review";
+                                        color: rev-btn-touch.has-hover || root.selected-game-id == game.id ? #ffffff
+                                            : game.reviewed ? #6ee7b7 : #fde047;
+                                        font-size: 9.5px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+
+                                    rev-btn-touch := TouchArea {
+                                        mouse-cursor: MouseCursor.pointer;
+                                        clicked => {
+                                            root.focus-requested();
+                                            root.select-game(game.id);
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Game Evaluation and Timeline Board (Center + Right Columns)
+    if (root.selected-game-id != "") : HorizontalLayout {
+        spacing: 14px;
+        horizontal-stretch: 1;
+
+        // Center Column: Board + Tight Eval Bar + Continuous Eval Curve + Compact Icon Controls + Coach Card
+        // Non-scrolling VerticalLayout: ChessBoard stretches up to `board-max-size` and automatically
+        // caps against remaining height so EVERYTHING below stays visible with ZERO scrollbar!
+        VerticalLayout {
+            horizontal-stretch: 1;
+            min-width: 306px;
+            max-width: root.board-max-size + 26px;
+            spacing: 8px;
+
+            // Live Analysis Progress Banner or Emerald Completion Banner
+            if (root.review-analyzing) : Rectangle {
+                height: 36px;
+                background: #1a1d2b;
+                border-radius: 7px;
+                border-color: #6d28d9;
+                border-width: 1px;
+                clip: true;
+
+                VerticalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    padding-top: 6px;
+                    padding-bottom: 6px;
+                    spacing: 5px;
+                    alignment: center;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: start;
+                            horizontal-stretch: 1;
+
+                            VerticalLayout {
+                                width: 7px;
+                                alignment: center;
+                                Rectangle {
+                                    width: 7px;
+                                    height: 7px;
+                                    border-radius: 3.5px;
+                                    background: #a78bfa;
+                                }
+                            }
+
+                            Text {
+                                text: root.review-analysis-progress-text != ""
+                                    ? root.review-analysis-progress-text
+                                    : "Analyzing game...";
+                                color: #e9d5ff;
+                                font-size: 11px;
+                                font-weight: 700;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                        }
+
+                        Text {
+                            text: round(clamp(root.review-analysis-progress, 0.0, 1.0) * 100) + "%";
+                            color: #c4b5fd;
+                            font-size: 10.5px;
+                            font-weight: 800;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    Rectangle {
+                        height: 4px;
+                        border-radius: 2px;
+                        background: #2e2646;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: 0px;
+                            height: parent.height;
+                            width: parent.width * clamp(root.review-analysis-progress, 0.0, 1.0);
+                            border-radius: 2px;
+                            background: #8b5cf6;
+                            animate width { duration: 140ms; easing: ease-out; }
+                        }
+                    }
+                }
+            }
+
+            if (!root.review-analyzing && root.review-analysis-done-banner != "") : Rectangle {
+                height: 32px;
+                background: #0d261e;
+                border-radius: 7px;
+                border-color: #10b981;
+                border-width: 1px;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 7px;
+                        alignment: start;
+                        horizontal-stretch: 1;
+
+                        VerticalLayout {
+                            width: 16px;
+                            alignment: center;
+                            Rectangle {
+                                width: 16px;
+                                height: 16px;
+                                border-radius: 8px;
+                                background: #10b981;
+                                Text {
+                                    text: "✓";
+                                    color: #052e16;
+                                    font-size: 10.5px;
+                                    font-weight: 900;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: root.review-analysis-done-banner;
+                            color: #a7f3d0;
+                            font-size: 11px;
+                            font-weight: 700;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    VerticalLayout {
+                        width: 22px;
+                        alignment: center;
+                        Rectangle {
+                            width: 22px;
+                            height: 22px;
+                            border-radius: 4px;
+                            background: dismiss-banner-touch.has-hover ? #10b98133 : #00000000;
+
+                            Image {
+                                width: 13px;
+                                height: 13px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                                source: @image-url("icons/close.svg");
+                                image-fit: contain;
+                                colorize: dismiss-banner-touch.has-hover ? #ffffff : #6ee7b7;
+                            }
+
+                            dismiss-banner-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.review-analysis-done-banner = ""; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Top Player Captured Material Strip
+            Rectangle {
+                height: 26px;
+                background: #181a22;
+                border-radius: 6px;
+                border-color: #272a36;
+                border-width: 1px;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 7px;
+
+                    VerticalLayout {
+                        width: 9px;
+                        alignment: center;
+                        Rectangle {
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 2.5px;
+                            background: root.review-board-flipped ? #f4f4f5 : #27272a;
+                            border-width: 1px;
+                            border-color: root.review-board-flipped ? #a1a1aa : #71717a;
+                        }
+                    }
+
+                    Text {
+                        text: root.review-board-flipped ? root.review-white-name : root.review-black-name;
+                        color: #d4d4d8;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        CapturedPiecesStrip {
+                            pieces: root.review-board-flipped ? root.review-captured-by-white : root.review-captured-by-black;
+                            material-adv: root.review-board-flipped ? root.review-white-material-adv : root.review-black-material-adv;
+                            piece-set: root.piece-set;
+                            icon-size: 15px;
+                        }
+                    }
+                }
+            }
+
+            // Tight Eval Bar + Board pair (vertical-stretch: 1 so board expands/caps cleanly)
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: start;
+                vertical-stretch: 1;
+
+                // Vertical Eval Bar locked tight to board height & vertical center (toggleable in Game Settings)
+                if (root.show-eval-bar) : Rectangle {
+                    width: 22px;
+                    vertical-stretch: 1;
+                    background: #00000000;
+
+                    Rectangle {
+                        x: 0px;
+                        y: (parent.height - review-board.rendered-size) / 2;
+                        width: 22px;
+                        height: review-board.rendered-size;
+                        background: #18181b;
+                        border-radius: 4px;
+                        border-color: #3f3f46;
+                        border-width: 1px;
+                        clip: true;
+
+                        Rectangle {
+                            x: 0px;
+                            y: parent.height * (1.0 - root.review-eval-ratio);
+                            width: parent.width;
+                            height: parent.height * root.review-eval-ratio;
+                            background: #f4f4f5;
+                            animate y { duration: 160ms; easing: ease-out; }
+                            animate height { duration: 160ms; easing: ease-out; }
+                        }
+
+                        Text {
+                            width: parent.width;
+                            y: root.review-eval-ratio >= 0.5 ? parent.height - 15px : 3px;
+                            text: root.review-eval-label;
+                            color: root.review-eval-ratio >= 0.5 ? #18181b : #f4f4f5;
+                            font-size: 8.5px;
+                            font-weight: 800;
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                review-board := ChessBoard {
+                    align-left: root.show-eval-bar;
+                    max-board-size: root.board-max-size;
+                    pieces: root.review-board-pieces;
+                    selected-square: root.review-selected-square;
+                    last-move-from: root.review-last-move-from;
+                    last-move-to: root.review-last-move-to;
+                    legal-targets: root.review-legal-targets;
+                    best-arrow-commands: root.show-review-arrows ? root.review-best-arrow : "";
+                    played-arrow-commands: root.show-review-arrows ? root.review-played-arrow : "";
+                    hint-square: root.review-hint-square;
+                    hint-arrow-commands: root.review-hint-arrow;
+                    anim-piece: root.review-anim-piece;
+                    anim-from: root.review-anim-from;
+                    anim-to: root.review-anim-to;
+                    anim-progress: root.review-anim-progress;
+                    anim-rook-piece: root.review-anim-rook-piece;
+                    anim-rook-from: root.review-anim-rook-from;
+                    anim-rook-to: root.review-anim-rook-to;
+                    flipped: root.review-board-flipped;
+                    interactive: (root.retry-mistake-active && !root.retry-mistake-wrong-attempt) || root.review-explore-enabled;
+                    show-promotion: root.review-promotion-open;
+                    promotion-white: root.promotion-is-white;
+                    board-theme: root.board-theme;
+                    piece-set: root.piece-set;
+                    square-clicked(index) => { root.review-click-square(index); }
+                    promotion-selected(piece) => { root.review-choose-promotion(piece); }
+                }
+            }
+
+            // Bottom Player Captured Material Strip
+            Rectangle {
+                height: 26px;
+                background: #181a22;
+                border-radius: 6px;
+                border-color: #272a36;
+                border-width: 1px;
+
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 7px;
+
+                    VerticalLayout {
+                        width: 9px;
+                        alignment: center;
+                        Rectangle {
+                            width: 9px;
+                            height: 9px;
+                            border-radius: 2.5px;
+                            background: root.review-board-flipped ? #27272a : #f4f4f5;
+                            border-width: 1px;
+                            border-color: root.review-board-flipped ? #71717a : #a1a1aa;
+                        }
+                    }
+
+                    Text {
+                        text: root.review-board-flipped ? root.review-black-name : root.review-white-name;
+                        color: #d4d4d8;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        CapturedPiecesStrip {
+                            pieces: root.review-board-flipped ? root.review-captured-by-black : root.review-captured-by-white;
+                            material-adv: root.review-board-flipped ? root.review-black-material-adv : root.review-white-material-adv;
+                            piece-set: root.piece-set;
+                            icon-size: 15px;
+                        }
+                    }
+                }
+            }
+
+            // Continuous Chess.com-Style Evaluation Area & Line Graph (full-width, key-move icons + hover tooltip)
+            if (root.selected-game-eval-area != "") : graph-wrap := Rectangle {
+                height: 54px;
+                background: #00000000;
+
+                property <int> ply-count: root.selected-game-eval-heights.length;
+                property <float> cursor-x-ratio: ply-count <= 1 || root.selected-move-index <= 0
+                    ? 0.0
+                    : min(1.0, root.selected-move-index / (ply-count - 1));
+                property <float> cursor-y-ratio: (root.selected-move-index >= 0 && root.selected-move-index < ply-count)
+                    ? clamp(1.0 - root.selected-game-eval-heights[root.selected-move-index], 0.02, 0.98)
+                    : 0.5;
+                property <int> hovered-marker-idx: -1;
+
+                // Clipped graph canvas (edge-to-edge full width at every board size!)
+                Rectangle {
+                    width: 100%;
+                    height: 100%;
+                    background: #1b1f29;
+                    border-radius: 6px;
+                    border-color: #2f3542;
+                    border-width: 1px;
+                    clip: true;
+
+                    // Continuous filled advantage area (ImageFit.fill eliminates aspect-ratio letterboxing!)
+                    Path {
+                        width: 100%;
+                        height: 100%;
+                        viewbox-width: 1000;
+                        viewbox-height: 100;
+                        fit: ImageFit.fill;
+                        fill: #e6ecf2f2;
+                        commands: root.selected-game-eval-area;
+                    }
+
+                    // 50% equal evaluation midline
+                    Rectangle {
+                        x: 0px;
+                        y: parent.height / 2;
+                        width: parent.width;
+                        height: 1px;
+                        background: #64748bcc;
+                    }
+
+                    // Continuous crisp evaluation curve line
+                    Path {
+                        width: 100%;
+                        height: 100%;
+                        viewbox-width: 1000;
+                        viewbox-height: 100;
+                        fit: ImageFit.fill;
+                        stroke: #ffffff;
+                        stroke-width: 1.6px;
+                        commands: root.selected-game-eval-line;
+                    }
+
+                    // Golden playhead cursor + marker dot at selected move
+                    if (root.selected-move-index >= 0) : Rectangle {
+                        x: max(0px, min(parent.width - 2px, parent.width * graph-wrap.cursor-x-ratio - 1px));
+                        y: 0px;
+                        width: 2px;
+                        height: parent.height;
+                        background: #facc15cc;
+                    }
+                    if (root.selected-move-index >= 0) : Rectangle {
+                        x: max(0px, min(parent.width - 7px, parent.width * graph-wrap.cursor-x-ratio - 3.5px));
+                        y: max(0px, min(parent.height - 7px, parent.height * graph-wrap.cursor-y-ratio - 3.5px));
+                        width: 7px;
+                        height: 7px;
+                        border-radius: 3.5px;
+                        background: #facc15;
+                        border-width: 1px;
+                        border-color: #18181b;
+                    }
+
+                    // Click or drag-scrub anywhere on the continuous curve
+                    graph-touch := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.focus-requested();
+                            if (graph-wrap.ply-count > 0 && self.width > 0px) {
+                                root.select-game-move(
+                                    max(0, min(graph-wrap.ply-count - 1, round((self.mouse-x / self.width) * (graph-wrap.ply-count - 1))))
+                                );
+                            }
+                        }
+                        moved => {
+                            if (self.pressed && graph-wrap.ply-count > 0 && self.width > 0px) {
+                                root.select-game-move(
+                                    max(0, min(graph-wrap.ply-count - 1, round((self.mouse-x / self.width) * (graph-wrap.ply-count - 1))))
+                                );
+                            }
+                        }
+                    }
+
+                    // Tiny Chess.com-style key-move icons directly on the curve (clickable + hover tooltip)
+                    for marker[m-idx] in root.selected-game-graph-markers : Rectangle {
+                        x: max(1px, min(parent.width - 16px, parent.width * marker.x-ratio - 7.5px));
+                        y: max(1px, min(parent.height - 16px, parent.height * marker.y-ratio - 7.5px));
+                        width: 15px;
+                        height: 15px;
+                        border-radius: 7.5px;
+                        background: graph-wrap.hovered-marker-idx == m-idx ? #facc15 : #111318dd;
+
+                        MoveRatingIcon {
+                            x: 1px;
+                            y: 1px;
+                            rating: marker.rating;
+                            icon-size: 13px;
+                        }
+
+                        marker-touch := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => {
+                                root.focus-requested();
+                                root.select-game-move(marker.ply-index);
+                            }
+                            changed has-hover => {
+                                if (self.has-hover) {
+                                    graph-wrap.hovered-marker-idx = m-idx;
+                                } else if (graph-wrap.hovered-marker-idx == m-idx) {
+                                    graph-wrap.hovered-marker-idx = -1;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Floating hover tooltip above the graph when mousing over a key-move icon
+                if (graph-wrap.hovered-marker-idx >= 0 && graph-wrap.hovered-marker-idx < root.selected-game-graph-markers.length) : tooltip-box := Rectangle {
+                    property <EvalGraphMarker> hm: root.selected-game-graph-markers[graph-wrap.hovered-marker-idx];
+                    height: 24px;
+                    width: tip-row.preferred-width;
+                    x: max(2px, min(parent.width - self.width - 2px, parent.width * hm.x-ratio - self.width / 2));
+                    y: -28px;
+                    background: #0f1117f2;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: hm.rating == "Brilliant" ? #1baca6 :
+                                  hm.rating == "Great" ? #4a88cf :
+                                  hm.rating == "Miss" ? #d9a426 :
+                                  hm.rating == "Mistake" ? #e68a2e : #ca3431;
+
+                    tip-row := HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 8px;
+                        spacing: 5px;
+                        alignment: center;
+                        VerticalLayout {
+                            width: 13px;
+                            alignment: center;
+                            MoveRatingIcon {
+                                rating: hm.rating;
+                                icon-size: 13px;
+                            }
+                        }
+                        Text {
+                            text: hm.move-label + " · " + hm.rating + (hm.eval-text != "" ? " (" + hm.eval-text + ")" : "");
+                            color: #f8fafc;
+                            font-size: 10.5px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Compact SVG Icon Transport & Action Bar (single tidy row, compact Key Move button)
+            HorizontalLayout {
+                spacing: 5px;
+                alignment: start;
+
+                IconButton {
+                    icon: @image-url("icons/first.svg");
+                    enabled: root.selected-move-index >= 0;
+                    clicked => {
+                        root.focus-requested();
+                        root.select-game-move(-1);
+                    }
+                }
+                IconButton {
+                    icon: @image-url("icons/prev.svg");
+                    enabled: root.selected-move-index >= 0;
+                    clicked => {
+                        root.focus-requested();
+                        root.select-game-move(root.selected-move-index - 1);
+                    }
+                }
+                IconButton {
+                    icon: @image-url("icons/next.svg");
+                    enabled: root.selected-move-index + 1 < root.selected-game-moves.length;
+                    clicked => {
+                        root.focus-requested();
+                        root.select-game-move(root.selected-move-index + 1);
+                    }
+                }
+                IconButton {
+                    icon: @image-url("icons/last.svg");
+                    enabled: root.selected-game-moves.length > 0 && root.selected-move-index + 1 < root.selected-game-moves.length;
+                    clicked => {
+                        root.focus-requested();
+                        root.select-game-move(root.selected-game-moves.length - 1);
+                    }
+                }
+
+                // Compact Key Move fast-forward button (no longer stretching across the whole bar!)
+                IconButton {
+                    icon: @image-url("icons/key_move.svg");
+                    label: "Key";
+                    accent: true;
+                    enabled: root.selected-game-moves.length > 0;
+                    clicked => {
+                        root.focus-requested();
+                        root.review-next-key-move();
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                IconButton {
+                    icon: @image-url("icons/flip.svg");
+                    clicked => {
+                        root.focus-requested();
+                        root.review-toggle-flip();
+                    }
+                }
+                IconButton {
+                    icon: @image-url("icons/arrows.svg");
+                    accent: root.show-review-arrows;
+                    clicked => {
+                        root.focus-requested();
+                        root.toggle-show-review-arrows();
+                    }
+                }
+                if (!root.retry-mistake-active) : IconButton {
+                    icon: @image-url("icons/retry.svg");
+                    label: "Retry";
+                    clicked => {
+                        root.focus-requested();
+                        root.review-start-retry-mistakes();
+                    }
+                }
+                if (!root.retry-mistake-active) : Rectangle {
+                    height: 30px;
+                    horizontal-stretch: 0;
+                    width: fix-opp-lbl.preferred-width + 16px;
+                    border-radius: 6px;
+                    border-width: 1px;
+                    border-color: fix-opp-area.has-hover ? #4b5563 : #2f3542;
+                    background: fix-opp-area.pressed ? #374151
+                        : fix-opp-area.has-hover ? #282e3b : #1d212b;
+                    animate background { duration: 100ms; }
+
+                    fix-opp-area := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => {
+                            root.focus-requested();
+                            root.review-start-retry-opponent();
+                        }
+                    }
+
+                    fix-opp-lbl := Text {
+                        text: "Fix Opp";
+                        color: #e4e4e7;
+                        font-size: 11px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                if (root.retry-mistake-active && root.retry-mistake-wrong-attempt) : IconButton {
+                    icon: @image-url("icons/retry.svg");
+                    label: "Try Again";
+                    accent: true;
+                    clicked => {
+                        root.focus-requested();
+                        root.review-retry-try-again();
+                    }
+                }
+                if (root.retry-mistake-active && root.hints-enabled) : IconButton {
+                    icon: @image-url("icons/hint.svg");
+                    label: "Hint";
+                    accent: !root.retry-mistake-wrong-attempt;
+                    clicked => {
+                        root.focus-requested();
+                        root.review-request-hint();
+                    }
+                }
+                if (root.retry-mistake-active) : Button {
+                    text: "Next";
+                    height: 30px;
+                    clicked => { root.review-next-mistake(); }
+                }
+                if (root.retry-mistake-active) : Button {
+                    text: "Exit";
+                    height: 30px;
+                    clicked => { root.review-exit-retry(); }
+                }
+            }
+
+            if (root.retry-mistake-status != "") : Rectangle {
+                background: root.retry-mistake-wrong-attempt ? #2c1a1d : #27272a;
+                border-radius: 6px;
+                border-color: root.retry-mistake-wrong-attempt ? #ef4444 : #eab308;
+                border-width: 1px;
+                HorizontalLayout {
+                    padding: 7px;
+                    spacing: 8px;
+                    Text {
+                        text: root.retry-mistake-status;
+                        color: #ffffff;
+                        font-size: 12px;
+                        font-weight: 700;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    if (root.retry-mistake-active && root.retry-mistake-wrong-attempt) : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 24px;
+                            width: try-again-banner-lbl.preferred-width + 16px;
+                            border-radius: 5px;
+                            background: try-again-banner-touch.pressed ? #b91c1c
+                                : try-again-banner-touch.has-hover ? #ef4444 : #dc2626;
+                            border-width: 1px;
+                            border-color: #fca5a588;
+                            try-again-banner-touch := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => {
+                                    root.focus-requested();
+                                    root.review-retry-try-again();
+                                }
+                            }
+                            try-again-banner-lbl := Text {
+                                text: "Try Again";
+                                color: #ffffff;
+                                font-size: 11px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    if (root.retry-mistake-active) : VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 18px;
+                            width: retry-side-lbl.preferred-width + 10px;
+                            border-radius: 4px;
+                            background: root.retry-mistake-side-mode == "opponent" ? #7c3aed33 : #eab30826;
+                            border-width: 1px;
+                            border-color: root.retry-mistake-side-mode == "opponent" ? #a78bfa88 : #eab30888;
+                            retry-side-lbl := Text {
+                                text: root.retry-mistake-side-mode == "opponent" ? "OPP" : "MINE";
+                                color: root.retry-mistake-side-mode == "opponent" ? #ddd6fe : #fde047;
+                                font-size: 9.5px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Compact Coach Analysis Card (always visible underneath board)
+            Rectangle {
+                background: #171a21;
+                border-radius: 8px;
+                border-color: root.selected-move-class == "Brilliant" ? #1baca6 :
+                              root.selected-move-class == "Great" ? #4a88cf :
+                              root.selected-move-class == "Best" ? #7cb342 :
+                              root.selected-move-class == "Excellent" ? #2e8b57 :
+                              root.selected-move-class == "Good" ? #607d68 :
+                              root.selected-move-class == "Book" ? #a8845c :
+                              root.selected-move-class == "Blunder" ? #ca3431 :
+                              root.selected-move-class == "Mistake" ? #e68a2e :
+                              root.selected-move-class == "Miss" ? #d9a426 : #2f3542;
+                border-width: 1px;
+
+                VerticalLayout {
+                    padding: 10px;
+                    spacing: 4px;
+                    HorizontalLayout {
+                        alignment: space-between;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            CoachAvatar {
+                                coach-id: root.coach-avatar;
+                                avatar-size: 28px;
+                            }
+                            Text { text: "COACH ANALYSIS"; color: #94a3b8; font-size: 10px; font-weight: 800; vertical-alignment: center; }
+                        }
+                        if (root.selected-move-class != "") : VerticalLayout {
+                            alignment: center;
+                            MoveRatingBadge {
+                                rating: root.selected-move-class;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text { text: "Eval: " + root.selected-move-eval; color: #f8fafc; font-size: 12px; font-weight: 700; overflow: elide; horizontal-stretch: 1; }
+                        Text { text: "Best: " + root.selected-move-best; color: #34d399; font-size: 12px; font-weight: 700; }
+                    }
+                    if (root.selected-move-motif != "") : Text {
+                        text: "Theme: " + root.selected-move-motif;
+                        color: #facc15;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+                    if (root.selected-move-note != "") : Text {
+                        text: root.selected-move-note;
+                        color: #e2e8f0;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+
+                    // Coach Action Row: Show Follow-Up + Progressive Coach Hint
+                    if ((root.review-followup-available && !root.review-followup-active)
+                        || (root.hints-enabled && root.selected-move-index >= 0 && !root.review-followup-active)) : HorizontalLayout {
+                        spacing: 6px;
+                        padding-top: 3px;
+                        alignment: start;
+
+                        if (root.review-followup-available && !root.review-followup-active) : IconButton {
+                            icon: @image-url("icons/followup.svg");
+                            label: "Show Follow-Up";
+                            accent: true;
+                            clicked => {
+                                root.focus-requested();
+                                root.review-show-followup();
+                            }
+                        }
+
+                        if (root.hints-enabled && root.selected-move-index >= 0 && !root.review-followup-active) : IconButton {
+                            icon: @image-url("icons/hint.svg");
+                            label: root.review-hint-level == 0 ? "Hint"
+                                : root.review-hint-level == 1 ? "Hint 2/3"
+                                : root.review-hint-level == 2 ? "Hint 3/3"
+                                : "Shown";
+                            accent: root.review-hint-level > 0;
+                            clicked => {
+                                root.focus-requested();
+                                root.review-request-hint();
+                            }
+                        }
+                    }
+
+                    // Warm-Amber Progressive Coach Hint Box
+                    if (root.review-hint-text != "") : Rectangle {
+                        background: #eab3081a;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #eab30866;
+
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            padding-top: 6px;
+                            padding-bottom: 6px;
+                            spacing: 7px;
+
+                            VerticalLayout {
+                                width: 14px;
+                                alignment: start;
+                                padding-top: 1px;
+                                Image {
+                                    width: 14px;
+                                    height: 14px;
+                                    source: @image-url("icons/hint.svg");
+                                    image-fit: contain;
+                                }
+                            }
+
+                            Text {
+                                text: root.review-hint-text;
+                                color: #fef08a;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                                horizontal-stretch: 1;
+                            }
+                        }
+                    }
+
+                    // Follow-Up Explorer Bar (stepper for engine refutation / continuation line)
+                    if (root.review-followup-active) : Rectangle {
+                        background: #1d2230;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #eab30888;
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                alignment: space-between;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    alignment: start;
+                                    horizontal-stretch: 1;
+
+                                    VerticalLayout {
+                                        width: 14px;
+                                        alignment: center;
+                                        Image {
+                                            width: 14px;
+                                            height: 14px;
+                                            source: @image-url("icons/followup.svg");
+                                            image-fit: contain;
+                                        }
+                                    }
+
+                                    Text {
+                                        text: root.review-followup-title != "" ? root.review-followup-title : "Best Follow-Up";
+                                        color: #fde047;
+                                        font-size: 11px;
+                                        font-weight: 800;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                        vertical-alignment: center;
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    alignment: center;
+
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 22px;
+                                        border-radius: 5px;
+                                        background: fu-prev.pressed ? #374151 : fu-prev.has-hover ? #2b3245 : #141720;
+                                        border-width: 1px;
+                                        border-color: fu-prev.has-hover ? #eab30888 : #333a4d;
+
+                                        fu-prev := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                root.focus-requested();
+                                                root.review-followup-prev();
+                                            }
+                                        }
+
+                                        Image {
+                                            width: 12px;
+                                            height: 12px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            source: @image-url("icons/prev.svg");
+                                            image-fit: contain;
+                                            colorize: fu-prev.has-hover ? #fde047 : #f4f4f5;
+                                        }
+                                    }
+
+                                    if (root.review-followup-step-label != "") : Rectangle {
+                                        height: 22px;
+                                        width: fu-step-txt.preferred-width + 10px;
+                                        border-radius: 5px;
+                                        background: #11131a;
+                                        border-width: 1px;
+                                        border-color: #2b3040;
+
+                                        fu-step-txt := Text {
+                                            text: root.review-followup-step-label;
+                                            color: #cbd5e1;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        width: 24px;
+                                        height: 22px;
+                                        border-radius: 5px;
+                                        background: fu-next.pressed ? #374151 : fu-next.has-hover ? #2b3245 : #141720;
+                                        border-width: 1px;
+                                        border-color: fu-next.has-hover ? #eab30888 : #333a4d;
+
+                                        fu-next := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                root.focus-requested();
+                                                root.review-followup-next();
+                                            }
+                                        }
+
+                                        Image {
+                                            width: 12px;
+                                            height: 12px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            source: @image-url("icons/next.svg");
+                                            image-fit: contain;
+                                            colorize: fu-next.has-hover ? #fde047 : #f4f4f5;
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        height: 22px;
+                                        width: 24px;
+                                        border-radius: 5px;
+                                        background: fu-back.pressed ? #a1620755 : fu-back.has-hover ? #eab30833 : #eab3081f;
+                                        border-width: 1px;
+                                        border-color: #eab30888;
+
+                                        fu-back := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                root.focus-requested();
+                                                root.review-followup-exit();
+                                            }
+                                        }
+
+                                        Image {
+                                            width: 12px;
+                                            height: 12px;
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                            source: @image-url("icons/close.svg");
+                                            image-fit: contain;
+                                            colorize: #fde047;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if (root.review-followup-line != "") : Text {
+                                text: root.review-followup-line;
+                                color: #e2e8f0;
+                                font-size: 11.5px;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (root.review-in-sideline) : Rectangle {
+                background: #27272a;
+                border-radius: 6px;
+                border-color: Theme.warn;
+                border-width: 1px;
+                height: 36px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    Text {
+                        text: root.review-sideline-text == "" ? "Exploring a sideline" : root.review-sideline-text;
+                        color: #fbbf24;
+                        font-size: 11px;
+                        font-weight: 700;
+                        overflow: elide;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Button {
+                        text: "Back to game";
+                        clicked => { root.review-sideline-reset(); }
+                    }
+                }
+            }
+
+            LiveAnalysisPanel {
+                lines: root.live-lines;
+                status: root.live-status;
+                enabled <=> root.review-explore-enabled;
+                toggled(on) => { root.review-explore-toggled(on); }
+                line-clicked(uci) => { root.live-line-clicked(uci); }
+            }
+        }
+
+        // Move Timeline (Right Column)
+        VerticalLayout {
+            min-width: 256px;
+            max-width: 360px;
+            horizontal-stretch: 1;
+            spacing: 8px;
+
+            Text {
+                text: root.selected-game-title;
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 700;
+                height: 20px;
+                overflow: elide;
+            }
+
+            // Players Summary Card (White & Black Accuracy + Estimated Elo)
+            Rectangle {
+                background: #171a21;
+                border-radius: 8px;
+                border-color: #272a33;
+                border-width: 1px;
+
+                HorizontalLayout {
+                    padding: 8px;
+                    spacing: 8px;
+
+                    // White Player Half
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: #1f232e;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #2e3342;
+
+                        VerticalLayout {
+                            padding: 7px;
+                            spacing: 5px;
+
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+                                VerticalLayout {
+                                    width: 10px;
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        border-radius: 2px;
+                                        background: #f4f4f5;
+                                        border-width: 1px;
+                                        border-color: #a1a1aa;
+                                    }
+                                }
+                                Text {
+                                    text: root.review-white-name != "" ? root.review-white-name : "White";
+                                    color: #e4e4e7;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                text: root.review-white-accuracy;
+                                color: #ffffff;
+                                font-size: 16px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                            }
+
+                            Rectangle {
+                                height: 18px;
+                                border-radius: 4px;
+                                background: #eab3081f;
+                                border-width: 1px;
+                                border-color: #eab30866;
+
+                                Text {
+                                    text: "Elo: " + root.review-white-elo;
+                                    color: #fde047;
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+
+                    // Black Player Half
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        background: #1f232e;
+                        border-radius: 6px;
+                        border-width: 1px;
+                        border-color: #2e3342;
+
+                        VerticalLayout {
+                            padding: 7px;
+                            spacing: 5px;
+
+                            HorizontalLayout {
+                                spacing: 5px;
+                                alignment: start;
+                                VerticalLayout {
+                                    width: 10px;
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 10px;
+                                        height: 10px;
+                                        border-radius: 2px;
+                                        background: #18181b;
+                                        border-width: 1px;
+                                        border-color: #52525b;
+                                    }
+                                }
+                                Text {
+                                    text: root.review-black-name != "" ? root.review-black-name : "Black";
+                                    color: #e4e4e7;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                text: root.review-black-accuracy;
+                                color: #ffffff;
+                                font-size: 16px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                            }
+
+                            Rectangle {
+                                height: 18px;
+                                border-radius: 4px;
+                                background: #272c3a;
+                                border-width: 1px;
+                                border-color: #475569;
+
+                                Text {
+                                    text: "Elo: " + root.review-black-elo;
+                                    color: #e2e8f0;
+                                    font-size: 10px;
+                                    font-weight: 800;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 6px;
+                Button {
+                    text: "Quick";
+                    enabled: root.selected-game-id != "";
+                    horizontal-stretch: 1;
+                    clicked => { root.analyze-selected-game(); }
+                }
+                Button {
+                    text: "Deep (D" + root.deep-review-depth + ")";
+                    primary: true;
+                    enabled: root.selected-game-id != "";
+                    horizontal-stretch: 1;
+                    clicked => { root.deep-analyze-selected-game(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                height: 22px;
+                Text {
+                    text: "Depth:";
+                    color: #71717a;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                for d in [16, 18, 20, 22, 24] : Rectangle {
+                    horizontal-stretch: 1;
+                    border-radius: 4px;
+                    background: root.deep-review-depth == d ? #2d3748 : #1b1e26;
+                    border-width: 1px;
+                    border-color: root.deep-review-depth == d ? #eab308 : #2b2f3a;
+                    TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.set-deep-review-depth(d); }
+                    }
+                    Text {
+                        text: "D" + d;
+                        color: root.deep-review-depth == d ? #fde047 : #94a3b8;
+                        font-size: 10px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            Text { text: root.review-status; color: #94a3b8; font-size: 11px; wrap: word-wrap; }
+            if (root.engine-notice != "") : Text { text: root.engine-notice; color: #f59e0b; font-size: 11px; wrap: word-wrap; }
+
+            // Chess.com-style Two-Column Move Table
+            Rectangle {
+                background: #171a21;
+                border-radius: 8px;
+                border-color: #272a33;
+                border-width: 1px;
+                vertical-stretch: 1;
+                clip: true;
+
+                VerticalLayout {
+                    spacing: 0px;
+
+                    // Column Header Row
+                    Rectangle {
+                        height: 26px;
+                        background: #1e222c;
+
+                        HorizontalLayout {
+                            padding-left: 6px;
+                            padding-right: 10px;
+                            spacing: 4px;
+
+                            Text {
+                                width: 26px;
+                                text: "#";
+                                color: #71717a;
+                                font-size: 10.5px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "White";
+                                color: #a1a1aa;
+                                font-size: 10.5px;
+                                font-weight: 800;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                text: "Black";
+                                color: #a1a1aa;
+                                font-size: 10.5px;
+                                font-weight: 800;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        height: 1px;
+                        background: #272a33;
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+                        horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+
+                        VerticalLayout {
+                            padding-left: 4px;
+                            padding-right: 4px;
+                            padding-top: 4px;
+                            padding-bottom: 4px;
+                            spacing: 2px;
+                            alignment: start;
+
+                            for pair[row-idx] in root.selected-game-move-pairs: Rectangle {
+                                height: 30px;
+                                border-radius: 5px;
+                                background: mod(row-idx, 2) == 0 ? #1c202a : #171a21;
+
+                                HorizontalLayout {
+                                    padding-left: 2px;
+                                    padding-right: 2px;
+                                    padding-top: 2px;
+                                    padding-bottom: 2px;
+                                    spacing: 4px;
+
+                                    Text {
+                                        width: 26px;
+                                        text: pair.move-num + ".";
+                                        color: #71717a;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+
+                                    // White Move Cell
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 4px;
+                                        background: root.selected-move-index == pair.white-ply
+                                            ? #343b4e
+                                            : (white-touch.has-hover ? #262b38 : #00000000);
+                                        border-width: root.selected-move-index == pair.white-ply ? 1px : 0px;
+                                        border-color: #eab30899;
+
+                                        white-touch := TouchArea {
+                                            mouse-cursor: MouseCursor.pointer;
+                                            clicked => {
+                                                root.focus-requested();
+                                                root.select-game-move(pair.white-ply);
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: 6px;
+                                            padding-right: 5px;
+                                            spacing: 4px;
+                                            alignment: space-between;
+
+                                            Text {
+                                                text: pair.white-san;
+                                                color: root.selected-move-index == pair.white-ply ? #fde047 : #f4f4f5;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+
+                                            if (pair.white-class != "") : VerticalLayout {
+                                                width: 13px;
+                                                alignment: center;
+                                                MoveRatingIcon {
+                                                    rating: pair.white-class;
+                                                    icon-size: 13px;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // Black Move Cell
+                                    Rectangle {
+                                        horizontal-stretch: 1;
+                                        border-radius: 4px;
+                                        background: (pair.black-ply >= 0 && root.selected-move-index == pair.black-ply)
+                                            ? #343b4e
+                                            : (pair.black-ply >= 0 && black-touch.has-hover ? #262b38 : #00000000);
+                                        border-width: (pair.black-ply >= 0 && root.selected-move-index == pair.black-ply) ? 1px : 0px;
+                                        border-color: #eab30899;
+
+                                        black-touch := TouchArea {
+                                            enabled: pair.black-ply >= 0;
+                                            mouse-cursor: pair.black-ply >= 0 ? MouseCursor.pointer : MouseCursor.default;
+                                            clicked => {
+                                                if (pair.black-ply >= 0) {
+                                                    root.focus-requested();
+                                                    root.select-game-move(pair.black-ply);
+                                                }
+                                            }
+                                        }
+
+                                        HorizontalLayout {
+                                            padding-left: 6px;
+                                            padding-right: 5px;
+                                            spacing: 4px;
+                                            alignment: space-between;
+
+                                            Text {
+                                                text: pair.black-san;
+                                                color: (pair.black-ply >= 0 && root.selected-move-index == pair.black-ply) ? #fde047 : #f4f4f5;
+                                                font-size: 12px;
+                                                font-weight: 700;
+                                                overflow: elide;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+
+                                            if (pair.black-class != "") : VerticalLayout {
+                                                width: 13px;
+                                                alignment: center;
+                                                MoveRatingIcon {
+                                                    rating: pair.black-class;
+                                                    icon-size: 13px;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (root.selected-game-id == "") : VerticalLayout {
+        horizontal-stretch: 1;
+        alignment: center;
+        Text {
+            text: "Select a game from the list to review move evaluations.";
+            color: #a1a1aa;
+            font-size: 14px;
+            horizontal-alignment: center;
+        }
+    }
+}

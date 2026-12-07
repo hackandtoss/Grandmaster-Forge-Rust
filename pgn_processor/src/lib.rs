@@ -23,12 +23,10 @@ pub struct MistakeEvent {
 }
 
 pub fn parse_pgn(text: &str) -> ParsedGame {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let headers = parse_headers(text);
-    let moves = parse_san_moves(text);
-    let result = headers
-        .get("Result")
-        .cloned()
-        .or_else(|| parse_result_token(text));
+    let (moves, result_token) = parse_san_moves_and_result(text);
+    let result = headers.get("Result").cloned().or(result_token);
 
     ParsedGame {
         headers,
@@ -41,38 +39,104 @@ pub fn first_critical_mistake(moves: &[String], losses: &[i32]) -> Option<Mistak
     let idx = losses
         .iter()
         .position(|loss| classify_centipawn_loss(*loss).is_some())?;
-    let class = classify_centipawn_loss(losses[idx])?;
+    let loss = *losses.get(idx)?;
+    let class = classify_centipawn_loss(loss)?;
     let played_move = moves.get(idx)?.clone();
 
     Some(MistakeEvent {
         ply: idx as u32 + 1,
         played_move,
-        centipawn_loss: losses[idx],
+        centipawn_loss: loss,
         class,
     })
 }
 
 pub fn game_to_fen_and_uci(moves: &[String]) -> Result<Vec<(String, String)>, String> {
-    use shakmaty::{san::San, uci::Uci, Chess, Position};
-    let mut pos = Chess::default();
+    game_to_fen_and_uci_from_fen(moves, None)
+}
+
+pub fn game_to_fen_and_uci_from_fen(
+    moves: &[String],
+    start_fen: Option<&str>,
+) -> Result<Vec<(String, String)>, String> {
+    use shakmaty::{san::San, uci::Uci, CastlingMode, Chess, EnPassantMode, Position};
+    let mut pos = match start_fen {
+        Some(fen_str) => {
+            let parsed: shakmaty::fen::Fen = fen_str
+                .parse()
+                .map_err(|e| format!("invalid starting FEN '{fen_str}': {e}"))?;
+            parsed
+                .into_position(CastlingMode::Standard)
+                .map_err(|e| format!("illegal starting FEN '{fen_str}': {e}"))?
+        }
+        None => Chess::default(),
+    };
     let mut result = Vec::new();
     for san_str in moves {
         let fen_before =
-            shakmaty::fen::Fen::from_position(pos.clone(), shakmaty::EnPassantMode::Always)
-                .to_string();
-        let san: San = san_str
+            shakmaty::fen::Fen::from_position(pos.clone(), EnPassantMode::Legal).to_string();
+        let normalized = normalize_castling_san(san_str);
+        let san: San = normalized
             .parse()
             .map_err(|e| format!("invalid SAN move '{san_str}': {e}"))?;
         let m = san
             .to_move(&pos)
             .map_err(|e| format!("illegal move '{san_str}' in pos {fen_before}: {e}"))?;
-        let uci_move = Uci::from_move(&m, shakmaty::CastlingMode::Standard).to_string();
+        let uci_move = Uci::from_move(&m, CastlingMode::Standard).to_string();
         pos = pos
             .play(&m)
             .map_err(|e| format!("failed to play move '{san_str}' in pos {fen_before}: {e}"))?;
         result.push((fen_before, uci_move));
     }
     Ok(result)
+}
+
+fn normalize_castling_san(san: &str) -> String {
+    if let Some(rest) = san.strip_prefix("0-0-0") {
+        format!("O-O-O{rest}")
+    } else if let Some(rest) = san.strip_prefix("0-0") {
+        format!("O-O{rest}")
+    } else {
+        san.to_string()
+    }
+}
+
+fn clean_movetext_token(raw: &str) -> Option<String> {
+    let t = raw.trim_end_matches(['?', '!']);
+    if t.is_empty()
+        || t.starts_with('$')
+        || is_result_token(t)
+        || t == "..."
+        || t.eq_ignore_ascii_case("e.p.")
+    {
+        return None;
+    }
+    // Preserve spaced zero-castling (`0-0`, `0-0-0`, `0-0+`, etc.) before stripping move numbers.
+    let stripped = if t.starts_with("0-0") {
+        t
+    } else {
+        let after_digits = t.trim_start_matches(|c: char| c.is_ascii_digit());
+        if after_digits.len() != t.len() {
+            if after_digits.starts_with('.') {
+                after_digits.trim_start_matches('.')
+            } else if after_digits.is_empty() {
+                return None;
+            } else {
+                t
+            }
+        } else if let Some(rest) = t.strip_prefix("...") {
+            rest
+        } else {
+            t
+        }
+    };
+    if stripped.is_empty()
+        || stripped == "..."
+        || stripped.chars().all(|c| c.is_ascii_digit() || c == '.')
+    {
+        return None;
+    }
+    Some(normalize_castling_san(stripped))
 }
 
 pub fn classify_centipawn_loss(loss: i32) -> Option<MistakeClass> {
@@ -87,74 +151,128 @@ pub fn classify_centipawn_loss(loss: i32) -> Option<MistakeClass> {
     }
 }
 
+fn unescape_pgn_value(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            if let Some(next) = chars.next() {
+                out.push(next);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
 fn parse_headers(text: &str) -> HashMap<String, String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut headers = HashMap::new();
     for line in text.lines() {
         let trimmed = line.trim();
-        if !trimmed.starts_with('[') || !trimmed.ends_with(']') {
+        if trimmed.is_empty() || trimmed.starts_with(';') || trimmed.starts_with('%') {
             continue;
+        }
+        if !trimmed.starts_with('[') || !trimmed.ends_with(']') {
+            // Movetext has started; do not scan comments or later text for fake tags.
+            break;
         }
 
         let body = trimmed.trim_start_matches('[').trim_end_matches(']');
-        let mut split = body.splitn(2, ' ');
+        let mut split = body.splitn(2, char::is_whitespace);
         let key = split.next().unwrap_or_default().trim();
-        let value = split.next().unwrap_or_default().trim().trim_matches('"');
+        let rest = split.next().unwrap_or_default().trim();
+        let value = rest
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .map(unescape_pgn_value)
+            .unwrap_or_else(|| rest.trim_matches('"').to_string());
 
-        if !key.is_empty() {
-            headers.insert(key.to_string(), value.to_string());
+        if !key.is_empty() && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            headers.insert(key.to_string(), value);
         }
     }
     headers
 }
 
-fn parse_san_moves(text: &str) -> Vec<String> {
-    let mut in_tag = false;
-    let mut in_comment = false;
-    let mut in_variation = 0usize;
-    let mut current = String::new();
-    let mut body = String::new();
+fn strip_leading_headers(text: &str) -> &str {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut offset = 0usize;
+    let bytes = text.as_bytes();
+    while offset < bytes.len() {
+        let Some(rest) = text.get(offset..) else {
+            break;
+        };
+        let line_end = rest.find('\n').map(|i| offset + i + 1).unwrap_or(bytes.len());
+        let trimmed = text.get(offset..line_end).unwrap_or("").trim();
+        if trimmed.is_empty()
+            || trimmed.starts_with(';')
+            || trimmed.starts_with('%')
+            || (trimmed.starts_with('[') && trimmed.ends_with(']'))
+        {
+            offset = line_end;
+        } else {
+            break;
+        }
+    }
+    text.get(offset..).unwrap_or("")
+}
 
-    for ch in text.chars() {
+fn parse_san_moves_and_result(text: &str) -> (Vec<String>, Option<String>) {
+    let movetext = strip_leading_headers(text);
+    let mut body = String::with_capacity(movetext.len());
+    let mut chars = movetext.chars();
+    let mut variation_depth = 0usize;
+
+    while let Some(ch) = chars.next() {
         match ch {
-            '[' => in_tag = true,
-            ']' if in_tag => {
-                in_tag = false;
-                continue;
+            '{' => {
+                body.push(' ');
+                for c in chars.by_ref() {
+                    if c == '}' {
+                        break;
+                    }
+                }
             }
-            '{' => in_comment = true,
-            '}' if in_comment => {
-                in_comment = false;
-                continue;
+            ';' => {
+                body.push(' ');
+                for c in chars.by_ref() {
+                    if c == '\n' {
+                        break;
+                    }
+                }
             }
-            '(' => in_variation += 1,
-            ')' if in_variation > 0 => {
-                in_variation -= 1;
-                continue;
+            '(' => {
+                body.push(' ');
+                variation_depth += 1;
+            }
+            ')' => {
+                body.push(' ');
+                variation_depth = variation_depth.saturating_sub(1);
+            }
+            _ if variation_depth == 0 => {
+                body.push(ch);
             }
             _ => {}
         }
-
-        if in_tag || in_comment || in_variation > 0 {
-            continue;
-        }
-
-        body.push(ch);
     }
 
     let mut moves = Vec::new();
-    for token in body.split_whitespace() {
-        if token.contains('.') || is_result_token(token) {
+    let mut result = None;
+    for raw in body.split_whitespace() {
+        if is_result_token(raw) {
+            if result.is_none() {
+                result = Some(raw.to_string());
+            }
             continue;
         }
-
-        current.clear();
-        current.push_str(token.trim());
-        if !current.is_empty() {
-            moves.push(current.clone());
+        if let Some(san) = clean_movetext_token(raw) {
+            moves.push(san);
         }
     }
 
-    moves
+    (moves, result)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,9 +293,11 @@ pub fn position_key(pos: &shakmaty::Chess) -> String {
 
 /// Split a multi-game PGN on [Event headers.
 pub fn split_games(text: &str) -> Vec<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut games: Vec<String> = Vec::new();
     let mut current = String::new();
-    for line in text.lines() {
+    for raw_line in text.lines() {
+        let line = raw_line.strip_prefix('\u{feff}').unwrap_or(raw_line);
         if line.trim_start().starts_with("[Event ") && !current.trim().is_empty() {
             games.push(std::mem::take(&mut current));
         }
@@ -195,22 +315,29 @@ pub fn split_games(text: &str) -> Vec<String> {
 pub fn walk_pgn_variations(text: &str) -> Result<Vec<WalkedMove>, String> {
     use shakmaty::san::San;
     use shakmaty::uci::Uci;
-    use shakmaty::{Chess, Position};
+    use shakmaty::{CastlingMode, Chess, Position};
 
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     if text.trim().is_empty() {
         return Err("empty PGN input".to_string());
     }
 
     let mut out = Vec::new();
     for game_text in split_games(text) {
-        // Movetext = everything that is not a header line.
-        let movetext: String = game_text
-            .lines()
-            .filter(|l| !l.trim_start().starts_with('['))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let headers = parse_headers(&game_text);
+        let movetext = strip_leading_headers(&game_text);
 
-        let mut pos = Chess::default();
+        let mut pos = match headers.get("FEN") {
+            Some(fen_str) => match fen_str
+                .parse::<shakmaty::fen::Fen>()
+                .ok()
+                .and_then(|f| f.into_position(CastlingMode::Standard).ok())
+            {
+                Some(p) => p,
+                None => continue,
+            },
+            None => Chess::default(),
+        };
         let mut prev: Option<Chess> = None;
         // Each '(' pushes (position_to_return_to, prev_at_that_point).
         let mut stack: Vec<(Chess, Option<Chess>)> = Vec::new();
@@ -231,28 +358,19 @@ pub fn walk_pgn_variations(text: &str) -> Result<Vec<WalkedMove>, String> {
             if dead.is_some() {
                 return;
             }
-            let t = raw.trim_end_matches(['?', '!']);
-            if t.is_empty() || t.starts_with('$') || matches!(t, "1-0" | "0-1" | "1/2-1/2" | "*") {
+            let Some(cleaned) = clean_movetext_token(&raw) else {
                 return;
-            }
-            // Strip an unspaced move-number prefix ("1." / "12..." / bare "1") so
-            // tokens like "1.e4" or "12...Nf6" still yield their SAN move.
-            let after_digits = t.trim_start_matches(|c: char| c.is_ascii_digit());
-            let stripped = if after_digits.len() != t.len() {
-                after_digits.trim_start_matches('.')
-            } else {
-                t
             };
-            if stripped.is_empty() || stripped.chars().all(|c| c.is_ascii_digit()) {
-                return;
-            }
-            match stripped.parse::<San>() {
+            match cleaned.parse::<San>() {
                 Ok(san) => match san.to_move(pos) {
                     Ok(m) => {
                         let parent = position_key(pos);
-                        let uci = Uci::from_move(&m, shakmaty::CastlingMode::Standard).to_string();
+                        let uci = Uci::from_move(&m, CastlingMode::Standard).to_string();
                         let san_str = San::from_move(pos, &m).to_string();
-                        let next = pos.clone().play(&m).expect("legal move plays");
+                        let Ok(next) = pos.clone().play(&m) else {
+                            *dead = Some(depth);
+                            return;
+                        };
                         *prev = Some(pos.clone());
                         *pos = next;
                         out.push(WalkedMove {
@@ -364,12 +482,6 @@ fn is_result_token(token: &str) -> bool {
     matches!(token, "1-0" | "0-1" | "1/2-1/2" | "*")
 }
 
-fn parse_result_token(text: &str) -> Option<String> {
-    text.split_whitespace()
-        .find(|token| is_result_token(token))
-        .map(|token| token.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -478,5 +590,65 @@ mod tests {
         assert_eq!(walked.len(), 3);
         let sans: Vec<&str> = walked.iter().map(|w| w.san.as_str()).collect();
         assert_eq!(sans, vec!["e4", "e5", "Nf3"]);
+    }
+
+    #[test]
+    fn game_to_fen_uses_legal_en_passant_matching_position_key() {
+        let moves = vec!["e4".to_string(), "e5".to_string()];
+        let fens = game_to_fen_and_uci(&moves).unwrap();
+        // After 1. e4, no Black pawn can capture en passant, so ep square must be '-'
+        assert_eq!(
+            fens[1].0,
+            "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1"
+        );
+    }
+
+    #[test]
+    fn parse_pgn_handles_bom_clk_comments_nags_unspaced_and_zero_castling() {
+        let pgn = "\u{feff}[Event \"Open (Group A\"]\n\n1.e4! { [%clk 0:05:00]\n[%eval 0.2] } $1 ... e5?? ; line comment\n2.Nf3{no space}Nc6 3.Bc4 Bc5 4.0-0 1-0";
+        let game = parse_pgn(pgn);
+        assert_eq!(game.headers.get("Event"), Some(&"Open (Group A".to_string()));
+        assert_eq!(game.moves, vec!["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O"]);
+        assert_eq!(game.result, Some("1-0".to_string()));
+
+        let walked = walk_pgn_variations(pgn).unwrap();
+        assert_eq!(walked.len(), 7);
+        assert_eq!(walked[6].san, "O-O");
+    }
+
+    #[test]
+    fn respects_custom_fen_header_in_walk_and_convert() {
+        let pgn = "[Event \"Endgame\"]\n[SetUp \"1\"]\n[FEN \"6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1\"]\n\n1. Rd8# 1-0";
+        let game = parse_pgn(pgn);
+        assert_eq!(game.moves, vec!["Rd8#"]);
+        let walked = walk_pgn_variations(pgn).unwrap();
+        assert_eq!(walked.len(), 1);
+        assert_eq!(walked[0].uci, "d1d8");
+        let fens = game_to_fen_and_uci_from_fen(&game.moves, game.headers.get("FEN").map(String::as_str)).unwrap();
+        assert_eq!(fens[0].1, "d1d8");
+    }
+
+    #[test]
+    fn spaced_zero_castling_unspaced_ellipsis_and_comment_brackets() {
+        let pgn = "; leading comment\n[Event \"Castle Test\"]\n[Result \"1-0\"]\n\n\
+            1. e4 ...e5 { commentary\n[Result \"0-1\"]\n} 2. Nf3 Nc6 3. Bc4 Bc5 4. 0-0 d6 5. Nc3 Bd7 6. d3 Qe7 7. Be3 0-0-0 1-0";
+        let game = parse_pgn(pgn);
+        assert_eq!(game.result, Some("1-0".to_string()));
+        assert_eq!(game.headers.get("Result"), Some(&"1-0".to_string()));
+        assert!(game.moves.contains(&"O-O".to_string()));
+        assert!(game.moves.contains(&"O-O-O".to_string()));
+        assert_eq!(game.moves[1], "e5");
+        let walked = walk_pgn_variations(pgn).unwrap();
+        assert_eq!(walked.len(), 14);
+        assert_eq!(walked[6].san, "O-O");
+        assert_eq!(walked[13].san, "O-O-O");
+    }
+
+    #[test]
+    fn split_games_handles_concatenated_boms() {
+        let pgn = "\u{feff}[Event \"G1\"]\n\n1. e4 e5 *\n\u{feff}[Event \"G2\"]\n\n1. d4 d5 *\n";
+        let games = split_games(pgn);
+        assert_eq!(games.len(), 2);
+        assert_eq!(parse_pgn(&games[1]).moves, vec!["d4", "d5"]);
     }
 }

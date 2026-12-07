@@ -11,7 +11,7 @@ pub struct UserSnapshot {
     pub opening_due: u32,
     pub blunder_hotspots: u32,
     pub puzzle_rating: i32,
-    pub has_unreviewed_games: bool,
+    pub unreviewed_games: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,24 +21,33 @@ pub struct NextAction {
 }
 
 pub fn recommend_next_action(snapshot: &UserSnapshot) -> NextAction {
-    if snapshot.has_unreviewed_games {
+    if snapshot.unreviewed_games > 0 {
         return NextAction {
             mode: TrainingMode::ReviewRecentGame,
-            reason: "Review your latest game to generate new improvement lines.".to_string(),
+            reason: format!(
+                "Review {} unanalyzed game(s) to uncover mistakes and generate improvement lines.",
+                snapshot.unreviewed_games
+            ),
         };
     }
 
     if snapshot.blunder_hotspots > 0 {
         return NextAction {
             mode: TrainingMode::BlunderPrevention,
-            reason: "Reinforce known tactical and strategic blunder patterns.".to_string(),
+            reason: format!(
+                "Reinforce {} due mistake-tree correction(s) from your games.",
+                snapshot.blunder_hotspots
+            ),
         };
     }
 
     if snapshot.opening_due > 0 {
         return NextAction {
             mode: TrainingMode::OpeningRepetition,
-            reason: "You have opening lines due for spaced repetition.".to_string(),
+            reason: format!(
+                "You have {} opening move(s) due for FSRS spaced repetition.",
+                snapshot.opening_due
+            ),
         };
     }
 
@@ -51,10 +60,6 @@ pub fn recommend_next_action(snapshot: &UserSnapshot) -> NextAction {
     }
 }
 
-pub fn launch() -> String {
-    "UI shell initialized. Wire this to Iced/Slint app runtime.".to_string()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -65,11 +70,12 @@ mod tests {
             opening_due: 10,
             blunder_hotspots: 2,
             puzzle_rating: 1850,
-            has_unreviewed_games: true,
+            unreviewed_games: 3,
         };
 
         let next = recommend_next_action(&snapshot);
         assert_eq!(next.mode, TrainingMode::ReviewRecentGame);
+        assert!(next.reason.contains("3"));
     }
 
     #[test]
@@ -78,10 +84,36 @@ mod tests {
             opening_due: 0,
             blunder_hotspots: 0,
             puzzle_rating: 2100,
-            has_unreviewed_games: false,
+            unreviewed_games: 0,
         };
 
         let next = recommend_next_action(&snapshot);
         assert_eq!(next.mode, TrainingMode::PuzzleRush);
+    }
+
+    #[test]
+    fn recommends_blunder_prevention_before_opening_repetition() {
+        let snapshot = UserSnapshot {
+            opening_due: 5,
+            blunder_hotspots: 3,
+            puzzle_rating: 1700,
+            unreviewed_games: 0,
+        };
+        let next = recommend_next_action(&snapshot);
+        assert_eq!(next.mode, TrainingMode::BlunderPrevention);
+        assert!(next.reason.contains("3"));
+    }
+
+    #[test]
+    fn recommends_opening_repetition_when_only_openings_due() {
+        let snapshot = UserSnapshot {
+            opening_due: 7,
+            blunder_hotspots: 0,
+            puzzle_rating: 1700,
+            unreviewed_games: 0,
+        };
+        let next = recommend_next_action(&snapshot);
+        assert_eq!(next.mode, TrainingMode::OpeningRepetition);
+        assert!(next.reason.contains("7"));
     }
 }

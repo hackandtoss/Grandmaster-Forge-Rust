@@ -60,13 +60,14 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Deviating from a known position grades every expected my-move edge as a lapse (FSRS Again) and records the deviation; play continues so you can finish the game
 - Resign or reach game-over to get a summary (plies in book, where you left book, deviations due for review — scheduled by FSRS); "Review This Game" hands the game to Game Review for full engine analysis
 
-### Game Review
+### Game Review & Tactical Scrutinizer
 - "Analyze Game" button runs (or re-runs) engine analysis for any stored game — including synced Lichess/Chess.com games, which previously had no analysis path
 - The Review screen shows live analysis status and an explicit warning when only the bundled mock engine is available (no real Stockfish found): evaluations are placeholders until `STOCKFISH_PATH` points at a real engine
-- Import PGN; Stockfish analyses every position in a background thread
-- Centipawn loss per ply, mistake classification (Inaccuracy / Mistake / Blunder)
-- Move timeline with board visualization
-- First critical mistake generates a corrective repertoire line automatically
+- Import PGN (multi-line paste supported); Stockfish analyses every position in a background thread
+- Centipawn loss per ply, Chess.com-style move classification (`Book` / `Brilliant` / `Best` / `Great` / `Excellent` / `Good` / `Miss` / `Mistake` / `Blunder`), plus persisted engine best move
+- Deterministic `shakmaty`-based Tactical Scrutinizer labels non-book mistakes across 7 motifs (`back_rank_weakness`, `fork`, `skewer`, `pin`, `overloaded_defender`, `hanging_piece`, `missed_forcing_move`, or `unclear`) with short geometric coach notes naming exact pieces and squares
+- Move timeline displays SAN notation, post-move board visualization (auto-flipped for Black), Best Continuation, and Tactical Motif / Coach Note
+- Worst user eval drop (>= 60 cp) generates a corrective repertoire tree and attaches a named, drillable line under `Game Mistakes (White/Black)`
 
 ### Mistake Trees
 - Recurring blunders are grouped by the position they occur in, not treated as one-off errors
@@ -83,11 +84,11 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Flags endgame weakness when endgame accuracy < 70%
 - Dashboard shows top training priority
 
-### Tactical Learning Loop (Planned)
-- Engine review finds the positions where the user's evaluation drops
-- A deterministic tactical scrutinizer labels likely motifs such as hanging pieces, pins, forks, skewers, overloaded defenders, and back-rank problems
-- Tactical tags become study metadata for the existing mistake-tree and drill queues
-- Weakness clustering should start with simple counts/rates; add `linfa` only after enough labeled positions exist to justify clustering
+### Tactical Learning Loop
+- Engine review finds the positions where the user's evaluation drops and persists the best move alongside tactical metadata on `positions`
+- The deterministic `tactical.rs` scrutinizer labels motifs (`hanging_piece`, `fork`, `pin`, `skewer`, `overloaded_defender`, `back_rank_weakness`, `missed_forcing_move`, or `unclear`) using `shakmaty` geometry
+- Tactical tags feed directly into Game Review notes, `Game Mistakes` drillable course lines, and the Dashboard's Weakness Focus banner
+- Weakness aggregation uses deterministic counts/rates (motif frequency, clustered move-number mistakes, opening-phase ECO losses, endgame accuracy); `linfa` remains deferred until enough labeled positions exist to justify clustering
 
 ### Lichess Sync
 - Streams up to 50 recent games via Lichess NDJSON API in a background thread
@@ -224,5 +225,5 @@ cargo run --release -p app
 
 ```bash
 cargo test --workspace
-# 89 tests across db_manager (incl. course metadata/status, review events, Weak lines, FSRS migration), app (fsrs, accuracy, weakness, tree, puzzles), engine_controller, lichess_client (incl. puzzle FEN derivation), chesscom_client, pgn_processor
+# 109 tests across db_manager (incl. course metadata/batched progress, FSRS stability mastery, review events, Weak lines, puzzle rating), app (tactical scrutinizer, fsrs, accuracy, weakness, tree, puzzles), engine_controller, lichess_client (incl. NDJSON streaming, puzzle FEN derivation), chesscom_client, pgn_processor, mastery_ui
 ```

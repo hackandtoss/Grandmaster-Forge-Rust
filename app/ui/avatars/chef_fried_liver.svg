@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ea580c"/>
+      <stop offset="55%" stop-color="#9a3412"/>
+      <stop offset="100%" stop-color="#431407"/>
+    </linearGradient>
+    <radialGradient id="fire" cx="0.85" cy="0.8" r="0.55">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.65"/>
+      <stop offset="60%" stop-color="#f97316" stop-opacity="0.25"/>
+      <stop offset="100%" stop-color="#431407" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fdcfa8"/>
+      <stop offset="100%" stop-color="#e39d6d"/>
+    </linearGradient>
+    <clipPath id="card"><rect x="2" y="2" width="116" height="116" rx="18"/></clipPath>
+  </defs>
+  <g clip-path="url(#card)">
+    <rect width="120" height="120" fill="url(#bg)"/>
+    <rect width="120" height="120" fill="url(#fire)"/>
+    <!-- Background kitchen flames -->
+    <path d="M88 102 C82 86 96 76 92 60 C103 70 112 84 104 102 Z" fill="#f97316" opacity="0.75"/>
+    <path d="M93 98 C90 88 98 82 96 72 C102 79 106 88 101 98 Z" fill="#fde047" opacity="0.85"/>
+    <!-- Chef white double-breasted coat -->
+    <path d="M14 122 C18 95 34 86 58 86 C82 86 98 95 102 122 Z" fill="#f8fafc"/>
+    <path d="M56 88 L56 122" stroke="#cbd5e1" stroke-width="1.6"/>
+    <circle cx="48" cy="102" r="2.2" fill="#334155"/>
+    <circle cx="48" cy="112" r="2.2" fill="#334155"/>
+    <circle cx="66" cy="102" r="2.2" fill="#334155"/>
+    <circle cx="66" cy="112" r="2.2" fill="#334155"/>
+    <!-- Red chef neckerchief -->
+    <path d="M40 86 Q58 98 76 86 L71 99 L58 93 L45 99 Z" fill="#dc2626"/>
+    <!-- Neck -->
+    <rect x="50" y="75" width="16" height="14" rx="5" fill="#d99364"/>
+    <!-- Ears -->
+    <circle cx="33" cy="61" r="5.5" fill="url(#skin)"/>
+    <circle cx="83" cy="61" r="5.5" fill="url(#skin)"/>
+    <!-- Round jovial face -->
+    <ellipse cx="58" cy="61" rx="24" ry="23" fill="url(#skin)"/>
+    <!-- Rosy chef cheeks -->
+    <ellipse cx="42" cy="66" rx="5.5" ry="3.4" fill="#ef4444" opacity="0.32"/>
+    <ellipse cx="74" cy="66" rx="5.5" ry="3.4" fill="#ef4444" opacity="0.32"/>
+    <!-- Jolly eyes -->
+    <ellipse cx="48" cy="57" rx="3.8" ry="4" fill="#ffffff"/>
+    <ellipse cx="68" cy="57" rx="3.8" ry="4" fill="#ffffff"/>
+    <circle cx="48.8" cy="57.4" r="2.3" fill="#1c1917"/>
+    <circle cx="68.8" cy="57.4" r="2.3" fill="#1c1917"/>
+    <circle cx="49.5" cy="56.2" r="0.9" fill="#ffffff"/>
+    <circle cx="69.5" cy="56.2" r="0.9" fill="#ffffff"/>
+    <!-- Expressive eyebrows -->
+    <path d="M42 50 Q48 47 54 50" fill="none" stroke="#1c1917" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M62 50 Q68 47 74 50" fill="none" stroke="#1c1917" stroke-width="2.4" stroke-linecap="round"/>
+    <!-- Round nose -->
+    <ellipse cx="58" cy="63" rx="4.2" ry="3.2" fill="#e08f5d"/>
+    <!-- Iconic thick Italian mustache -->
+    <path d="M58 68 C50 64 41 68 37 73 C44 76 52 74 58 71 C64 74 72 76 79 73 C75 68 66 64 58 68 Z" fill="#1c1917"/>
+    <!-- Big joyful grin -->
+    <path d="M49 74 Q58 82 67 74 Z" fill="#ffffff"/>
+    <!-- Tall pleated white Chef's Toque -->
+    <circle cx="42" cy="24" r="12" fill="#f8fafc"/>
+    <circle cx="58" cy="18" r="14" fill="#ffffff"/>
+    <circle cx="74" cy="24" r="12" fill="#f1f5f9"/>
+    <path d="M36 28 L80 28 L78 44 Q58 47 38 44 Z" fill="#f8fafc"/>
+    <line x1="48" y1="24" x2="48" y2="39" stroke="#cbd5e1" stroke-width="1.3"/>
+    <line x1="58" y1="21" x2="58" y2="39" stroke="#cbd5e1" stroke-width="1.3"/>
+    <line x1="68" y1="24" x2="68" y2="39" stroke="#cbd5e1" stroke-width="1.3"/>
+    <path d="M38 39 Q58 42 78 39 L78 45 Q58 48 38 45 Z" fill="#e2e8f0"/>
+    <!-- Sizzling cast-iron pan in lower right -->
+    <ellipse cx="96" cy="104" rx="18" ry="6.5" fill="#18181b" stroke="#52525b" stroke-width="1.5"/>
+    <line x1="78" y1="104" x2="66" y2="111" stroke="#27272a" stroke-width="4.5" stroke-linecap="round"/>
+  </g>
+  <rect x="2" y="2" width="116" height="116" rx="18" fill="none" stroke="#fb923c" stroke-opacity="0.55" stroke-width="2"/>
+</svg>

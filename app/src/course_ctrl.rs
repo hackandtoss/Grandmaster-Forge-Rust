@@ -1,0 +1,139 @@
+use crate::state::*;
+use crate::util::*;
+use crate::*;
+use db_manager::SqliteStore;
+use std::rc::Rc;
+
+pub fn wire(app: &AppWindow, ctx: &AppCtx) {
+    let state = ctx.state.clone();
+    let app_weak = app.as_weak();
+    let refresh_data = ctx.refresh_data.clone();
+    let db_path = ctx.db_path.clone();
+
+    // Course catalog/detail selection.
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        let refresh = refresh_data.clone();
+        app.on_select_course(move |course_id| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            {
+                let mut st = lock_state(&state);
+                st.drill_start_edge = None;
+                st.drill_line_moves.clear();
+                st.drill_line_cursor = 0;
+                st.drill_expected.clear();
+                st.drill_pending_promo = None;
+                st.drill_session_queue.clear();
+                st.drill_session_mode = None;
+                st.drill_session_total = 0;
+                st.drill_session_index = 0;
+                st.drill_show_new_hint = false;
+            }
+            app.set_course_action_status(slint::SharedString::default());
+            app.set_drill_promotion_open(false);
+            app.set_drill_line_id(slint::SharedString::default());
+            app.set_drill_name(slint::SharedString::default());
+            app.set_drill_instructions(slint::SharedString::from("Select a named line to drill."));
+            app.set_drill_branch_info(slint::SharedString::default());
+            app.set_drill_session_banner(slint::SharedString::default());
+            app.set_drill_active(false);
+            app.set_board_selected_square(-1);
+            app.set_drill_last_move_from(-1);
+            app.set_drill_last_move_to(-1);
+            app.set_drill_legal_targets(empty_legal_targets());
+            app.set_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+                fen_to_pieces("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"),
+            ))));
+            app.set_selected_course_id(course_id);
+            refresh();
+        });
+    }
+
+    // Inline New Course creation from Repertoire Browser catalog
+    {
+        let app_weak = app_weak.clone();
+        let db_path = db_path.clone();
+        let refresh = refresh_data.clone();
+        app.on_create_course(
+            move |title: slint::SharedString, side: slint::SharedString| {
+                let Some(app) = app_weak.upgrade() else {
+                    return;
+                };
+                let result = SqliteStore::new(&db_path)
+                    .map(|db| forge_core::service::ForgeService::from_store(db, &db_path, ""))
+                    .and_then(|mut svc| svc.create_course(&title, &side, "", ""));
+                match result {
+                    Ok(created) => {
+                        app.set_new_course_title(slint::SharedString::default());
+                        app.set_course_action_status(slint::SharedString::from(format!(
+                            "Created {} course '{}'.",
+                            created.side, created.title
+                        )));
+                        refresh();
+                    }
+                    Err(e) => {
+                        app.set_course_action_status(slint::SharedString::from(format!(
+                            "Create failed: {e}"
+                        )));
+                    }
+                }
+            },
+        );
+    }
+
+    // Export selected course to `<course_id>.pgn`
+    {
+        let app_weak = app_weak.clone();
+        let db_path = db_path.clone();
+        app.on_export_course_pgn(move |course_id: slint::SharedString| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let cid = course_id.to_string();
+            if cid.is_empty() {
+                return;
+            }
+            let result = SqliteStore::new(&db_path)
+                .map(|db| forge_core::service::ForgeService::from_store(db, &db_path, ""))
+                .and_then(|svc| svc.export_course_pgn(&cid));
+            match result {
+                Ok(pgn) => {
+                    let safe_id: String = cid
+                        .chars()
+                        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+                        .collect();
+                    let filename = if safe_id.is_empty() {
+                        "course.pgn".to_string()
+                    } else {
+                        format!("{safe_id}.pgn")
+                    };
+                    match std::fs::write(&filename, &pgn) {
+                        Ok(()) => {
+                            let msg = if pgn.trim().is_empty() {
+                                format!(
+                                    "Exported empty PGN to {filename} (course has no lines yet)."
+                                )
+                            } else {
+                                format!("Exported course PGN to {filename}.")
+                            };
+                            app.set_course_action_status(slint::SharedString::from(msg));
+                        }
+                        Err(e) => {
+                            app.set_course_action_status(slint::SharedString::from(format!(
+                                "Failed to write {filename}: {e}"
+                            )));
+                        }
+                    }
+                }
+                Err(e) => {
+                    app.set_course_action_status(slint::SharedString::from(format!(
+                        "Export failed: {e}"
+                    )));
+                }
+            }
+        });
+    }
+}
