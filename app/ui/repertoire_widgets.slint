@@ -79,8 +79,10 @@ export component MiniBoard inherits Rectangle {
         width: root.cell;
         height: root.cell;
         if (p != "") : Image {
-            width: parent.width;
-            height: parent.height;
+            x: parent.width * 0.025;
+            y: parent.height * 0.025;
+            width: parent.width * 0.95;
+            height: parent.height * 0.95;
             source: PieceAssets.piece-image(root.piece-set, p);
             image-fit: contain;
         }
@@ -168,6 +170,26 @@ export component StatusChip inherits Rectangle {
     }
 }
 
+component StartedChip inherits Rectangle {
+    in property <bool> started;
+
+    height: 16px;
+    width: started-text.preferred-width + 12px;
+    border-radius: 8px;
+    background: root.started ? #4c1d9566 : #27272a;
+    border-width: 1px;
+    border-color: root.started ? #8b5cf6 : #3f3f46;
+
+    started-text := Text {
+        text: root.started ? "Started" : "Not started";
+        color: root.started ? #c4b5fd : #a1a1aa;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
 // Course card for the browser list.
 export component CourseCard inherits Rectangle {
     in property <OpeningLineEntry> course;
@@ -179,8 +201,15 @@ export component CourseCard inherits Rectangle {
         root.course.line_count + (root.course.line_count == 1 ? " line" : " lines")
         + (root.course.due > 0 ? " · " + root.course.due + " due" : "")
         + (root.course.last_activity != "" ? " · " + root.course.last_activity : "");
+    private property <string> tracker:
+        root.course.lessons_done + "/" + root.course.line_total + " lessons · "
+        + root.course.practiced + "/" + root.course.line_total + " practiced";
+    private property <float> lesson-ratio:
+        max(0.0, min(1.0, root.course.lessons_done * 1.0 / max(1, root.course.line_total)));
+    private property <float> practice-ratio:
+        max(0.0, min(1.0, root.course.practiced * 1.0 / max(1, root.course.line_total)));
 
-    height: 74px;
+    height: 96px;
     border-radius: 10px;
     border-width: root.course.is_current ? 1.5px : 1px;
     border-color: root.course.is_current ? #8b5cf6 : area.has-hover ? #3f3f46 : #27272a;
@@ -205,7 +234,7 @@ export component CourseCard inherits Rectangle {
             flipped: root.course.side == "Black";
             board-theme: root.board-theme;
             piece-set: root.piece-set;
-            image-size: 54px;
+            image-size: 76px;
         }
 
         VerticalLayout {
@@ -226,22 +255,50 @@ export component CourseCard inherits Rectangle {
                 }
                 VerticalLayout {
                     alignment: center;
+                    StartedChip { started: root.course.started; }
+                }
+                VerticalLayout {
+                    alignment: center;
                     SideChip { side: root.course.side; }
                 }
             }
 
-            Rectangle {
-                height: 4px;
-                border-radius: 2px;
-                background: #27272a;
-                clip: true;
+            // Two-tone thin progress: lessons (purple) over practiced (green).
+            VerticalLayout {
+                spacing: 2px;
                 Rectangle {
-                    x: 0px;
-                    width: parent.width * max(0.0, min(1.0, root.course.confidence));
-                    height: parent.height;
-                    border-radius: 2px;
-                    background: #8b5cf6;
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: #27272a;
+                    clip: true;
+                    Rectangle {
+                        x: 0px;
+                        width: parent.width * root.lesson-ratio;
+                        height: parent.height;
+                        border-radius: 1.5px;
+                        background: #8b5cf6;
+                    }
                 }
+                Rectangle {
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: #27272a;
+                    clip: true;
+                    Rectangle {
+                        x: 0px;
+                        width: parent.width * root.practice-ratio;
+                        height: parent.height;
+                        border-radius: 1.5px;
+                        background: #22c55e;
+                    }
+                }
+            }
+
+            Text {
+                text: root.tracker;
+                color: #a1a1aa;
+                font-size: 11px;
+                overflow: elide;
             }
 
             Text {
@@ -263,6 +320,36 @@ export component CourseCard inherits Rectangle {
                 colorize: area.has-hover ? #c4b5fd : #71717a;
             }
         }
+    }
+}
+
+// Per-line Learn/Practice status badge for course detail rows.
+component LineStatusChip inherits Rectangle {
+    in property <string> status;
+
+    private property <color> fg:
+        root.status == "Lesson done" ? #60a5fa
+        : root.status == "Practiced" ? #4ade80
+        : #a1a1aa;
+    private property <color> tint:
+        root.status == "Lesson done" ? #1e3a8a55
+        : root.status == "Practiced" ? #14532d88
+        : #27272a;
+
+    height: 18px;
+    width: line-status-text.preferred-width + 14px;
+    border-radius: 9px;
+    background: root.tint;
+    border-width: 1px;
+    border-color: root.fg.with-alpha(0.45);
+
+    line-status-text := Text {
+        text: root.status;
+        color: root.fg;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
     }
 }
 
@@ -330,7 +417,7 @@ export component LineRow inherits Rectangle {
 
         VerticalLayout {
             alignment: center;
-            StatusChip { status: root.entry.status; }
+            LineStatusChip { status: root.entry.status; }
         }
     }
 }
