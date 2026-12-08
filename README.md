@@ -28,6 +28,14 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Interactive 8×8 builder with two-click move entry, undo, reset, and White/Black selection
 - Name and save lines into a selected course/chapter; an `Uncategorized <side> Repertoire / Main` chapter is created on demand when no target is chosen
 - "Suggest from Last PGN" extracts the first 15 opening moves from the most recently imported game (SAN→UCI via shakmaty) and pre-loads them for editing
+- Course list is grouped: **Continue** (the course you worked on most recently, pinned on top), **In progress** (started courses), **Not started** (A–Z)
+- Started courses sort Newest first by default; change it with the sort control on the Repertoire screen or Settings → Gameplay → Repertoire Order (Newest / Oldest / A–Z / Most Due). Persisted as `course_sort`; the last opened course is stored as `last_course_id`
+- "Last activity" comes from `review_events`, falling back to the newest FSRS review on the course's moves
+- Course cards show an image, title, side chip, progress bar, and one line of meta (lines · due · last activity)
+- Card image: a bot avatar matched automatically from the bot personas' preferred courses/openings, otherwise a mini-board of the course's signature position (longest shared move prefix of its lines, capped at 10 plies). Change it per course with "Change icon" in the course header (stored as `course_avatar:<course_id>`; "Auto" reverts)
+- Line rows show a #number badge, title, move preview, and a colored status chip
+- Lines titled "Line N: Unnamed Line" (or raw moves) are named on display from an offline opening-name table (`forge_core::opening_names`, ~275 Lichess-style names, longest SAN prefix match). If that adds nothing over the course name, the row shows "Line N · <last two moves>"; repeated generated names are told apart by their last moves. Display-only: titles in the database are never rewritten
+- Shared `ActionButton` component (primary / secondary / warning / ghost) and SVG icons replace text arrows on the Repertoire screen
 
 ### Import Lines (PGN variations + Lichess studies)
 - Paste multi-game PGN with nested variations — a recursive walker flattens every branch into normalized-FEN move edges
@@ -48,6 +56,15 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 ### Color-Aware Drill Engine
 - Black repertoire lines: engine auto-plays White's first move before waiting for your reply
 - White repertoire lines: you move first as normal
+
+### Drill Screen UX
+- Drill title, progress info, and Coach guidance sit above the board
+- Off-repertoire moves are shown on the board and explained: the move isn't in your repertoire. FSRS still records the lapse once. A **Try Again** button puts the piece back
+- Playing a different move that *is* in your repertoire (but not the line being practiced) is shown the same way, without a penalty
+- When a line is finished: **Practice Again** or **Next Line**. While a line is loaded, **Restart** and **Skip** are always available
+- Optional evaluation bar beside the board (Settings → Show Evaluation Bar, on by default). The instant estimate is refined in the background by real Stockfish; the mock engine shows the estimate only
+- Captured pieces and material balance are shown above and below the board
+- Hints (Settings → Enable Coaching Hints, on by default) are progressive: idea → highlight the piece → the move. Settings → Show Hint Arrows (off by default) controls whether the final hint draws an arrow on the board
 
 ### Branch Quizzing
 - At the first ply of a drill, all lines sharing the same start position are loaded
@@ -225,5 +242,5 @@ cargo run --release -p app
 
 ```bash
 cargo test --workspace
-# 109 tests across db_manager (incl. course metadata/batched progress, FSRS stability mastery, review events, Weak lines, puzzle rating), app (tactical scrutinizer, fsrs, accuracy, weakness, tree, puzzles), engine_controller, lichess_client (incl. NDJSON streaming, puzzle FEN derivation), chesscom_client, pgn_processor, mastery_ui
+# 337 tests across the workspace: db_manager (incl. course metadata/batched progress, course last activity, FSRS stability mastery, review events, Weak lines, puzzle rating), app (tactical scrutinizer, fsrs, accuracy, weakness, tree, puzzles, drill next-line and captures), engine_controller, lichess_client (incl. NDJSON streaming, puzzle FEN derivation), chesscom_client, pgn_processor, mastery_ui, course_catalog, opening_names
 ```
