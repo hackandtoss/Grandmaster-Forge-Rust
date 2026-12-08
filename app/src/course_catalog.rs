@@ -5,7 +5,10 @@
 use crate::util::fen_to_pieces;
 use crate::{CourseDetailEntry, OpeningLineEntry};
 use chrono::{DateTime, Datelike, Local, NaiveDate, NaiveDateTime, Utc};
-use db_manager::{CourseDetailRow, CourseLineMoves, CourseProgress, CourseRecord, SqliteStore};
+use db_manager::{
+    CourseDetailRow, CourseLearningSummary, CourseLineMoves, CourseProgress, CourseRecord,
+    LineProgress, SqliteStore,
+};
 use std::cmp::Ordering;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -198,7 +201,7 @@ pub fn auto_avatar(course_id: &str, title: &str) -> &'static str {
             .iter()
             .position(|c| c.eq_ignore_ascii_case(&id_lc))
         {
-            if rank <= 1 && best.map_or(true, |(r, i, _)| (rank, pi) < (r, i)) {
+            if rank <= 1 && best.is_none_or(|(r, i, _)| (rank, pi) < (r, i)) {
                 best = Some((rank, pi, p.id));
             }
         }
@@ -297,6 +300,27 @@ fn cached_signature(db: &SqliteStore, course: &CourseRecord, line_count: u32) ->
 
 // ---------------------------------------------------------------- catalog
 
+fn started_course_timestamps(
+    courses: &[CourseRecord],
+    summaries: &HashMap<String, CourseLearningSummary>,
+) -> HashMap<String, Option<i64>> {
+    courses
+        .iter()
+        .filter_map(|course| {
+            let summary = summaries.get(&course.id)?;
+            if summary.touched == 0 {
+                return None;
+            }
+            let timestamp = summary
+                .last_activity
+                .as_deref()
+                .and_then(parse_activity)
+                .map(|activity| activity.timestamp());
+            Some((course.id.clone(), timestamp))
+        })
+        .collect()
+}
+
 pub fn course_progress_text(total: i32, mastered: i32, due: i32, weak: i32) -> String {
     crate::dashboard_ctrl::course_progress_text(total, mastered, due, weak)
 }
@@ -311,20 +335,16 @@ pub fn build_catalog(
     sort: &str,
 ) -> Vec<OpeningLineEntry> {
     let sort = if is_valid_sort(sort) { sort } else { "recent" };
-    let activity = db.course_last_activity().unwrap_or_default();
+    let learning = db.course_learning_summaries().unwrap_or_default();
+    let summary_of = |id: &str| learning.get(id).cloned().unwrap_or_default();
     let ts_of = |id: &str| {
-        activity
-            .get(id)
-            .and_then(|s| parse_activity(s))
+        summary_of(id)
+            .last_activity
+            .as_deref()
+            .and_then(parse_activity)
             .map(|d| d.timestamp())
     };
-    let is_started =
-        |id: &str, p: &CourseProgress| activity.contains_key(id) || p.discovered_lines > 0;
-    let started: HashMap<String, Option<i64>> = courses
-        .iter()
-        .filter(|c| is_started(&c.id, &progress_map.get(&c.id).copied().unwrap_or_default()))
-        .map(|c| (c.id.clone(), ts_of(&c.id)))
-        .collect();
+    let started = started_course_timestamps(courses, &learning);
     let last = db.get_setting(SETTING_LAST_COURSE).ok().flatten();
     let current = pick_current(last.as_deref(), &started);
     let today = Local::now().date_naive();
@@ -341,6 +361,7 @@ pub fn build_catalog(
             continue;
         }
         let p = progress_map.get(&course.id).copied().unwrap_or_default();
+        let learning_summary = summary_of(&course.id);
         let total = p.total_lines as i32;
         let (mastered, due, weak) = (
             p.mastered_lines as i32,
@@ -368,15 +389,17 @@ pub fn build_catalog(
             avatar: course_avatar(db, course).into(),
             started: started_flag,
             is_current,
-            last_activity: activity_label_for(activity.get(&course.id).map(String::as_str), today)
-                .into(),
+            last_activity: if started_flag {
+                activity_label_for(learning_summary.last_activity.as_deref(), today).into()
+            } else {
+                slint::SharedString::default()
+            },
             due,
             mastered,
             weak,
-            // Filled from line_progress by the catalog worker (contract placeholder).
-            lessons_done: 0,
-            practiced: 0,
-            line_total: total,
+            lessons_done: learning_summary.lessons_done as i32,
+            practiced: learning_summary.practiced as i32,
+            line_total: learning_summary.line_total as i32,
         };
         rows.push((
             SortRow {
@@ -443,7 +466,7 @@ fn is_unnamed(rest: &str, sans: &[String]) -> bool {
 
 fn parse_root(fen: &str) -> (bool, usize) {
     let mut it = fen.split_whitespace();
-    let white = it.nth(1).map_or(true, |s| s != "b");
+    let white = it.nth(1) != Some("b");
     let full = it.nth(3).and_then(|s| s.parse().ok()).unwrap_or(1);
     (white, full.max(1))
 }
@@ -452,15 +475,15 @@ fn parse_root(fen: &str) -> (bool, usize) {
 pub fn format_moves(root_fen: &str, sans: &[String], from: usize, to: usize) -> String {
     let (white, full) = parse_root(root_fen);
     let mut out: Vec<String> = Vec::new();
-    for i in from..to.min(sans.len()) {
+    for (i, san) in sans.iter().enumerate().take(to.min(sans.len())).skip(from) {
         let white_move = white != (i % 2 == 1);
         let n = full + (i + usize::from(!white)) / 2;
         out.push(if white_move {
-            format!("{n}.{}", sans[i])
+            format!("{n}.{san}")
         } else if out.is_empty() {
-            format!("{n}...{}", sans[i])
+            format!("{n}...{san}")
         } else {
-            sans[i].clone()
+            san.clone()
         });
     }
     out.join(" ")
@@ -588,7 +611,8 @@ pub fn detail_entries(
     let lines = db
         .course_line_moves_for_course(&course.id, None)
         .unwrap_or_default();
-    build_detail(rows, &lines, &course.title, &|s| {
+    let progress = db.line_progress_for_course(&course.id).unwrap_or_default();
+    build_detail(rows, &lines, &progress, &course.title, &|s| {
         forge_core::opening_names::opening_name(s)
     })
 }
@@ -596,6 +620,7 @@ pub fn detail_entries(
 pub fn build_detail(
     rows: Vec<CourseDetailRow>,
     lines: &[CourseLineMoves],
+    progress: &HashMap<String, LineProgress>,
     course_title: &str,
     lookup: NameLookup,
 ) -> Vec<CourseDetailEntry> {
@@ -645,16 +670,19 @@ pub fn build_detail(
                 is_chapter: true,
                 ..Default::default()
             },
-            Some(d) => CourseDetailEntry {
-                id: r.id.into(),
-                title: names.next().unwrap_or(d.title).into(),
-                meta: format!("{} · {} moves", r.status, r.move_count).into(),
-                is_chapter: false,
-                status: r.status.into(),
-                move_count: r.move_count as i32,
-                subtitle: d.subtitle.into(),
-                number: d.number,
-            },
+            Some(d) => {
+                let status = db_manager::line_status_label(progress.get(&r.id));
+                CourseDetailEntry {
+                    id: r.id.into(),
+                    title: names.next().unwrap_or(d.title).into(),
+                    meta: format!("{status} · {} moves", r.move_count).into(),
+                    is_chapter: false,
+                    status: status.into(),
+                    move_count: r.move_count as i32,
+                    subtitle: d.subtitle.into(),
+                    number: d.number,
+                }
+            }
         })
         .collect()
 }
@@ -725,6 +753,57 @@ mod tests {
         assert_eq!(pick_current(Some("a"), &s).as_deref(), Some("a"));
         assert_eq!(pick_current(Some("gone"), &s).as_deref(), Some("b"));
         assert_eq!(pick_current(None, &HashMap::new()), None);
+    }
+
+    #[test]
+    fn started_group_uses_only_touched_learning_summaries() {
+        let course = |id: &str| CourseRecord {
+            id: id.into(),
+            title: id.into(),
+            description: String::new(),
+            side: "White".into(),
+            source: "personal".into(),
+            tags: String::new(),
+            thumbnail_fen: START.into(),
+        };
+        let courses = vec![
+            course("review-only"),
+            course("untouched"),
+            course("started"),
+        ];
+        let summaries = HashMap::from([
+            (
+                "review-only".to_string(),
+                CourseLearningSummary {
+                    touched: 0,
+                    last_activity: Some("2026-12-07T10:00:00Z".into()),
+                    ..Default::default()
+                },
+            ),
+            ("untouched".to_string(), CourseLearningSummary::default()),
+            (
+                "started".to_string(),
+                CourseLearningSummary {
+                    touched: 1,
+                    last_activity: Some("2026-12-06T10:00:00Z".into()),
+                    ..Default::default()
+                },
+            ),
+        ]);
+
+        let started = started_course_timestamps(&courses, &summaries);
+        assert_eq!(started.len(), 1);
+        assert!(started.contains_key("started"));
+        assert!(!started.contains_key("review-only"));
+        assert!(!started.contains_key("untouched"));
+        assert_eq!(
+            pick_current(Some("review-only"), &started).as_deref(),
+            Some("started")
+        );
+        assert_eq!(
+            pick_current(Some("untouched"), &started).as_deref(),
+            Some("started")
+        );
     }
 
     fn sans(v: &[&str]) -> Vec<String> {
@@ -869,11 +948,37 @@ mod tests {
             line("a", "", START, &["e4", "e5"]),
             line("b", "", START, &["d4", "d5"]),
         ];
-        let out = build_detail(rows, &lines, "Course", &|_| None);
+        let progress = HashMap::from([
+            (
+                "a".to_string(),
+                LineProgress {
+                    line_id: "a".into(),
+                    lesson_done_at: Some("2026-12-07".into()),
+                    practice_done_at: None,
+                    lesson_runs: 1,
+                    practice_runs: 0,
+                    updated_at: "2026-12-07".into(),
+                },
+            ),
+            (
+                "b".to_string(),
+                LineProgress {
+                    line_id: "b".into(),
+                    lesson_done_at: Some("2026-12-07".into()),
+                    practice_done_at: Some("2026-12-07".into()),
+                    lesson_runs: 1,
+                    practice_runs: 1,
+                    updated_at: "2026-12-07".into(),
+                },
+            ),
+        ]);
+        let out = build_detail(rows, &lines, &progress, "Course", &|_| None);
         assert!(out[0].is_chapter);
         assert_eq!(out[1].title, "Same");
         assert_eq!(out[2].title, "Same (2)");
-        assert_eq!(out[2].meta, "Mastered · 2 moves");
+        assert_eq!(out[1].status, "Lesson done");
+        assert_eq!(out[1].meta, "Lesson done · 2 moves");
+        assert_eq!(out[2].meta, "Practiced · 2 moves");
         assert_eq!(out[2].number, 2);
         assert_eq!(out[1].subtitle, "1.e4 e5");
 
@@ -894,7 +999,9 @@ mod tests {
                 is_chapter: false,
             },
         ];
-        let out2 = build_detail(rows2, &lines, "Course", &|_| Some(("Queen's Gambit", 3)));
+        let out2 = build_detail(rows2, &lines, &progress, "Course", &|_| {
+            Some(("Queen's Gambit", 3))
+        });
         assert_eq!(out2[0].title, "Queen's Gambit · 1.e4 e5");
         assert_eq!(out2[1].title, "Queen's Gambit · 1.d4 d5");
     }
