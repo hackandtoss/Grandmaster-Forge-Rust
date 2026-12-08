@@ -1,0 +1,499 @@
+import { ScrollView } from "std-widgets.slint";
+import { OpeningLineEntry, CourseDetailEntry } from "structs.slint";
+import { PieceAssets } from "piece_assets.slint";
+import { OpponentAvatar, ActionButton } from "widgets.slint";
+
+// Lightweight static board thumbnail: 1 background + 32 dark squares + pieces.
+// No input handling (no TouchArea per square).
+export component MiniBoard inherits Rectangle {
+    in property <[string]> pieces: [];
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <bool> flipped: false;
+    in property <length> board-size: 52px;
+
+    private property <length> cell: root.board-size / 8;
+
+    pure function light-color() -> color {
+        return root.board-theme == "green" ? #eeeed2
+            : root.board-theme == "blue" ? #dee3e6
+            : root.board-theme == "purple" ? #e8e0f0
+            : root.board-theme == "walnut" ? #d9c3a3
+            : root.board-theme == "slate" ? #cbd5e1
+            : root.board-theme == "starwars" ? #dce4ec
+            : root.board-theme == "lotr" ? #e8e1cc
+            : root.board-theme == "warcraft" ? #e4d5b7
+            : root.board-theme == "dnd" ? #e5d7be
+            : root.board-theme == "halloween" ? #dfd8cc
+            : root.board-theme == "warhammer" ? #d6d3ce
+            : root.board-theme == "halo" ? #d8e4e8
+            : root.board-theme == "harrypotter" ? #eadfc8
+            : root.board-theme == "startrek" ? #dce2ec
+            : root.board-theme == "cyberpunk" ? #d2e4eb
+            : root.board-theme == "samurai" ? #ebe2c8
+            : root.board-theme == "pirate" ? #e8dcb8
+            : #f0d9b5;
+    }
+
+    pure function dark-color() -> color {
+        return root.board-theme == "green" ? #769656
+            : root.board-theme == "blue" ? #8ca2ad
+            : root.board-theme == "purple" ? #7b61a8
+            : root.board-theme == "walnut" ? #8b5a2b
+            : root.board-theme == "slate" ? #475569
+            : root.board-theme == "starwars" ? #3b4d63
+            : root.board-theme == "lotr" ? #566e4b
+            : root.board-theme == "warcraft" ? #485c75
+            : root.board-theme == "dnd" ? #6a5544
+            : root.board-theme == "halloween" ? #4e3d5c
+            : root.board-theme == "warhammer" ? #594643
+            : root.board-theme == "halo" ? #3b6270
+            : root.board-theme == "harrypotter" ? #6e4444
+            : root.board-theme == "startrek" ? #3e5070
+            : root.board-theme == "cyberpunk" ? #363d66
+            : root.board-theme == "samurai" ? #7a4c42
+            : root.board-theme == "pirate" ? #3d6b75
+            : #b58863;
+    }
+
+    width: root.board-size;
+    height: root.board-size;
+    border-radius: 6px;
+    clip: true;
+    background: root.light-color();
+    border-width: 1px;
+    border-color: #3f3f46;
+
+    // 32 dark squares: row r has dark squares at columns (r even ? 1,3,5,7 : 0,2,4,6)
+    for k in 32: Rectangle {
+        x: (mod(k, 4) * 2 + (mod(floor(k / 4), 2) == 0 ? 1 : 0)) * root.cell;
+        y: floor(k / 4) * root.cell;
+        width: root.cell;
+        height: root.cell;
+        background: root.dark-color();
+    }
+
+    for p[i] in root.pieces: Rectangle {
+        x: mod(root.flipped ? 63 - i : i, 8) * root.cell;
+        y: floor((root.flipped ? 63 - i : i) / 8) * root.cell;
+        width: root.cell;
+        height: root.cell;
+        if (p != "") : Image {
+            width: parent.width;
+            height: parent.height;
+            source: PieceAssets.piece-image(root.piece-set, p);
+            image-fit: contain;
+        }
+    }
+}
+
+// Course image: bot avatar when set, otherwise a mini-board of the start position.
+export component CourseImage inherits Rectangle {
+    in property <string> avatar: "";
+    in property <[string]> pieces: [];
+    in property <bool> flipped: false;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> image-size: 52px;
+
+    width: root.image-size;
+    height: root.image-size;
+
+    if (root.avatar != "") : OpponentAvatar {
+        avatar-id: root.avatar;
+        is-bot: true;
+        avatar-size: root.image-size;
+    }
+    if (root.avatar == "") : MiniBoard {
+        pieces: root.pieces;
+        flipped: root.flipped;
+        board-theme: root.board-theme;
+        piece-set: root.piece-set;
+        board-size: root.image-size;
+    }
+}
+
+export component SideChip inherits Rectangle {
+    in property <string> side;
+
+    height: 16px;
+    width: chip-text.preferred-width + 12px;
+    border-radius: 8px;
+    background: root.side == "White" ? #e4e4e7 : root.side == "Black" ? #3f3f46 : #4c1d95;
+    border-width: 1px;
+    border-color: root.side == "White" ? #ffffff : root.side == "Black" ? #71717a : #7c3aed;
+
+    chip-text := Text {
+        text: root.side;
+        color: root.side == "White" ? #18181b : #f4f4f5;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component StatusChip inherits Rectangle {
+    in property <string> status;
+
+    private property <color> accent:
+        root.status == "Mastered" ? #22c55e
+        : root.status == "Learned" ? #14b8a6
+        : root.status == "Learning" ? #3b82f6
+        : root.status == "Review Due" ? #f59e0b
+        : root.status == "Weak" ? #f43f5e
+        : #71717a;
+    private property <color> fg:
+        root.status == "Mastered" ? #86efac
+        : root.status == "Learned" ? #5eead4
+        : root.status == "Learning" ? #93c5fd
+        : root.status == "Review Due" ? #fcd34d
+        : root.status == "Weak" ? #fda4af
+        : #a1a1aa;
+
+    height: 18px;
+    width: chip-text.preferred-width + 14px;
+    border-radius: 9px;
+    background: root.accent.with-alpha(0.16);
+    border-width: 1px;
+    border-color: root.accent.with-alpha(0.55);
+
+    chip-text := Text {
+        text: root.status;
+        color: root.fg;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Course card for the browser list.
+export component CourseCard inherits Rectangle {
+    in property <OpeningLineEntry> course;
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    callback clicked;
+
+    private property <string> meta:
+        root.course.line_count + (root.course.line_count == 1 ? " line" : " lines")
+        + (root.course.due > 0 ? " · " + root.course.due + " due" : "")
+        + (root.course.last_activity != "" ? " · " + root.course.last_activity : "");
+
+    height: 74px;
+    border-radius: 10px;
+    border-width: root.course.is_current ? 1.5px : 1px;
+    border-color: root.course.is_current ? #8b5cf6 : area.has-hover ? #3f3f46 : #27272a;
+    background: area.pressed ? #2a2a31 : area.has-hover ? #222228 : #1a1a1e;
+    animate background { duration: 100ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 10px;
+
+        CourseImage {
+            avatar: root.course.avatar;
+            pieces: root.course.thumb_pieces;
+            flipped: root.course.side == "Black";
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            image-size: 54px;
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 5px;
+
+            HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    text: root.course.name;
+                    color: #ffffff;
+                    font-size: 13px;
+                    font-weight: 700;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    vertical-alignment: center;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    SideChip { side: root.course.side; }
+                }
+            }
+
+            Rectangle {
+                height: 4px;
+                border-radius: 2px;
+                background: #27272a;
+                clip: true;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * max(0.0, min(1.0, root.course.confidence));
+                    height: parent.height;
+                    border-radius: 2px;
+                    background: #8b5cf6;
+                }
+            }
+
+            Text {
+                text: root.meta;
+                color: #8b8b94;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            width: 14px;
+            alignment: center;
+            Image {
+                width: 14px;
+                height: 14px;
+                source: @image-url("icons/chevron_right.svg");
+                image-fit: contain;
+                colorize: area.has-hover ? #c4b5fd : #71717a;
+            }
+        }
+    }
+}
+
+// Line row for course detail.
+export component LineRow inherits Rectangle {
+    in property <CourseDetailEntry> entry;
+    in property <bool> selected: false;
+    callback clicked;
+
+    height: 54px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.selected ? #8b5cf6 : area.has-hover ? #3f3f46 : #27272a;
+    background: root.selected ? #2e1065aa : area.pressed ? #2a2a31 : area.has-hover ? #222228 : #1a1a1e;
+    animate background { duration: 100ms; }
+
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+        padding-top: 8px;
+        padding-bottom: 8px;
+        spacing: 9px;
+
+        VerticalLayout {
+            width: 34px;
+            alignment: center;
+            Rectangle {
+                height: 22px;
+                border-radius: 6px;
+                background: root.selected ? #6d28d9 : #27272a;
+                Text {
+                    text: root.entry.number > 0 ? "#" + root.entry.number : "–";
+                    color: root.selected ? #ffffff : #a1a1aa;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.entry.title;
+                color: #ffffff;
+                font-size: 12.5px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                text: root.entry.subtitle;
+                color: #8b8b94;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            StatusChip { status: root.entry.status; }
+        }
+    }
+}
+
+// Chapter header row in course detail.
+export component ChapterHeader inherits Rectangle {
+    in property <string> title;
+    height: 30px;
+    HorizontalLayout {
+        padding-left: 4px;
+        spacing: 8px;
+        Text {
+            text: root.title;
+            color: #a78bfa;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Rectangle { height: 1px; background: #27272a; }
+        }
+    }
+}
+
+export component GroupHeader inherits Text {
+    color: #a1a1aa;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    height: 20px;
+    vertical-alignment: bottom;
+}
+
+// Compact sort control: icon + 4 pills.
+export component SortControl inherits Rectangle {
+    in property <string> value: "recent";
+    callback chosen(string);
+
+    height: 26px;
+
+    HorizontalLayout {
+        spacing: 4px;
+        VerticalLayout {
+            width: 18px;
+            alignment: center;
+            Image {
+                width: 14px;
+                height: 14px;
+                source: @image-url("icons/sort.svg");
+                image-fit: contain;
+                colorize: #a78bfa;
+            }
+        }
+        for opt in [
+            { key: "recent", label: "Newest" },
+            { key: "oldest", label: "Oldest" },
+            { key: "name", label: "A–Z" },
+            { key: "due", label: "Most Due" },
+        ]: Rectangle {
+            border-radius: 6px;
+            background: root.value == opt.key ? #6d28d9 : p-area.has-hover ? #323238 : #27272a;
+            horizontal-stretch: 1;
+            p-area := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { root.chosen(opt.key); }
+            }
+            Text {
+                text: opt.label;
+                color: root.value == opt.key ? #ffffff : #d4d4d8;
+                font-size: 11px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+}
+
+// "Change icon" button with a popup grid of avatar choices.
+export component AvatarPicker inherits Rectangle {
+    in property <string> current: "";
+    callback chosen(string);
+
+    private property <[string]> ids: [
+        "aria_stafford", "barnaby_weird", "baron_vienna", "bram_blackmar", "cedric_fork",
+        "chef_fried_liver", "clara_club", "custom_engine", "dr_trompowsky", "duchess_pawns",
+        "elena_kid", "gareth_skewer", "gm_capablanca", "gm_carlsen", "gm_fischer",
+        "gm_kasparov", "gm_tal", "greta_scholar", "headless_horseman", "inspector_caro",
+        "ivy_opposition", "lyra_bishop", "marco_london", "merry_and_pippin", "nadia_benko",
+        "otto_rookie", "pip_the_squire", "sentinel_backrank", "sgt_icbm", "sir_knights",
+        "toby_wayward", "tomas_ladder", "valkyrie_scandi", "viktor_danish", "warden_rook",
+        "zara_englund", "zorp_alien",
+    ];
+
+    height: 30px;
+    width: btn.preferred-width;
+
+    btn := ActionButton {
+        icon: @image-url("icons/image.svg");
+        label: "Change icon";
+        button-height: 30px;
+        clicked => { popup.show(); }
+    }
+
+    popup := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: 330px;
+        height: 330px;
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: #1a1a1e;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #3f3f46;
+        }
+
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            Text {
+                text: "Course icon";
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 700;
+            }
+            ActionButton {
+                icon: @image-url("icons/check.svg");
+                has-icon: root.current == "";
+                label: "Auto (position)";
+                variant: root.current == "" ? "primary" : "secondary";
+                button-height: 30px;
+                clicked => { root.chosen(""); popup.close(); }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                viewport-width: 300px;
+                viewport-height: ceil(root.ids.length / 6) * 50px;
+                for id[i] in root.ids: Rectangle {
+                    x: mod(i, 6) * 50px;
+                    y: floor(i / 6) * 50px;
+                    width: 46px;
+                    height: 46px;
+                    border-radius: 9px;
+                    border-width: root.current == id ? 2px : 1px;
+                    border-color: root.current == id ? #8b5cf6 : cell-area.has-hover ? #71717a : #00000000;
+                    cell-area := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.chosen(id); popup.close(); }
+                    }
+                    OpponentAvatar {
+                        x: 3px;
+                        y: 3px;
+                        avatar-id: id;
+                        is-bot: true;
+                        avatar-size: 40px;
+                    }
+                }
+            }
+        }
+    }
+}
