@@ -1,6 +1,6 @@
 import { Button } from "std-widgets.slint";
 import { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry } from "structs.slint";
-import { SidebarButton, EnginePill, IconButton } from "widgets.slint";
+import { SidebarButton, EnginePill, ActionButton } from "widgets.slint";
 import { GameReviewBrief } from "review_brief.slint";
 import { GameSettingsModal } from "settings_modal.slint";
 import { DashboardPage } from "dashboard_page.slint";
@@ -678,9 +678,10 @@ export component AppWindow inherits Window {
                         HorizontalLayout {
                             spacing: 6px;
                             height: 28px;
-                            IconButton {
+                            ActionButton {
                                 icon: @image-url("icons/minus.svg");
-                                height: 28px;
+                                button-height: 28px;
+                                variant: "ghost";
                                 enabled: root.board-size-px > 360;
                                 clicked => { root.adjust-board-size(-40); }
                             }
@@ -700,9 +701,10 @@ export component AppWindow inherits Window {
                                     vertical-alignment: center;
                                 }
                             }
-                            IconButton {
+                            ActionButton {
                                 icon: @image-url("icons/plus.svg");
-                                height: 28px;
+                                button-height: 28px;
+                                variant: "ghost";
                                 enabled: root.board-size-px < 640;
                                 clicked => { root.adjust-board-size(40); }
                             }

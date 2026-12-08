@@ -1,5 +1,6 @@
-import { Button, ScrollView, LineEdit } from "std-widgets.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
 import { HistoryEntry } from "structs.slint";
+import { ActionButton } from "widgets.slint";
 
 // DashboardPage: refined dark-obsidian chess studio command center (responsive from restored 1160x700 to fullscreen).
 export component DashboardPage inherits ScrollView {
@@ -97,11 +98,12 @@ export component DashboardPage inherits ScrollView {
 
                 VerticalLayout {
                     alignment: center;
-                    Button {
-                        text: "Start Session";
-                        primary: true;
+                    ActionButton {
+                        has-icon: false;
+                        label: "Start Session";
+                        variant: "primary";
                         min-width: 132px;
-                        height: 38px;
+                        button-height: 38px;
                         clicked => { root.start-recommended-activity(); }
                     }
                 }
@@ -255,8 +257,10 @@ export component DashboardPage inherits ScrollView {
                         placeholder-text: "Lichess username...";
                         text <=> root.lichess-username;
                     }
-                    Button {
-                        text: "Sync Lichess";
+                    ActionButton {
+                        has-icon: false;
+                        label: "Sync Lichess";
+                        variant: "secondary";
                         min-width: 118px;
                         clicked => { root.sync-lichess(root.lichess-username); }
                     }
@@ -270,8 +274,10 @@ export component DashboardPage inherits ScrollView {
                         placeholder-text: "Chess.com username...";
                         text <=> root.chesscom-username;
                     }
-                    Button {
-                        text: "Sync Chess.com";
+                    ActionButton {
+                        has-icon: false;
+                        label: "Sync Chess.com";
+                        variant: "secondary";
                         min-width: 118px;
                         clicked => { root.sync-chesscom(root.chesscom-username); }
                     }
