@@ -116,6 +116,54 @@ export component DashboardPage inherits ScrollView {
             }
         }
 
+        // Continue card: jump straight back into the line you last trained.
+        if (root.continue-visible) : Rectangle {
+            min-height: 84px;
+            background: #171a21;
+            border-radius: 10px;
+            border-color: #262b36;
+            border-width: 1px;
+            clip: true;
+
+            Rectangle {
+                x: 0px;
+                y: 0px;
+                width: 4px;
+                height: parent.height;
+                background: #eab308;
+            }
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 18px;
+                padding-top: 12px;
+                padding-bottom: 12px;
+                spacing: 16px;
+                alignment: space-between;
+
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    alignment: center;
+                    Text { text: "CONTINUE"; color: #eab308; font-size: 10px; font-weight: 800; }
+                    Text { text: root.continue-title; color: #f8fafc; font-size: 17px; font-weight: 800; overflow: elide; }
+                    Text { text: root.continue-detail; color: #94a3b8; font-size: 12px; overflow: elide; }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    ActionButton {
+                        has-icon: false;
+                        label: root.continue-action;
+                        variant: "primary";
+                        min-width: 132px;
+                        button-height: 38px;
+                        clicked => { root.continue-last-line(); }
+                    }
+                }
+            }
+        }
+
         // Stats Grid (5 Cards with crisp top hairlines)
         HorizontalLayout {
             spacing: 12px;
@@ -324,15 +372,21 @@ export component DashboardPage inherits ScrollView {
                                 alignment: space-between;
                                 VerticalLayout {
                                     alignment: center;
-                                    Text { text: entry.target; color: #f8fafc; font-size: 13px; font-weight: 700; }
-                                    Text { text: entry.date + " • " + entry.kind; color: #94a3b8; font-size: 11px; }
+                                    spacing: 2px;
+                                    Text { text: entry.title; color: #f8fafc; font-size: 13px; font-weight: 700; overflow: elide; }
+                                    Text {
+                                        text: entry.detail == "" ? entry.date : (entry.detail + " · " + entry.date);
+                                        color: #94a3b8;
+                                        font-size: 11px;
+                                        overflow: elide;
+                                    }
                                 }
                                 HorizontalLayout {
                                     spacing: 12px;
                                     Text {
                                         text: entry.outcome;
-                                        color: entry.outcome == "Correct" || entry.outcome == "Passed" ? #34d399 :
-                                               entry.kind == "mistake_tree" ? #38bdf8 : #fb7185;
+                                        color: entry.tone == "good" ? #22c55e :
+                                               entry.tone == "bad" ? #f87171 : #94a3b8;
                                         font-size: 12px;
                                         font-weight: 700;
                                         vertical-alignment: center;
