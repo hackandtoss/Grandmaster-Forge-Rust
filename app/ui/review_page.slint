@@ -1,8 +1,8 @@
-import { Button, ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
 import { GameEntry, LiveLineEntry, EvalGraphMarker, MovePairEntry } from "structs.slint";
 import { ChessBoard } from "board.slint";
 import { LiveAnalysisPanel } from "analysis_panel.slint";
-import { IconButton, MoveRatingBadge, MoveRatingIcon, CoachAvatar, OpponentAvatar, CapturedPiecesStrip } from "widgets.slint";
+import { ActionButton, MoveRatingBadge, MoveRatingIcon, CoachAvatar, OpponentAvatar, CapturedPiecesStrip } from "widgets.slint";
 import { Theme } from "theme.slint";
 
 // ReviewPage: Chess.com-style Game Review with tight eval bar, continuous area/line
@@ -141,8 +141,11 @@ export component ReviewPage inherits HorizontalLayout {
                     placeholder-text: "Paste full PGN here...";
                     text <=> root.pgn-import-text;
                 }
-                Button {
-                    text: "Import & Analyze Game";
+                ActionButton {
+                    icon: @image-url("icons/play.svg");
+                    label: "Import & Analyze Game";
+                    variant: "primary";
+                    horizontal-stretch: 1;
                     clicked => {
                         root.import-pgn(root.pgn-import-text);
                     }
@@ -496,26 +499,11 @@ export component ReviewPage inherits HorizontalLayout {
                     VerticalLayout {
                         width: 22px;
                         alignment: center;
-                        Rectangle {
-                            width: 22px;
-                            height: 22px;
-                            border-radius: 4px;
-                            background: dismiss-banner-touch.has-hover ? #10b98133 : #00000000;
-
-                            Image {
-                                width: 13px;
-                                height: 13px;
-                                x: (parent.width - self.width) / 2;
-                                y: (parent.height - self.height) / 2;
-                                source: @image-url("icons/close.svg");
-                                image-fit: contain;
-                                colorize: dismiss-banner-touch.has-hover ? #ffffff : #6ee7b7;
-                            }
-
-                            dismiss-banner-touch := TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
-                                clicked => { root.review-analysis-done-banner = ""; }
-                            }
+                        ActionButton {
+                            icon: @image-url("icons/close.svg");
+                            variant: "ghost";
+                            button-height: 22px;
+                            clicked => { root.review-analysis-done-banner = ""; }
                         }
                     }
                 }
@@ -864,32 +852,40 @@ export component ReviewPage inherits HorizontalLayout {
                 spacing: 5px;
                 alignment: start;
 
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/first.svg");
+                    variant: "ghost";
+                    button-height: 30px;
                     enabled: root.selected-move-index >= 0;
                     clicked => {
                         root.focus-requested();
                         root.select-game-move(-1);
                     }
                 }
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/prev.svg");
+                    variant: "ghost";
+                    button-height: 30px;
                     enabled: root.selected-move-index >= 0;
                     clicked => {
                         root.focus-requested();
                         root.select-game-move(root.selected-move-index - 1);
                     }
                 }
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/next.svg");
+                    variant: "ghost";
+                    button-height: 30px;
                     enabled: root.selected-move-index + 1 < root.selected-game-moves.length;
                     clicked => {
                         root.focus-requested();
                         root.select-game-move(root.selected-move-index + 1);
                     }
                 }
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/last.svg");
+                    variant: "ghost";
+                    button-height: 30px;
                     enabled: root.selected-game-moves.length > 0 && root.selected-move-index + 1 < root.selected-game-moves.length;
                     clicked => {
                         root.focus-requested();
@@ -898,10 +894,11 @@ export component ReviewPage inherits HorizontalLayout {
                 }
 
                 // Compact Key Move fast-forward button (no longer stretching across the whole bar!)
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/key_move.svg");
                     label: "Key";
-                    accent: true;
+                    variant: "warning";
+                    button-height: 30px;
                     enabled: root.selected-game-moves.length > 0;
                     clicked => {
                         root.focus-requested();
@@ -911,83 +908,76 @@ export component ReviewPage inherits HorizontalLayout {
 
                 Rectangle { horizontal-stretch: 1; }
 
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/flip.svg");
+                    variant: "ghost";
+                    button-height: 30px;
                     clicked => {
                         root.focus-requested();
                         root.review-toggle-flip();
                     }
                 }
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/arrows.svg");
-                    accent: root.show-review-arrows;
+                    variant: root.show-review-arrows ? "warning" : "ghost";
+                    button-height: 30px;
                     clicked => {
                         root.focus-requested();
                         root.toggle-show-review-arrows();
                     }
                 }
-                if (!root.retry-mistake-active) : IconButton {
+                if (!root.retry-mistake-active) : ActionButton {
                     icon: @image-url("icons/retry.svg");
                     label: "Retry";
+                    variant: "secondary";
+                    button-height: 30px;
                     clicked => {
                         root.focus-requested();
                         root.review-start-retry-mistakes();
                     }
                 }
-                if (!root.retry-mistake-active) : Rectangle {
-                    height: 30px;
-                    horizontal-stretch: 0;
-                    width: fix-opp-lbl.preferred-width + 16px;
-                    border-radius: 6px;
-                    border-width: 1px;
-                    border-color: fix-opp-area.has-hover ? #4b5563 : #2f3542;
-                    background: fix-opp-area.pressed ? #374151
-                        : fix-opp-area.has-hover ? #282e3b : #1d212b;
-                    animate background { duration: 100ms; }
-
-                    fix-opp-area := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => {
-                            root.focus-requested();
-                            root.review-start-retry-opponent();
-                        }
-                    }
-
-                    fix-opp-lbl := Text {
-                        text: "Fix Opp";
-                        color: #e4e4e7;
-                        font-size: 11px;
-                        font-weight: 700;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
+                if (!root.retry-mistake-active) : ActionButton {
+                    icon: @image-url("icons/retry.svg");
+                    label: "Fix Opp";
+                    variant: "secondary";
+                    button-height: 30px;
+                    clicked => {
+                        root.focus-requested();
+                        root.review-start-retry-opponent();
                     }
                 }
-                if (root.retry-mistake-active && root.retry-mistake-wrong-attempt) : IconButton {
+                if (root.retry-mistake-active && root.retry-mistake-wrong-attempt) : ActionButton {
                     icon: @image-url("icons/retry.svg");
                     label: "Try Again";
-                    accent: true;
+                    variant: "warning";
+                    button-height: 30px;
                     clicked => {
                         root.focus-requested();
                         root.review-retry-try-again();
                     }
                 }
-                if (root.retry-mistake-active && root.hints-enabled) : IconButton {
+                if (root.retry-mistake-active && root.hints-enabled) : ActionButton {
                     icon: @image-url("icons/hint.svg");
                     label: "Hint";
-                    accent: !root.retry-mistake-wrong-attempt;
+                    variant: root.retry-mistake-wrong-attempt ? "secondary" : "warning";
+                    button-height: 30px;
                     clicked => {
                         root.focus-requested();
                         root.review-request-hint();
                     }
                 }
-                if (root.retry-mistake-active) : Button {
-                    text: "Next";
-                    height: 30px;
+                if (root.retry-mistake-active) : ActionButton {
+                    icon: @image-url("icons/next.svg");
+                    label: "Next";
+                    variant: "primary";
+                    button-height: 30px;
                     clicked => { root.review-next-mistake(); }
                 }
-                if (root.retry-mistake-active) : Button {
-                    text: "Exit";
-                    height: 30px;
+                if (root.retry-mistake-active) : ActionButton {
+                    icon: @image-url("icons/close.svg");
+                    label: "Exit";
+                    variant: "secondary";
+                    button-height: 30px;
                     clicked => { root.review-exit-retry(); }
                 }
             }
@@ -1011,28 +1001,14 @@ export component ReviewPage inherits HorizontalLayout {
                     }
                     if (root.retry-mistake-active && root.retry-mistake-wrong-attempt) : VerticalLayout {
                         alignment: center;
-                        Rectangle {
-                            height: 24px;
-                            width: try-again-banner-lbl.preferred-width + 16px;
-                            border-radius: 5px;
-                            background: try-again-banner-touch.pressed ? #b91c1c
-                                : try-again-banner-touch.has-hover ? #ef4444 : #dc2626;
-                            border-width: 1px;
-                            border-color: #fca5a588;
-                            try-again-banner-touch := TouchArea {
-                                mouse-cursor: MouseCursor.pointer;
-                                clicked => {
-                                    root.focus-requested();
-                                    root.review-retry-try-again();
-                                }
-                            }
-                            try-again-banner-lbl := Text {
-                                text: "Try Again";
-                                color: #ffffff;
-                                font-size: 11px;
-                                font-weight: 800;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
+                        ActionButton {
+                            icon: @image-url("icons/retry.svg");
+                            label: "Try Again";
+                            variant: "warning";
+                            button-height: 24px;
+                            clicked => {
+                                root.focus-requested();
+                                root.review-retry-try-again();
                             }
                         }
                     }
@@ -1119,23 +1095,25 @@ export component ReviewPage inherits HorizontalLayout {
                         padding-top: 3px;
                         alignment: start;
 
-                        if (root.review-followup-available && !root.review-followup-active) : IconButton {
+                        if (root.review-followup-available && !root.review-followup-active) : ActionButton {
                             icon: @image-url("icons/followup.svg");
                             label: "Show Follow-Up";
-                            accent: true;
+                            variant: "warning";
+                            button-height: 30px;
                             clicked => {
                                 root.focus-requested();
                                 root.review-show-followup();
                             }
                         }
 
-                        if (root.hints-enabled && root.selected-move-index >= 0 && !root.review-followup-active) : IconButton {
+                        if (root.hints-enabled && root.selected-move-index >= 0 && !root.review-followup-active) : ActionButton {
                             icon: @image-url("icons/hint.svg");
                             label: root.review-hint-level == 0 ? "Hint"
                                 : root.review-hint-level == 1 ? "Hint 2/3"
                                 : root.review-hint-level == 2 ? "Hint 3/3"
                                 : "Shown";
-                            accent: root.review-hint-level > 0;
+                            variant: root.review-hint-level > 0 ? "warning" : "secondary";
+                            button-height: 30px;
                             clicked => {
                                 root.focus-requested();
                                 root.review-request-hint();
@@ -1226,30 +1204,13 @@ export component ReviewPage inherits HorizontalLayout {
                                     spacing: 4px;
                                     alignment: center;
 
-                                    Rectangle {
-                                        width: 24px;
-                                        height: 22px;
-                                        border-radius: 5px;
-                                        background: fu-prev.pressed ? #374151 : fu-prev.has-hover ? #2b3245 : #141720;
-                                        border-width: 1px;
-                                        border-color: fu-prev.has-hover ? #eab30888 : #333a4d;
-
-                                        fu-prev := TouchArea {
-                                            mouse-cursor: MouseCursor.pointer;
-                                            clicked => {
-                                                root.focus-requested();
-                                                root.review-followup-prev();
-                                            }
-                                        }
-
-                                        Image {
-                                            width: 12px;
-                                            height: 12px;
-                                            x: (parent.width - self.width) / 2;
-                                            y: (parent.height - self.height) / 2;
-                                            source: @image-url("icons/prev.svg");
-                                            image-fit: contain;
-                                            colorize: fu-prev.has-hover ? #fde047 : #f4f4f5;
+                                    ActionButton {
+                                        icon: @image-url("icons/prev.svg");
+                                        variant: "ghost";
+                                        button-height: 22px;
+                                        clicked => {
+                                            root.focus-requested();
+                                            root.review-followup-prev();
                                         }
                                     }
 
@@ -1271,57 +1232,23 @@ export component ReviewPage inherits HorizontalLayout {
                                         }
                                     }
 
-                                    Rectangle {
-                                        width: 24px;
-                                        height: 22px;
-                                        border-radius: 5px;
-                                        background: fu-next.pressed ? #374151 : fu-next.has-hover ? #2b3245 : #141720;
-                                        border-width: 1px;
-                                        border-color: fu-next.has-hover ? #eab30888 : #333a4d;
-
-                                        fu-next := TouchArea {
-                                            mouse-cursor: MouseCursor.pointer;
-                                            clicked => {
-                                                root.focus-requested();
-                                                root.review-followup-next();
-                                            }
-                                        }
-
-                                        Image {
-                                            width: 12px;
-                                            height: 12px;
-                                            x: (parent.width - self.width) / 2;
-                                            y: (parent.height - self.height) / 2;
-                                            source: @image-url("icons/next.svg");
-                                            image-fit: contain;
-                                            colorize: fu-next.has-hover ? #fde047 : #f4f4f5;
+                                    ActionButton {
+                                        icon: @image-url("icons/next.svg");
+                                        variant: "ghost";
+                                        button-height: 22px;
+                                        clicked => {
+                                            root.focus-requested();
+                                            root.review-followup-next();
                                         }
                                     }
 
-                                    Rectangle {
-                                        height: 22px;
-                                        width: 24px;
-                                        border-radius: 5px;
-                                        background: fu-back.pressed ? #a1620755 : fu-back.has-hover ? #eab30833 : #eab3081f;
-                                        border-width: 1px;
-                                        border-color: #eab30888;
-
-                                        fu-back := TouchArea {
-                                            mouse-cursor: MouseCursor.pointer;
-                                            clicked => {
-                                                root.focus-requested();
-                                                root.review-followup-exit();
-                                            }
-                                        }
-
-                                        Image {
-                                            width: 12px;
-                                            height: 12px;
-                                            x: (parent.width - self.width) / 2;
-                                            y: (parent.height - self.height) / 2;
-                                            source: @image-url("icons/close.svg");
-                                            image-fit: contain;
-                                            colorize: #fde047;
+                                    ActionButton {
+                                        icon: @image-url("icons/close.svg");
+                                        variant: "warning";
+                                        button-height: 22px;
+                                        clicked => {
+                                            root.focus-requested();
+                                            root.review-followup-exit();
                                         }
                                     }
                                 }
@@ -1358,8 +1285,11 @@ export component ReviewPage inherits HorizontalLayout {
                         vertical-alignment: center;
                         horizontal-stretch: 1;
                     }
-                    Button {
-                        text: "Back to game";
+                    ActionButton {
+                        icon: @image-url("icons/back.svg");
+                        label: "Back to game";
+                        variant: "secondary";
+                        button-height: 28px;
                         clicked => { root.review-sideline-reset(); }
                     }
                 }
@@ -1536,18 +1466,21 @@ export component ReviewPage inherits HorizontalLayout {
             }
 
             HorizontalLayout {
-                spacing: 6px;
-                Button {
-                    text: "Quick";
-                    enabled: root.selected-game-id != "";
+                spacing: 8px;
+                ActionButton {
+                    has-icon: false;
+                    label: "Quick";
+                    variant: "secondary";
                     horizontal-stretch: 1;
+                    enabled: root.selected-game-id != "";
                     clicked => { root.analyze-selected-game(); }
                 }
-                Button {
-                    text: "Deep (D" + root.deep-review-depth + ")";
-                    primary: true;
-                    enabled: root.selected-game-id != "";
+                ActionButton {
+                    icon: @image-url("icons/play.svg");
+                    label: "Deep (D" + root.deep-review-depth + ")";
+                    variant: "primary";
                     horizontal-stretch: 1;
+                    enabled: root.selected-game-id != "";
                     clicked => { root.deep-analyze-selected-game(); }
                 }
             }

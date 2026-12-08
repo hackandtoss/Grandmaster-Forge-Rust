@@ -1,5 +1,5 @@
 import { ScrollView } from "std-widgets.slint";
-import { IconButton, CoachAvatar } from "widgets.slint";
+import { ActionButton, CoachAvatar } from "widgets.slint";
 
 component PillSwitch inherits Rectangle {
     in property <bool> checked: false;
@@ -361,6 +361,8 @@ export component GameSettingsModal inherits Rectangle {
     callback close-clicked();
 
     private property <string> active-tab: "gameplay";
+    // Destructive-action guard: shows the in-modal confirmation overlay.
+    private property <bool> reset-confirm-open: false;
     private property <string> preview-date:
         root.date-format == "MM/DD/YY" ? "12/07/26" :
         root.date-format == "YYYY-MM-DD" ? "2026-12-07" :
@@ -370,9 +372,12 @@ export component GameSettingsModal inherits Rectangle {
 
     background: #000000bf;
 
-    // Click outside card to close modal.
+    // Click outside card to close modal (and dismiss any pending reset confirmation).
     TouchArea {
-        clicked => { root.close-clicked(); }
+        clicked => {
+            root.reset-confirm-open = false;
+            root.close-clicked();
+        }
     }
 
     Rectangle {
@@ -438,29 +443,11 @@ export component GameSettingsModal inherits Rectangle {
                     }
                 }
 
-                Rectangle {
-                    width: 30px;
-                    height: 30px;
-                    border-radius: 7px;
-                    background: close-area.has-hover ? #282d3a : #1d2029;
-                    border-width: 1px;
-                    border-color: close-area.has-hover ? #454d60 : #2a2f3c;
-                    animate background { duration: 100ms; }
-
-                    close-area := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => { root.close-clicked(); }
-                    }
-
-                    Image {
-                        width: 15px;
-                        height: 15px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        source: @image-url("icons/close.svg");
-                        image-fit: contain;
-                        colorize: close-area.has-hover ? #ffffff : #a1a1aa;
-                    }
+                ActionButton {
+                    icon: @image-url("icons/close.svg");
+                    variant: "ghost";
+                    button-height: 30px;
+                    clicked => { root.close-clicked(); }
                 }
             }
 
@@ -574,6 +561,34 @@ export component GameSettingsModal inherits Rectangle {
                         }
                     }
 
+                    // Destructive: wipe Learn/Practice progress for every course (keeps move review history).
+                    Rectangle {
+                        height: 72px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #3b3120;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: "Reset all learning progress"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+                                Text { text: "Lessons and practice for every course start over. Move review history is kept."; color: #9ca3af; font-size: 11px; wrap: word-wrap; }
+                            }
+                            ActionButton {
+                                icon: @image-url("icons/retry.svg");
+                                label: "Reset...";
+                                variant: "warning";
+                                button-height: 30px;
+                                clicked => { root.reset-confirm-open = true; }
+                            }
+                        }
+                    }
+
                     SettingToggleRow {
                         title: "Sound Effects";
                         description: "Move, capture, check, and drill audio feedback";
@@ -618,8 +633,10 @@ export component GameSettingsModal inherits Rectangle {
 
                                 VerticalLayout {
                                     alignment: center;
-                                    IconButton {
+                                    ActionButton {
                                         icon: @image-url("icons/minus.svg");
+                                        variant: "ghost";
+                                        button-height: 30px;
                                         enabled: root.board-size-px > 360;
                                         clicked => { root.adjust-board-size(-40); }
                                     }
@@ -647,8 +664,10 @@ export component GameSettingsModal inherits Rectangle {
 
                                 VerticalLayout {
                                     alignment: center;
-                                    IconButton {
+                                    ActionButton {
                                         icon: @image-url("icons/plus.svg");
+                                        variant: "ghost";
+                                        button-height: 30px;
                                         enabled: root.board-size-px < 640;
                                         clicked => { root.adjust-board-size(40); }
                                     }
@@ -763,31 +782,13 @@ export component GameSettingsModal inherits Rectangle {
                             HorizontalLayout {
                                 spacing: 12px;
 
-                                Rectangle {
+                                ActionButton {
+                                    has-icon: false;
+                                    label: root.console-visible ? "Hide Debug Console" : "Show Debug Console";
+                                    variant: "secondary";
                                     width: 176px;
-                                    height: 30px;
-                                    border-radius: 7px;
-                                    background: root.console-visible
-                                        ? (console-btn.has-hover ? #eab30833 : #eab3081f)
-                                        : (console-btn.has-hover ? #282e3b : #13161f);
-                                    border-width: 1px;
-                                    border-color: root.console-visible ? #eab30888
-                                        : (console-btn.has-hover ? #4b5563 : #2f3542);
-                                    animate background { duration: 100ms; }
-
-                                    console-btn := TouchArea {
-                                        mouse-cursor: MouseCursor.pointer;
-                                        clicked => { root.toggle-console(); }
-                                    }
-
-                                    Text {
-                                        text: root.console-visible ? "Hide Debug Console" : "Show Debug Console";
-                                        color: root.console-visible ? #fde047 : #e4e4e7;
-                                        font-size: 11px;
-                                        font-weight: 700;
-                                        horizontal-alignment: center;
-                                        vertical-alignment: center;
-                                    }
+                                    button-height: 30px;
+                                    clicked => { root.toggle-console(); }
                                 }
 
                                 Rectangle {
@@ -1344,6 +1345,73 @@ export component GameSettingsModal inherits Rectangle {
                             dark-piece: @image-url("pieces/pirate/bK.svg");
                             selected: root.piece-set == "pirate";
                             chosen => { root.set-piece-set("pirate"); }
+                        }
+                    }
+                }
+            }
+        }
+
+        // In-modal confirmation overlay for the destructive learning-progress reset.
+        if (root.reset-confirm-open) : Rectangle {
+            x: 0px;
+            y: 0px;
+            width: parent.width;
+            height: parent.height;
+            background: #000000cc;
+            border-radius: 14px;
+
+            // Absorb clicks so the pending confirmation cannot fall through to the settings behind it.
+            TouchArea {}
+
+            Rectangle {
+                width: 400px;
+                height: 168px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                background: #1b1e27;
+                border-radius: 12px;
+                border-color: #f59e0bcc;
+                border-width: 1.5px;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 12px;
+
+                    Text {
+                        text: "Reset all learning progress?";
+                        color: #ffffff;
+                        font-size: 15px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "This can't be undone.";
+                        color: #fbbf24;
+                        font-size: 12px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+                        ActionButton {
+                            has-icon: false;
+                            label: "Cancel";
+                            variant: "secondary";
+                            button-height: 32px;
+                            clicked => { root.reset-confirm-open = false; }
+                        }
+                        ActionButton {
+                            icon: @image-url("icons/retry.svg");
+                            label: "Reset";
+                            variant: "warning";
+                            button-height: 32px;
+                            clicked => {
+                                root.reset-all-progress();
+                                root.reset-confirm-open = false;
+                            }
                         }
                     }
                 }

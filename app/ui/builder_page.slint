@@ -1,7 +1,7 @@
 import { ScrollView, LineEdit } from "std-widgets.slint";
 import { CourseTargetEntry } from "structs.slint";
 import { ChessBoard } from "board.slint";
-import { CourseTargetPicker } from "widgets.slint";
+import { ActionButton, CourseTargetPicker } from "widgets.slint";
 import { LiveAnalysisPanel } from "analysis_panel.slint";
 import { ExplorerPanel } from "explorer_panel.slint";
 import { LiveLineEntry, ExplorerMoveEntry } from "structs.slint";
@@ -96,15 +96,22 @@ export component BuilderPage inherits HorizontalLayout {
         // Undo / Reset buttons
         HorizontalLayout {
             spacing: 8px;
-            Rectangle {
-                height: 36px; border-radius: 6px; background: #374151;
-                TouchArea { clicked => { root.builder-undo(); } }
-                Text { text: "Undo"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            height: 36px;
+            ActionButton {
+                icon: @image-url("icons/prev.svg");
+                label: "Undo";
+                variant: "secondary";
+                button-height: 36px;
+                horizontal-stretch: 1;
+                clicked => { root.builder-undo(); }
             }
-            Rectangle {
-                height: 36px; border-radius: 6px; background: #374151;
-                TouchArea { clicked => { root.builder-reset(); } }
-                Text { text: "Reset"; color: white; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+            ActionButton {
+                icon: @image-url("icons/retry.svg");
+                label: "Reset";
+                variant: "warning";
+                button-height: 36px;
+                horizontal-stretch: 1;
+                clicked => { root.builder-reset(); }
             }
         }
     }
@@ -172,57 +179,40 @@ export component BuilderPage inherits HorizontalLayout {
         }
 
         // Save button
-        Rectangle {
-            height: 42px;
-            background: @linear-gradient(90deg, #6d28d9, #4f46e5);
-            border-radius: 8px;
-            TouchArea { clicked => { root.builder-save-line(); } }
-            Text {
-                text: "Save Line to Repertoire";
-                color: white;
-                font-size: 14px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+        ActionButton {
+            icon: @image-url("icons/check.svg");
+            label: "Save Line to Repertoire";
+            variant: "primary";
+            button-height: 42px;
+            horizontal-stretch: 1;
+            clicked => { root.builder-save-line(); }
         }
 
         // Suggest from PGN
-        Rectangle {
-            height: 36px;
-            background: #27272a;
-            border-radius: 8px;
-            TouchArea { clicked => { root.suggest-pgn-lines(); } }
-            Text {
-                text: "Suggest Lines from Last PGN";
-                color: #a78bfa;
-                font-size: 13px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
+        ActionButton {
+            icon: @image-url("icons/hint.svg");
+            label: "Suggest Lines from Last PGN";
+            variant: "secondary";
+            button-height: 36px;
+            horizontal-stretch: 1;
+            clicked => { root.suggest-pgn-lines(); }
         }
 
-        Rectangle {
-            height: 36px;
-            background: #27272a;
-            border-radius: 8px;
-            TouchArea { clicked => { root.adopt-explorer(root.builder-color); } }
-            Text {
-                text: "Adopt Master Lines from Current Position";
-                color: #a78bfa; font-size: 13px;
-                horizontal-alignment: center; vertical-alignment: center;
-            }
+        ActionButton {
+            icon: @image-url("icons/next_line.svg");
+            label: "Adopt Master Lines from Current Position";
+            variant: "secondary";
+            button-height: 36px;
+            horizontal-stretch: 1;
+            clicked => { root.adopt-explorer(root.builder-color); }
         }
-        Rectangle {
-            height: 36px;
-            background: #27272a;
-            border-radius: 8px;
-            TouchArea { clicked => { root.build-opening-tree(); } }
-            Text {
-                text: "Build Master Opening Tree (BFS)";
-                color: #a78bfa; font-size: 13px;
-                horizontal-alignment: center; vertical-alignment: center;
-            }
+        ActionButton {
+            icon: @image-url("icons/followup.svg");
+            label: "Build Master Opening Tree (BFS)";
+            variant: "secondary";
+            button-height: 36px;
+            horizontal-stretch: 1;
+            clicked => { root.build-opening-tree(); }
         }
         Text { text: root.tree-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
     }
