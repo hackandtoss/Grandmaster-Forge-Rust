@@ -64,6 +64,27 @@ export component RepertoirePage inherits HorizontalLayout {
     callback drill-next-line();
     callback set-course-sort(string);
     callback set-course-avatar(string, string);
+    // Learn / Practice / Drill modes (repertoire_ctrl owns updates)
+    in-out property <string> drill-mode: "learn";          // learn | practice | drill
+    in-out property <bool> drill-practice-unlocked: false; // selected line's lesson is done
+    in-out property <bool> drill-guided: false;            // coach is showing the move to play right now
+    in-out property <[int]> drill-ply-marks: [];           // per ply: 0 pending, 1 correct, 2 missed, 3 opponent, 4 current
+    in-out property <string> drill-progress-label: "";     // e.g. "Move 3 of 7 · 1 mistake"
+    in-out property <int> drill-mistakes: 0;
+    in-out property <string> drill-complete-kind: "";      // lesson-clean | lesson-retry | practice-clean | practice-retry | drill-done
+    in-out property <int> drill-streak: 0;                 // drill: correct moves in a row
+    in-out property <int> drill-streak-round-best: 0;      // drill: best streak this round
+    in-out property <int> drill-streak-best: 0;            // drill: all-time best for the course
+    in-out property <string> drill-queue-label: "";        // drill: "Line 3 of 12"
+    in-out property <int> selected-course-lessons-done: 0;
+    in-out property <int> selected-course-practiced: 0;
+    in-out property <int> selected-course-line-total: 0;
+    in-out property <int> selected-course-drillable: 0;    // lines with lesson done (Drill pool)
+    callback set-drill-mode(string);                      // learn | practice | drill
+    callback drill-start-practice();                      // after a clean lesson: switch to Practice and start
+    callback start-course-drill();                        // shuffle every lesson-done line of the selected course
+    callback reset-line-progress(string);                 // line id
+    callback reset-course-progress(string);               // course id
     callback open-settings();
     callback click-board-square(int);
     callback create-course(string, string);

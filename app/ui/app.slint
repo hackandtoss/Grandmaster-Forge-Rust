@@ -207,6 +207,22 @@ export component AppWindow inherits Window {
     in-out property <bool> drill-wrong-move: false;     // off-repertoire move is on the board, awaiting Try Again
     in-out property <bool> drill-line-complete: false;  // finished line -> Practice Again / Next Line
     in-out property <bool> drill-has-next-line: false;
+    // Learn / Practice / Drill modes (repertoire_ctrl owns updates)
+    in-out property <string> drill-mode: "learn";          // learn | practice | drill
+    in-out property <bool> drill-practice-unlocked: false; // selected line's lesson is done
+    in-out property <bool> drill-guided: false;            // coach is showing the move to play right now
+    in-out property <[int]> drill-ply-marks: [];           // per ply: 0 pending, 1 correct, 2 missed, 3 opponent, 4 current
+    in-out property <string> drill-progress-label: "";     // e.g. "Move 3 of 7 · 1 mistake"
+    in-out property <int> drill-mistakes: 0;
+    in-out property <string> drill-complete-kind: "";      // lesson-clean | lesson-retry | practice-clean | practice-retry | drill-done
+    in-out property <int> drill-streak: 0;                 // drill: correct moves in a row
+    in-out property <int> drill-streak-round-best: 0;      // drill: best streak this round
+    in-out property <int> drill-streak-best: 0;            // drill: all-time best for the course
+    in-out property <string> drill-queue-label: "";        // drill: "Line 3 of 12"
+    in-out property <int> selected-course-lessons-done: 0;
+    in-out property <int> selected-course-practiced: 0;
+    in-out property <int> selected-course-line-total: 0;
+    in-out property <int> selected-course-drillable: 0;    // lines with lesson done (Drill pool)
     // Repertoire browser (dashboard_ctrl / course_ctrl own updates)
     in-out property <string> course-sort: "recent";      // recent | oldest | name | due
     in-out property <string> selected-course-avatar: "";
@@ -216,6 +232,12 @@ export component AppWindow inherits Window {
     callback drill-next-line();
     callback set-course-sort(string);
     callback set-course-avatar(string, string);          // (course_id, avatar_id; "" = auto)
+    callback set-drill-mode(string);                      // learn | practice | drill
+    callback drill-start-practice();                      // after a clean lesson: switch to Practice and start
+    callback start-course-drill();                        // shuffle every lesson-done line of the selected course
+    callback reset-line-progress(string);                 // line id
+    callback reset-course-progress(string);               // course id
+    callback reset-all-progress();                        // Settings: forget all Learn/Practice progress
 
     // Status / analysis properties
     in-out property <string> weakness-summary: "";
@@ -772,6 +794,21 @@ export component AppWindow inherits Window {
             drill-wrong-move <=> root.drill-wrong-move;
             drill-line-complete <=> root.drill-line-complete;
             drill-has-next-line <=> root.drill-has-next-line;
+            drill-mode <=> root.drill-mode;
+            drill-practice-unlocked <=> root.drill-practice-unlocked;
+            drill-guided <=> root.drill-guided;
+            drill-ply-marks <=> root.drill-ply-marks;
+            drill-progress-label <=> root.drill-progress-label;
+            drill-mistakes <=> root.drill-mistakes;
+            drill-complete-kind <=> root.drill-complete-kind;
+            drill-streak <=> root.drill-streak;
+            drill-streak-round-best <=> root.drill-streak-round-best;
+            drill-streak-best <=> root.drill-streak-best;
+            drill-queue-label <=> root.drill-queue-label;
+            selected-course-lessons-done <=> root.selected-course-lessons-done;
+            selected-course-practiced <=> root.selected-course-practiced;
+            selected-course-line-total <=> root.selected-course-line-total;
+            selected-course-drillable <=> root.selected-course-drillable;
             course-sort <=> root.course-sort;
             selected-course-avatar <=> root.selected-course-avatar;
             selected-course-side <=> root.selected-course-side;
@@ -803,6 +840,11 @@ export component AppWindow inherits Window {
             drill-next-line() => { root.drill-next-line(); }
             set-course-sort(a0) => { root.set-course-sort(a0); }
             set-course-avatar(a0, a1) => { root.set-course-avatar(a0, a1); }
+            set-drill-mode(a0) => { root.set-drill-mode(a0); }
+            drill-start-practice() => { root.drill-start-practice(); }
+            start-course-drill() => { root.start-course-drill(); }
+            reset-line-progress(a0) => { root.reset-line-progress(a0); }
+            reset-course-progress(a0) => { root.reset-course-progress(a0); }
             open-settings() => { root.show-settings-modal = true; }
         }
 
@@ -1172,6 +1214,7 @@ export component AppWindow inherits Window {
                 toggle-show-review-arrows() => { root.toggle-show-review-arrows(); }
                 toggle-hints-enabled() => { root.toggle-hints-enabled(); }
                 toggle-show-drill-arrows() => { root.toggle-show-drill-arrows(); }
+                reset-all-progress() => { root.reset-all-progress(); }
                 set-course-sort(s) => { root.set-course-sort(s); }
                 toggle-sound-enabled() => { root.toggle-sound-enabled(); }
                 toggle-console() => { root.toggle-console(); }

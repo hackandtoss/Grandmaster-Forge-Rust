@@ -31,6 +31,10 @@ export struct OpeningLineEntry {
     due: int,
     mastered: int,
     weak: int,
+    // Learn/Practice trackers (from line_progress)
+    lessons_done: int,     // lines whose lesson was completed with every move right
+    practiced: int,        // lines practiced once with no mistakes and no hints
+    line_total: int,
 }
 
 export struct CourseDetailEntry {
@@ -38,7 +42,7 @@ export struct CourseDetailEntry {
     title: string,       // display name (opening name / numbered fallback for unnamed lines)
     meta: string,
     is_chapter: bool,
-    status: string,      // Undiscovered | Learning | Learned | Mastered | Review Due | Weak
+    status: string,      // New | Lesson done | Practiced  (per-line Learn/Practice progress)
     move_count: int,
     subtitle: string,    // short move preview, e.g. "1.e4 e5 2.Nf3 Nc6 3.Bb5"
     number: int,         // line number within the course (0 = none)

@@ -373,6 +373,10 @@ pub fn build_catalog(
             due,
             mastered,
             weak,
+            // Filled from line_progress by the catalog worker (contract placeholder).
+            lessons_done: 0,
+            practiced: 0,
+            line_total: total,
         };
         rows.push((
             SortRow {

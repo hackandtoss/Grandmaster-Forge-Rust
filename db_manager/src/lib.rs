@@ -175,6 +175,23 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value TEXT NOT NULL
 );
 "#,
+    r#"
+CREATE TABLE IF NOT EXISTS line_progress (
+    line_id TEXT PRIMARY KEY REFERENCES course_lines(id) ON DELETE CASCADE,
+    lesson_done_at TEXT,
+    practice_done_at TEXT,
+    lesson_runs INTEGER NOT NULL DEFAULT 0,
+    practice_runs INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+"#,
+    r#"
+CREATE TABLE IF NOT EXISTS drill_records (
+    course_id TEXT PRIMARY KEY REFERENCES courses(id) ON DELETE CASCADE,
+    best_streak INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL
+);
+"#,
     "CREATE INDEX IF NOT EXISTS idx_course_chapters_course ON course_chapters(course_id, sort_order, title COLLATE NOCASE, id);",
     "CREATE INDEX IF NOT EXISTS idx_course_lines_chapter ON course_lines(chapter_id, sort_order, title COLLATE NOCASE, id);",
     "CREATE INDEX IF NOT EXISTS idx_course_line_moves_move ON course_line_moves(move_id);",
@@ -191,6 +208,61 @@ CREATE TABLE IF NOT EXISTS app_settings (
     "CREATE INDEX IF NOT EXISTS idx_review_events_type ON review_events(target_type, created_at);",
     "CREATE INDEX IF NOT EXISTS idx_opening_tree_fen ON opening_tree(fen);",
 ];
+
+/// Per-line learning progress (Learn -> Practice), independent of the shared
+/// move-level FSRS data. A row exists once the line has been opened in Learn or Practice.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LineProgress {
+    pub line_id: String,
+    /// Set the first time a lesson run finishes with every move played correctly.
+    pub lesson_done_at: Option<String>,
+    /// Set the first time a practice run finishes with no mistakes and no hints.
+    pub practice_done_at: Option<String>,
+    pub lesson_runs: u32,
+    pub practice_runs: u32,
+    pub updated_at: String,
+}
+
+impl LineProgress {
+    pub fn lesson_done(&self) -> bool {
+        self.lesson_done_at.is_some()
+    }
+    pub fn practice_done(&self) -> bool {
+        self.practice_done_at.is_some()
+    }
+    /// UI status: "New" | "Lesson done" | "Practiced".
+    pub fn status_label(&self) -> &'static str {
+        line_status_label(Some(self))
+    }
+}
+
+/// UI status for a line given its progress row (None = never opened): "New" | "Lesson done" | "Practiced".
+pub fn line_status_label(p: Option<&LineProgress>) -> &'static str {
+    match p {
+        Some(p) if p.practice_done() => "Practiced",
+        Some(p) if p.lesson_done() => "Lesson done",
+        _ => "New",
+    }
+}
+
+/// Which learning mode finished a run of a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineRunKind {
+    Lesson,
+    Practice,
+}
+
+/// Course-level counts derived from `line_progress`.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CourseLearningSummary {
+    pub line_total: u32,
+    pub lessons_done: u32,
+    pub practiced: u32,
+    /// Lines with any progress row (opened in Learn/Practice). > 0 means "started".
+    pub touched: u32,
+    /// MAX(updated_at) over the course's progress rows.
+    pub last_activity: Option<String>,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpeningLineRecord {
@@ -740,6 +812,225 @@ impl SqliteStore {
             }
         }
         Ok(out)
+    }
+
+    /// Marks that a line was opened in Learn/Practice (creates its progress row, bumps
+    /// `updated_at`) without completing anything. Makes the course count as "started".
+    pub fn touch_line_progress(&mut self, line_id: &str, now: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "INSERT INTO line_progress (line_id, updated_at) VALUES (?1, ?2)
+                 ON CONFLICT(line_id) DO UPDATE SET updated_at = excluded.updated_at",
+                rusqlite::params![line_id, now],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Records a finished Learn/Practice run. `clean` = every move right (and, for
+    /// practice, no hints). The first clean run sets the matching `*_done_at`; later runs
+    /// never clear it. Drill runs must not call this.
+    pub fn record_line_run(
+        &mut self,
+        line_id: &str,
+        kind: LineRunKind,
+        clean: bool,
+        now: &str,
+    ) -> Result<LineProgress, String> {
+        self.touch_line_progress(line_id, now)?;
+        let sql = match kind {
+            LineRunKind::Lesson => {
+                "UPDATE line_progress SET lesson_runs = lesson_runs + 1,
+                     lesson_done_at = CASE WHEN ?2 AND lesson_done_at IS NULL THEN ?3 ELSE lesson_done_at END
+                 WHERE line_id = ?1"
+            }
+            LineRunKind::Practice => {
+                "UPDATE line_progress SET practice_runs = practice_runs + 1,
+                     practice_done_at = CASE WHEN ?2 AND practice_done_at IS NULL THEN ?3 ELSE practice_done_at END
+                 WHERE line_id = ?1"
+            }
+        };
+        self.conn
+            .execute(sql, rusqlite::params![line_id, clean, now])
+            .map_err(|e| e.to_string())?;
+        Ok(self.line_progress(line_id)?.unwrap_or_default())
+    }
+
+    pub fn line_progress(&self, line_id: &str) -> Result<Option<LineProgress>, String> {
+        match self.conn.query_row(
+            "SELECT line_id, lesson_done_at, practice_done_at, lesson_runs, practice_runs, updated_at
+             FROM line_progress WHERE line_id = ?1",
+            [line_id],
+            Self::map_line_progress,
+        ) {
+            Ok(p) => Ok(Some(p)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    fn map_line_progress(r: &rusqlite::Row<'_>) -> rusqlite::Result<LineProgress> {
+        Ok(LineProgress {
+            line_id: r.get(0)?,
+            lesson_done_at: r.get(1)?,
+            practice_done_at: r.get(2)?,
+            lesson_runs: r.get(3)?,
+            practice_runs: r.get(4)?,
+            updated_at: r.get(5)?,
+        })
+    }
+
+    /// Progress rows for every line of a course, keyed by line id (lines never opened are absent).
+    pub fn line_progress_for_course(
+        &self,
+        course_id: &str,
+    ) -> Result<std::collections::HashMap<String, LineProgress>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT lp.line_id, lp.lesson_done_at, lp.practice_done_at, lp.lesson_runs,
+                        lp.practice_runs, lp.updated_at
+                 FROM line_progress lp
+                 JOIN course_lines cl ON cl.id = lp.line_id
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 WHERE cc.course_id = ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([course_id], Self::map_line_progress)
+            .map_err(|e| e.to_string())?;
+        let mut out = std::collections::HashMap::new();
+        for row in rows {
+            let p = row.map_err(|e| e.to_string())?;
+            out.insert(p.line_id.clone(), p);
+        }
+        Ok(out)
+    }
+
+    /// Learning summary for every course (courses with no lines get a zeroed entry).
+    pub fn course_learning_summaries(
+        &self,
+    ) -> Result<std::collections::HashMap<String, CourseLearningSummary>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT c.id,
+                        COUNT(cl.id),
+                        COALESCE(SUM(lp.lesson_done_at IS NOT NULL), 0),
+                        COALESCE(SUM(lp.practice_done_at IS NOT NULL), 0),
+                        COUNT(lp.line_id),
+                        MAX(lp.updated_at)
+                 FROM courses c
+                 LEFT JOIN course_chapters cc ON cc.course_id = c.id
+                 LEFT JOIN course_lines cl ON cl.chapter_id = cc.id
+                 LEFT JOIN line_progress lp ON lp.line_id = cl.id
+                 GROUP BY c.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    CourseLearningSummary {
+                        line_total: r.get(1)?,
+                        lessons_done: r.get(2)?,
+                        practiced: r.get(3)?,
+                        touched: r.get(4)?,
+                        last_activity: r.get(5)?,
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out = std::collections::HashMap::new();
+        for row in rows {
+            let (id, summary) = row.map_err(|e| e.to_string())?;
+            out.insert(id, summary);
+        }
+        Ok(out)
+    }
+
+    /// Line ids of a course whose lesson is done (the Drill pool), in display order.
+    pub fn drillable_line_ids(&self, course_id: &str) -> Result<Vec<String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cl.id FROM course_lines cl
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 JOIN line_progress lp ON lp.line_id = cl.id
+                 WHERE cc.course_id = ?1 AND lp.lesson_done_at IS NOT NULL
+                 ORDER BY cc.sort_order, cc.title COLLATE NOCASE, cc.id,
+                          cl.sort_order, cl.title COLLATE NOCASE, cl.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([course_id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Forget Learn/Practice progress for one line. Shared move FSRS data is untouched.
+    pub fn reset_line_progress(&mut self, line_id: &str) -> Result<(), String> {
+        self.conn
+            .execute("DELETE FROM line_progress WHERE line_id = ?1", [line_id])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Forget Learn/Practice progress and the best drill streak for a whole course.
+    pub fn reset_course_progress(&mut self, course_id: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "DELETE FROM line_progress WHERE line_id IN (
+                     SELECT cl.id FROM course_lines cl
+                     JOIN course_chapters cc ON cc.id = cl.chapter_id
+                     WHERE cc.course_id = ?1)",
+                [course_id],
+            )
+            .map_err(|e| e.to_string())?;
+        self.conn
+            .execute("DELETE FROM drill_records WHERE course_id = ?1", [course_id])
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Forget all Learn/Practice progress and drill records.
+    pub fn reset_all_learning_progress(&mut self) -> Result<(), String> {
+        self.conn
+            .execute_batch("DELETE FROM line_progress; DELETE FROM drill_records;")
+            .map_err(|e| e.to_string())
+    }
+
+    /// All-time best drill streak (correct moves in a row) for a course; 0 if none.
+    pub fn drill_best_streak(&self, course_id: &str) -> Result<u32, String> {
+        match self.conn.query_row(
+            "SELECT best_streak FROM drill_records WHERE course_id = ?1",
+            [course_id],
+            |r| r.get::<_, u32>(0),
+        ) {
+            Ok(v) => Ok(v),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(0),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Raises the stored best streak to `streak` if higher. Returns the stored best.
+    pub fn record_drill_streak(
+        &mut self,
+        course_id: &str,
+        streak: u32,
+        now: &str,
+    ) -> Result<u32, String> {
+        self.conn
+            .execute(
+                "INSERT INTO drill_records (course_id, best_streak, updated_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(course_id) DO UPDATE SET
+                     best_streak = MAX(best_streak, excluded.best_streak),
+                     updated_at = CASE WHEN excluded.best_streak > best_streak
+                                       THEN excluded.updated_at ELSE updated_at END",
+                rusqlite::params![course_id, streak, now],
+            )
+            .map_err(|e| e.to_string())?;
+        self.drill_best_streak(course_id)
     }
 
     /// All lines of a course with their ordered SAN moves (and the FEN after each),
@@ -3557,6 +3848,70 @@ mod tests {
         assert!(store.delete_course(&course.id).unwrap());
         assert!(store.get_course_chapters(&course.id).unwrap().is_empty());
         assert_eq!(store.get_course(&course.id).unwrap(), None);
+    }
+
+    #[test]
+    fn line_progress_lesson_practice_reset_and_drill_records() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let a = store
+            .ensure_repertoire_node("a w - - 0 1", "White")
+            .unwrap();
+        add_test_course(&mut store, a);
+        let s = store.course_learning_summaries().unwrap();
+        assert_eq!(s["course"].line_total, 1);
+        assert_eq!(s["course"].touched, 0);
+        assert!(store.drillable_line_ids("course").unwrap().is_empty());
+        assert_eq!(line_status_label(None), "New");
+
+        store.touch_line_progress("line", "2026-01-01T00:00:00Z").unwrap();
+        let s = store.course_learning_summaries().unwrap();
+        assert_eq!(s["course"].touched, 1);
+        assert_eq!(s["course"].lessons_done, 0);
+
+        // A lesson with a mistake does not complete it.
+        let p = store
+            .record_line_run("line", LineRunKind::Lesson, false, "2026-01-02T00:00:00Z")
+            .unwrap();
+        assert!(!p.lesson_done());
+        assert_eq!(p.lesson_runs, 1);
+        let p = store
+            .record_line_run("line", LineRunKind::Lesson, true, "2026-01-03T00:00:00Z")
+            .unwrap();
+        assert!(p.lesson_done());
+        assert_eq!(p.status_label(), "Lesson done");
+        assert_eq!(store.drillable_line_ids("course").unwrap(), vec!["line"]);
+        // A later failed run never clears completion.
+        let p = store
+            .record_line_run("line", LineRunKind::Lesson, false, "2026-01-04T00:00:00Z")
+            .unwrap();
+        assert_eq!(p.lesson_done_at.as_deref(), Some("2026-01-03T00:00:00Z"));
+        let p = store
+            .record_line_run("line", LineRunKind::Practice, true, "2026-01-05T00:00:00Z")
+            .unwrap();
+        assert_eq!(p.status_label(), "Practiced");
+        let s = store.course_learning_summaries().unwrap();
+        assert_eq!((s["course"].lessons_done, s["course"].practiced), (1, 1));
+        assert_eq!(s["course"].last_activity.as_deref(), Some("2026-01-05T00:00:00Z"));
+        assert_eq!(store.line_progress_for_course("course").unwrap().len(), 1);
+
+        assert_eq!(store.drill_best_streak("course").unwrap(), 0);
+        assert_eq!(store.record_drill_streak("course", 7, "t1").unwrap(), 7);
+        assert_eq!(store.record_drill_streak("course", 3, "t2").unwrap(), 7);
+        assert_eq!(store.record_drill_streak("course", 9, "t3").unwrap(), 9);
+
+        store.reset_line_progress("line").unwrap();
+        assert!(store.line_progress("line").unwrap().is_none());
+        assert_eq!(store.drill_best_streak("course").unwrap(), 9);
+        store.touch_line_progress("line", "t").unwrap();
+        store.reset_course_progress("course").unwrap();
+        assert!(store.line_progress("line").unwrap().is_none());
+        assert_eq!(store.drill_best_streak("course").unwrap(), 0);
+        store.touch_line_progress("line", "t").unwrap();
+        store.record_drill_streak("course", 2, "t").unwrap();
+        store.reset_all_learning_progress().unwrap();
+        assert!(store.line_progress("line").unwrap().is_none());
+        assert_eq!(store.drill_best_streak("course").unwrap(), 0);
     }
 
     #[test]

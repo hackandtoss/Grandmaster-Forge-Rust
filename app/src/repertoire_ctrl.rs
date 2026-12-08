@@ -911,3 +911,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         });
     }
 }
+
+/// Called by course_ctrl after a progress reset: reloads the loaded line (if any) so its
+/// mode, unlock state and trackers reflect the reset. Contract hook — the modes worker may
+/// extend it but must keep the signature.
+pub(crate) fn reload_drill_after_reset(st: &mut AppState, app: &AppWindow) {
+    let id = app.get_drill_line_id().to_string();
+    if !id.is_empty() {
+        clear_drill_session(st, app);
+        let _ = load_course_line_for_drill(st, app, &id, false);
+    }
+}
