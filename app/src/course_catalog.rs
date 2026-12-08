@@ -474,6 +474,10 @@ pub struct LineDisplay {
     pub number: i32,
     pub title: String,
     pub subtitle: String,
+    /// Title came from the opening-name table (not the user's own line name).
+    pub generated: bool,
+    /// Last two moves, e.g. "7.Nxe5 Bxe5", used to tell same-named lines apart.
+    pub tail: String,
 }
 
 type NameLookup<'a> = &'a dyn Fn(&[&str]) -> Option<(&'static str, usize)>;
@@ -491,27 +495,33 @@ pub fn line_display(
         .unwrap_or_default();
     let root = line.map(|l| l.root_fen.as_str()).unwrap_or("");
     let label_n = num.unwrap_or(index as i32 + 1);
+    let tail = format_moves(root, &sans, sans.len().saturating_sub(2), sans.len());
+    let mut generated = false;
     let title = if !is_unnamed(&rest, &sans) {
         rest
     } else {
         let refs: Vec<&str> = sans.iter().map(String::as_str).collect();
+        // Keep names at least as specific as the course ("Ruy Lopez: Berlin Defense"
+        // in a "Ruy Lopez" course); drop ones the course title already says.
         let named = lookup(&refs).map(|(n, _)| n).filter(|n| {
             let (a, b) = (norm(n), norm(course_title));
-            !b.contains(&a) && !a.contains(&b)
+            a != b && !b.contains(&a)
         });
         match named {
-            Some(n) => n.to_string(),
+            Some(n) => {
+                generated = true;
+                n.to_string()
+            }
             None if sans.is_empty() => format!("Line {label_n}"),
-            None => format!(
-                "Line {label_n} · {}",
-                format_moves(root, &sans, sans.len().saturating_sub(2), sans.len())
-            ),
+            None => format!("Line {label_n} · {tail}"),
         }
     };
     LineDisplay {
         number: num.unwrap_or(0),
         title,
         subtitle: move_preview(root, &sans),
+        generated,
+        tail,
     }
 }
 
@@ -565,7 +575,23 @@ pub fn build_detail(
             idx += 1;
         }
     }
-    let mut names: Vec<String> = displays.iter().flatten().map(|d| d.title.clone()).collect();
+    // Generated names shared by several lines get the line's last moves appended
+    // ("Vienna Game: Vienna Gambit · 7.Nxe5 Bxe5") before falling back to "(2)".
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for d in displays.iter().flatten() {
+        *counts.entry(d.title.as_str()).or_insert(0) += 1;
+    }
+    let mut names: Vec<String> = displays
+        .iter()
+        .flatten()
+        .map(|d| {
+            if d.generated && counts[d.title.as_str()] > 1 && !d.tail.is_empty() {
+                format!("{} · {}", d.title, d.tail)
+            } else {
+                d.title.clone()
+            }
+        })
+        .collect();
     dedup_names(&mut names);
     let mut names = names.into_iter();
     rows.into_iter()
@@ -739,6 +765,12 @@ mod tests {
             line_display("Line 1: Unnamed Line", 0, "Italian", Some(&l), &nm).title,
             "Ruy Lopez: Morphy Defense"
         );
+        // more specific than the course title is kept
+        let deeper = |_: &[&str]| Some(("Ruy Lopez: Morphy Defense", 6usize));
+        assert_eq!(
+            line_display("Line 1: Unnamed Line", 0, "Ruy Lopez", Some(&l), &deeper).title,
+            "Ruy Lopez: Morphy Defense"
+        );
         let same = |_: &[&str]| Some(("Italian Game", 5usize));
         assert!(
             line_display("Line 1: Unnamed Line", 0, "Italian Game", Some(&l), &same)
@@ -786,6 +818,27 @@ mod tests {
         assert_eq!(out[2].meta, "Mastered · 2 moves");
         assert_eq!(out[2].number, 2);
         assert_eq!(out[1].subtitle, "1.e4 e5");
+
+        // Same generated name on two lines -> distinguished by their last moves.
+        let rows2 = vec![
+            CourseDetailRow {
+                id: "a".into(),
+                title: "Line 1: Unnamed Line".into(),
+                status: "Learning".into(),
+                move_count: 2,
+                is_chapter: false,
+            },
+            CourseDetailRow {
+                id: "b".into(),
+                title: "Line 2: Unnamed Line".into(),
+                status: "Learning".into(),
+                move_count: 2,
+                is_chapter: false,
+            },
+        ];
+        let out2 = build_detail(rows2, &lines, "Course", &|_| Some(("Queen's Gambit", 3)));
+        assert_eq!(out2[0].title, "Queen's Gambit · 1.e4 e5");
+        assert_eq!(out2[1].title, "Queen's Gambit · 1.d4 d5");
     }
 
     #[test]
