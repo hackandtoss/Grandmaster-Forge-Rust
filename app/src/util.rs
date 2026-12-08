@@ -795,10 +795,50 @@ pub(crate) fn shuffle_with<T>(items: &mut [T], rng: &mut XorShift64) {
     }
 }
 
+/// "Next review tomorrow" / "Next review in N days" (empty when nothing is scheduled).
+pub(crate) fn next_review_text(days: Option<i64>) -> String {
+    match days {
+        None => String::new(),
+        Some(d) if d <= 1 => "Next review tomorrow".to_string(),
+        Some(d) => format!("Next review in {d} days"),
+    }
+}
+
+/// Completion message after a Practice run of a line whose review was due.
+pub(crate) fn review_result_message(clean: bool, days: Option<i64>) -> String {
+    if !clean {
+        return "Review missed \u{2014} it comes back tomorrow.".to_string();
+    }
+    match days {
+        Some(d) if d > 1 => format!("Review passed \u{2014} next review in {d} days."),
+        _ => "Review passed \u{2014} next review tomorrow.".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use forge_core::service::{engine_notice, side_to_move_label};
+
+    #[test]
+    fn next_review_text_formats() {
+        assert_eq!(next_review_text(None), "");
+        assert_eq!(next_review_text(Some(1)), "Next review tomorrow");
+        assert_eq!(next_review_text(Some(7)), "Next review in 7 days");
+    }
+
+    #[test]
+    fn review_result_messages() {
+        assert_eq!(
+            review_result_message(false, Some(1)),
+            "Review missed \u{2014} it comes back tomorrow."
+        );
+        assert_eq!(
+            review_result_message(true, Some(3)),
+            "Review passed \u{2014} next review in 3 days."
+        );
+        assert!(review_result_message(true, Some(1)).contains("tomorrow"));
+    }
 
     #[test]
     fn marks_view_flags_current_ply_only_when_active() {

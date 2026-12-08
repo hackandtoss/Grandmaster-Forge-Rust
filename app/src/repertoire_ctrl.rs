@@ -165,6 +165,7 @@ fn update_drill_has_next(app: &AppWindow, line_id: &str) {
 fn set_mode(st: &mut AppState, app: &AppWindow, mode: RunMode) {
     st.run_mode = mode;
     app.set_drill_mode(slint::SharedString::from(mode.as_str()));
+    app.set_drill_next_review(slint::SharedString::default());
 }
 
 /// Pushes the progress bar, label, mistake count and streak numbers to the UI.
@@ -287,12 +288,13 @@ fn load_line(
         .flatten()
         .map(|(s, _)| s)
         .unwrap_or_else(|| "White".to_string());
-    let unlocked = st
-        .db
-        .line_progress(line_id)
-        .ok()
-        .flatten()
+    let progress = st.db.line_progress(line_id).ok().flatten();
+    let unlocked = progress
+        .as_ref()
         .is_some_and(|p| p.lesson_done_at.is_some());
+    let review_due = progress
+        .as_ref()
+        .is_some_and(|p| p.review_due(&tree::local_now_str()));
     let mode = match requested {
         Some(RunMode::Drill) => RunMode::Drill,
         Some(RunMode::Learn) => RunMode::Learn,
@@ -300,6 +302,8 @@ fn load_line(
         _ => RunMode::Learn,
     };
     set_mode(st, app, mode);
+    st.run_was_review = mode == RunMode::Practice && review_due;
+    app.set_drill_next_review(slint::SharedString::default());
     app.set_drill_practice_unlocked(unlocked);
     if mode != RunMode::Drill {
         st.drill_queue.clear();
@@ -685,11 +689,19 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
 fn finish_line(st: &mut AppState, app: &AppWindow) {
     app.set_drill_guided(false);
     st.guided_ply = false;
+    let line_id = app.get_drill_line_id().to_string();
+    let now = tree::utc_timestamp_str();
     if st.run_mode == RunMode::Drill {
+        let clean = st.run_mistakes == 0;
+        if !line_id.is_empty() {
+            if let Err(e) = st.db.record_line_mistakes(&line_id, st.run_mistakes, &now) {
+                eprintln!("drill: failed to record mistakes for {line_id}: {e}");
+            }
+            insert_line_run_event(st, &line_id, clean);
+        }
         drill_next_in_round(st, app);
         return;
     }
-    let line_id = app.get_drill_line_id().to_string();
     let (kind, clean) = if st.run_mode == RunMode::Learn {
         (db_manager::LineRunKind::Lesson, st.run_mistakes == 0)
     } else {
@@ -698,28 +710,47 @@ fn finish_line(st: &mut AppState, app: &AppWindow) {
             st.run_mistakes == 0 && st.run_hints == 0,
         )
     };
-    match st
-        .db
-        .record_line_run(&line_id, kind, clean, &tree::utc_timestamp_str())
-    {
+    match st.db.record_line_run(&line_id, kind, clean, &now) {
         Ok(p) => app.set_drill_practice_unlocked(p.lesson_done_at.is_some()),
         Err(e) => eprintln!("drill: failed to record line run for {line_id}: {e}"),
     }
+    let mut next_days = None;
+    if st.run_mode == RunMode::Practice {
+        let today = tree::local_now_str();
+        match st.db.schedule_line_review(&line_id, clean, &today) {
+            Ok(p) => next_days = p.review_due_in_days(&today),
+            Err(e) => eprintln!("drill: failed to schedule review for {line_id}: {e}"),
+        }
+        if let Err(e) = st.db.record_line_mistakes(&line_id, st.run_mistakes, &now) {
+            eprintln!("drill: failed to record mistakes for {line_id}: {e}");
+        }
+        app.set_drill_next_review(slint::SharedString::from(next_review_text(next_days)));
+    }
+    insert_line_run_event(st, &line_id, clean);
     st.run_dirty = true;
     if st.drill_session_mode.is_some() {
         start_next_smart_session_line(st, app);
         return;
     }
+    let review = st.run_mode == RunMode::Practice && st.run_was_review;
     let (kind_str, msg) = match (st.run_mode, clean) {
-        (RunMode::Learn, true) => ("lesson-clean", "Lesson complete — Practice is unlocked."),
+        (RunMode::Learn, true) => (
+            "lesson-clean",
+            "Lesson complete \u{2014} Practice is unlocked.".to_string(),
+        ),
         (RunMode::Learn, false) => (
             "lesson-retry",
-            "Finish the lesson without a mistake to complete it.",
+            "Finish the lesson without a mistake to complete it.".to_string(),
         ),
-        (_, true) => ("practice-clean", "Practiced — no mistakes, no hints."),
+        (_, true) if review => ("practice-clean", review_result_message(true, next_days)),
+        (_, false) if review => ("practice-retry", review_result_message(false, next_days)),
+        (_, true) => (
+            "practice-clean",
+            "Practiced \u{2014} no mistakes, no hints.".to_string(),
+        ),
         (_, false) => (
             "practice-retry",
-            "Complete it without a mistake to mark it practiced.",
+            "Complete it without a mistake to mark it practiced.".to_string(),
         ),
     };
     reset_drill_hints(st, app);
@@ -728,6 +759,21 @@ fn finish_line(st: &mut AppState, app: &AppWindow) {
     app.set_drill_complete_kind(slint::SharedString::from(kind_str));
     app.set_drill_instructions(slint::SharedString::from(msg));
     sync_progress(st, app);
+}
+
+/// One `line_run` training event per finished run (Learn, Practice, each Drill line).
+fn insert_line_run_event(st: &mut AppState, line_id: &str, clean: bool) {
+    let review = st.run_mode == RunMode::Practice && st.run_was_review;
+    let event = TrainingEventRecord {
+        id: format!("evt_{}", uuid_now()),
+        user_id: "default_user".to_string(),
+        kind: db_manager::LINE_RUN_EVENT.to_string(),
+        target_id: line_id.to_string(),
+        outcome: db_manager::line_run_outcome(st.run_mode.as_str(), clean, review).to_string(),
+        score_delta: if clean { 10.0 } else { 0.0 },
+        created_at: tree::utc_timestamp_str(),
+    };
+    let _ = st.db.insert_training_event(&event);
 }
 
 /// Plays the next line of the Drill round, or shows the round summary when the queue is empty.
@@ -754,11 +800,21 @@ fn drill_next_in_round(st: &mut AppState, app: &AppWindow) {
 /// Starts a Drill round over every lesson-done line of the selected course.
 pub(crate) fn start_course_drill(st: &mut AppState, app: &AppWindow) {
     let course = app.get_selected_course_id().to_string();
+    let weak = app.get_drill_order() == "weak";
     let mut ids = if course.is_empty() {
         Vec::new()
+    } else if weak {
+        st.db.weak_line_ids(&course).unwrap_or_default()
     } else {
         st.db.drillable_line_ids(&course).unwrap_or_default()
     };
+    if ids.is_empty() && weak {
+        let msg = "No weak spots yet \u{2014} lines you miss in Practice or Drill show up here.";
+        app.set_drill_coach_guidance(slint::SharedString::from(msg));
+        app.set_drill_instructions(slint::SharedString::from(msg));
+        app.set_drill_mode(slint::SharedString::from(st.run_mode.as_str()));
+        return;
+    }
     if ids.is_empty() {
         let msg = "Finish at least one lesson in this course to unlock Drill.";
         app.set_drill_coach_guidance(slint::SharedString::from(msg));
@@ -766,7 +822,9 @@ pub(crate) fn start_course_drill(st: &mut AppState, app: &AppWindow) {
         app.set_drill_mode(slint::SharedString::from(st.run_mode.as_str()));
         return;
     }
-    shuffle_with(&mut ids, &mut XorShift64::from_clock());
+    if !weak {
+        shuffle_with(&mut ids, &mut XorShift64::from_clock());
+    }
     clear_drill_session(st, app);
     st.drill_round_total = ids.len();
     st.drill_round_index = 0;
