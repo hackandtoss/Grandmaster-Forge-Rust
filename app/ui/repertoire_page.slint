@@ -397,16 +397,17 @@ export component RepertoirePage inherits HorizontalLayout {
                 font-weight: 700;
                 overflow: elide;
             }
-            if (root.drill-branch-info != "") : Text {
-                text: root.drill-branch-info;
+            // Always laid out (blank when empty) so the board doesn't jump.
+            Text {
+                text: root.drill-branch-info == "" ? " " : root.drill-branch-info;
                 color: #a78bfa;
                 font-size: 12px;
                 overflow: elide;
             }
         }
 
-        // Coach guidance
-        if (root.drill-coach-guidance != "") : Rectangle {
+        // Coach guidance: always present once a line is loaded so the board below never jumps
+        if (root.drill-coach-guidance != "" || root.drill-line-id != "") : Rectangle {
             max-width: root.board-col-max-width;
             background: #1e1b2e;
             border-color: #4c1d95;
@@ -433,8 +434,9 @@ export component RepertoirePage inherits HorizontalLayout {
                         font-weight: 700;
                     }
                     Text {
-                        text: root.drill-coach-guidance;
-                        color: #e4e4e7;
+                        text: root.drill-coach-guidance != "" ? root.drill-coach-guidance
+                            : "Play your move — I'll explain each move of the line as you go.";
+                        color: root.drill-coach-guidance != "" ? #e4e4e7 : #a1a1aa;
                         font-size: 12px;
                         wrap: word-wrap;
                     }

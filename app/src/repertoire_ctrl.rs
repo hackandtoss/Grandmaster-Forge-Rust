@@ -219,7 +219,14 @@ pub(crate) fn load_course_line_for_drill(
 
     app.set_drill_promotion_open(false);
     app.set_drill_line_id(slint::SharedString::from(line_id));
-    app.set_drill_name(slint::SharedString::from(format!("Drill: {}", line.title)));
+    // Use the browser's display name (opening name / cleaned title), not the raw stored one.
+    let display_title = app
+        .get_course_detail()
+        .iter()
+        .find(|e| !e.is_chapter && e.id.as_str() == line_id)
+        .map(|e| e.title.to_string())
+        .unwrap_or_else(|| crate::course_catalog::parse_line_title(&line.title).1);
+    app.set_drill_name(slint::SharedString::from(display_title));
     app.set_drill_instructions(slint::SharedString::from(
         "Press 'Start Drill' to practice this course line.",
     ));
@@ -236,9 +243,14 @@ pub(crate) fn load_course_line_for_drill(
     app.set_drill_last_move_from(-1);
     app.set_drill_last_move_to(-1);
     app.set_drill_legal_targets(empty_legal_targets());
-    app.set_drill_coach_guidance(slint::SharedString::from(
-        "Tip: Click 'Hint' during a drill for progressive coaching — 1x idea, 2x highlight piece, 3x piece-shaped arrow.",
-    ));
+    let tip = if !app.get_hints_enabled() {
+        ""
+    } else if app.get_show_drill_arrows() {
+        "Tip: Hint gives progressive coaching — 1x idea, 2x highlight the piece, 3x move arrow."
+    } else {
+        "Tip: Hint gives progressive coaching — 1x idea, 2x highlight the piece, 3x name the move."
+    };
+    app.set_drill_coach_guidance(slint::SharedString::from(tip));
     reset_drill_hints(st, app);
     cancel_drill_anim(app);
 
