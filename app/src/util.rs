@@ -44,6 +44,51 @@ pub(crate) fn sync_play_captured_pieces(app: &AppWindow, fen: &str) {
     app.set_play_black_material_adv(slint::SharedString::from(cap.black_adv_text));
 }
 
+pub(crate) fn sync_drill_captured_pieces(app: &AppWindow, fen: &str) {
+    let cap = crate::board_ui::captured_material_from_fen(fen);
+    app.set_drill_captured_by_white(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+        cap.by_white
+            .into_iter()
+            .map(slint::SharedString::from)
+            .collect::<Vec<_>>(),
+    ))));
+    app.set_drill_captured_by_black(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+        cap.by_black
+            .into_iter()
+            .map(slint::SharedString::from)
+            .collect::<Vec<_>>(),
+    ))));
+    app.set_drill_white_material_adv(slint::SharedString::from(cap.white_adv_text));
+    app.set_drill_black_material_adv(slint::SharedString::from(cap.black_adv_text));
+}
+
+/// Id of the next non-chapter entry after `current` in display order (`(id, is_chapter)`).
+pub(crate) fn next_line_id_after<'a>(
+    entries: impl IntoIterator<Item = (&'a str, bool)>,
+    current: &str,
+) -> Option<String> {
+    let mut seen = false;
+    for (id, is_chapter) in entries {
+        if seen && !is_chapter {
+            return Some(id.to_string());
+        }
+        if !is_chapter && id == current {
+            seen = true;
+        }
+    }
+    None
+}
+
+/// True when the configured engine path points at a real (non-mock) existing binary.
+pub(crate) fn is_real_engine_path(path: &str) -> bool {
+    let p = std::path::Path::new(path);
+    p.is_file()
+        && !p
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.to_ascii_lowercase().contains("mock"))
+}
+
 pub(crate) fn sync_review_captured_pieces(app: &AppWindow, fen: &str) {
     let cap = crate::board_ui::captured_material_from_fen(fen);
     app.set_review_captured_by_white(slint::ModelRc::from(Rc::new(slint::VecModel::from(
@@ -389,8 +434,8 @@ pub(crate) fn start_review_anim(app: &AppWindow, spec: MoveAnimSpec) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let t =
-                (started.elapsed().as_secs_f32() * 1000.0 / REVIEW_ANIM_DURATION_MS).clamp(0.0, 1.0);
+            let t = (started.elapsed().as_secs_f32() * 1000.0 / REVIEW_ANIM_DURATION_MS)
+                .clamp(0.0, 1.0);
             let eased = 1.0 - (1.0 - t).powi(3);
             app.set_review_anim_progress(eased);
             if t >= 1.0 {
@@ -410,8 +455,11 @@ pub(crate) fn local_datetime_now_str() -> String {
 
 /// Convert Unix epoch seconds into local `"YYYY-MM-DD HH:MM:SS"`.
 pub(crate) fn format_unix_secs_local(secs: i64) -> Option<String> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0)
-        .map(|dt| dt.with_timezone(&chrono::Local).format("%Y-%m-%d %H:%M:%S").to_string())
+    chrono::DateTime::<chrono::Utc>::from_timestamp(secs, 0).map(|dt| {
+        dt.with_timezone(&chrono::Local)
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string()
+    })
 }
 
 fn parse_ymd_str(s: &str) -> Option<(u32, u32, u32)> {
@@ -657,6 +705,37 @@ mod tests {
     use forge_core::service::{engine_notice, side_to_move_label};
     use shakmaty::fen::Fen;
     use shakmaty::CastlingMode;
+
+    #[test]
+    fn next_line_skips_chapters_and_handles_end() {
+        let rows = [
+            ("c1", true),
+            ("a", false),
+            ("b", false),
+            ("c2", true),
+            ("c", false),
+        ];
+        assert_eq!(next_line_id_after(rows, "a").as_deref(), Some("b"));
+        assert_eq!(next_line_id_after(rows, "b").as_deref(), Some("c"));
+        assert_eq!(next_line_id_after(rows, "c"), None);
+        assert_eq!(next_line_id_after(rows, "missing"), None);
+    }
+
+    #[test]
+    fn captured_material_for_fen_reports_missing_pieces() {
+        // White is missing a pawn and Black is missing a queen.
+        let cap = crate::board_ui::captured_material_from_fen(
+            "rnb1kbnr/pppppppp/8/8/8/8/PPPPPPP1/RNBQKBNR w KQkq - 0 1",
+        );
+        assert!(!cap.by_white.is_empty());
+        assert!(!cap.by_black.is_empty());
+    }
+
+    #[test]
+    fn mock_or_missing_engine_is_not_real() {
+        assert!(!is_real_engine_path("mock-stockfish.exe"));
+        assert!(!is_real_engine_path("definitely/not/here/stockfish"));
+    }
 
     #[test]
     fn fen_to_pieces_preserves_piece_side_codes() {

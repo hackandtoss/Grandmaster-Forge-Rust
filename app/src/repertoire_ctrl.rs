@@ -8,6 +8,7 @@ use forge_core::{fsrs, tree};
 use shakmaty::san::San;
 use shakmaty::uci::Uci;
 use shakmaty::{CastlingMode, Position};
+use slint::Model;
 use std::rc::Rc;
 
 fn reset_drill_hints(st: &mut AppState, app: &AppWindow) {
@@ -15,6 +16,161 @@ fn reset_drill_hints(st: &mut AppState, app: &AppWindow) {
     app.set_drill_hint_level(0);
     app.set_drill_hint_square(-1);
     app.set_drill_hint_arrow(slint::SharedString::default());
+}
+
+fn drill_fen(chess: &shakmaty::Chess) -> String {
+    shakmaty::fen::Fen::from_position(chess.clone(), shakmaty::EnPassantMode::Legal).to_string()
+}
+
+/// Single entry point for every drill board change: pieces, captured material, and the eval
+/// bar (instant heuristic now, real Stockfish refresh in the background when available).
+fn set_drill_position(st: &AppState, app: &AppWindow, fen: &str) {
+    app.set_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+        fen_to_pieces(fen),
+    ))));
+    sync_drill_captured_pieces(app, fen);
+    app.set_drill_eval_ratio(crate::board_ui::eval_white_ratio_for_fen(None, Some(fen)));
+    app.set_drill_eval_label(slint::SharedString::from(
+        crate::board_ui::eval_bar_label_for_fen(None, Some(fen)),
+    ));
+    let gen = DRILL_EVAL_GEN.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    if !app.get_show_eval_bar() || !is_real_engine_path(&st.stockfish_path) {
+        return;
+    }
+    let sf_path = st.stockfish_path.clone();
+    let fen = fen.to_string();
+    let app_weak = app.as_weak();
+    std::thread::spawn(move || {
+        let stale = move || DRILL_EVAL_GEN.load(std::sync::atomic::Ordering::SeqCst) != gen;
+        let cp_white = {
+            let mut guard = DRILL_EVAL_ENGINE.lock().unwrap_or_else(|e| e.into_inner());
+            // Another position was requested while we waited for the engine.
+            if stale() {
+                return;
+            }
+            if guard.is_none() {
+                if let Ok(engine) = engine_controller::StockfishEngine::new(&sf_path) {
+                    *guard = Some(engine);
+                }
+            }
+            let cfg = engine_controller::AnalysisConfig {
+                depth: 12,
+                multipv: 1,
+            };
+            let white_to_move = fen.split_whitespace().nth(1) != Some("b");
+            match guard.as_mut().map(|e| e.analyze_fen(&fen, cfg)) {
+                Some(Ok(res)) => res
+                    .variations
+                    .first()
+                    .map(|v| v.score.to_cp_side_to_move())
+                    .map(|cp| {
+                        if white_to_move {
+                            cp
+                        } else {
+                            cp.saturating_neg()
+                        }
+                    }),
+                _ => None,
+            }
+        };
+        let Some(cp) = cp_white else {
+            return;
+        };
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            if stale() {
+                return;
+            }
+            app.set_drill_eval_ratio(crate::board_ui::eval_white_ratio_for_fen(
+                Some(cp),
+                Some(&fen),
+            ));
+            app.set_drill_eval_label(slint::SharedString::from(
+                crate::board_ui::eval_bar_label_for_fen(Some(cp), Some(&fen)),
+            ));
+        });
+    });
+}
+
+fn clear_drill_wrong(app: &AppWindow) {
+    *DRILL_WRONG_RESTORE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = None;
+    app.set_drill_wrong_move(false);
+}
+
+/// Shows an off-book move on the board (animated, highlighted) and waits for "Try Again".
+fn show_drill_wrong_move(
+    st: &mut AppState,
+    app: &AppWindow,
+    m: &shakmaty::Move,
+    played_uci: &str,
+    message: &str,
+) {
+    *DRILL_WRONG_RESTORE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner()) = Some(DrillWrongRestore {
+        chess: st.drill_chess.clone(),
+        last_from: app.get_drill_last_move_from(),
+        last_to: app.get_drill_last_move_to(),
+    });
+    let anim_spec = extract_move_anim(&st.drill_chess, played_uci);
+    let (from_idx, to_idx) = move_feedback(&st.drill_chess, played_uci);
+    st.drill_chess.play_unchecked(m);
+    app.set_drill_last_move_from(from_idx);
+    app.set_drill_last_move_to(to_idx);
+    let fen = drill_fen(&st.drill_chess);
+    set_drill_position(st, app, &fen);
+    if let Some(spec) = anim_spec {
+        start_drill_anim(app, spec);
+    }
+    reset_drill_hints(st, app);
+    app.set_drill_wrong_move(true);
+    app.set_drill_instructions(slint::SharedString::from(message));
+}
+
+fn retry_drill(st: &mut AppState, app: &AppWindow) {
+    let restore = DRILL_WRONG_RESTORE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .take();
+    let Some(r) = restore else {
+        app.set_drill_wrong_move(false);
+        return;
+    };
+    st.drill_chess = r.chess;
+    cancel_drill_anim(app);
+    app.set_drill_last_move_from(r.last_from);
+    app.set_drill_last_move_to(r.last_to);
+    let fen = drill_fen(&st.drill_chess);
+    set_drill_position(st, app, &fen);
+    app.set_board_selected_square(-1);
+    app.set_drill_legal_targets(empty_legal_targets());
+    reset_drill_hints(st, app);
+    app.set_drill_wrong_move(false);
+    app.set_drill_instructions(slint::SharedString::from("Your move."));
+    st.drill_prompt_at = Some(std::time::Instant::now());
+}
+
+fn update_drill_has_next(app: &AppWindow, line_id: &str) {
+    let model = app.get_course_detail();
+    let rows: Vec<(String, bool)> = model
+        .iter()
+        .map(|e| (e.id.to_string(), e.is_chapter))
+        .collect();
+    let next = next_line_id_after(rows.iter().map(|(id, c)| (id.as_str(), *c)), line_id);
+    app.set_drill_has_next_line(next.is_some());
+}
+
+fn clear_drill_session(st: &mut AppState, app: &AppWindow) {
+    st.drill_session_queue.clear();
+    st.drill_session_mode = None;
+    st.drill_session_total = 0;
+    st.drill_session_index = 0;
+    st.drill_show_new_hint = false;
+    app.set_drill_session_banner(slint::SharedString::default());
 }
 
 pub(crate) fn load_course_line_for_drill(
@@ -79,9 +235,10 @@ pub(crate) fn load_course_line_for_drill(
     )));
     app.set_drill_active(false);
     app.set_drill_board_flipped(side == "Black");
-    app.set_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-        fen_to_pieces(&first_edge.parent_fen),
-    ))));
+    clear_drill_wrong(app);
+    app.set_drill_line_complete(false);
+    update_drill_has_next(app, line_id);
+    set_drill_position(st, app, &first_edge.parent_fen);
     app.set_board_selected_square(-1);
     app.set_drill_last_move_from(-1);
     app.set_drill_last_move_to(-1);
@@ -119,9 +276,9 @@ pub(crate) fn start_loaded_drill(st: &mut AppState, app: &AppWindow) {
     st.drill_pending_promo = None;
     app.set_drill_promotion_open(false);
     app.set_drill_board_flipped(side == "Black");
-    app.set_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-        fen_to_pieces(&fen),
-    ))));
+    clear_drill_wrong(app);
+    app.set_drill_line_complete(false);
+    set_drill_position(st, app, &fen);
     app.set_board_selected_square(-1);
     app.set_drill_last_move_from(-1);
     app.set_drill_last_move_to(-1);
@@ -232,14 +389,8 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
         state.drill_chess.play_unchecked(&m);
         app.set_drill_last_move_from(from_idx);
         app.set_drill_last_move_to(to_idx);
-        let fen = shakmaty::fen::Fen::from_position(
-            state.drill_chess.clone(),
-            shakmaty::EnPassantMode::Legal,
-        )
-        .to_string();
-        app.set_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-            fen_to_pieces(&fen),
-        ))));
+        let fen = drill_fen(&state.drill_chess);
+        set_drill_position(state, app, &fen);
         if let Some(spec) = anim_spec {
             start_drill_anim(app, spec);
         }
@@ -270,9 +421,10 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                     .first()
                     .map(|e| e.san.as_str())
                     .unwrap_or("the target move");
-                app.set_drill_instructions(slint::SharedString::from(format!(
-                    "Good repertoire move ({played_san}), but this line practices {expected_san} — try again."
-                )));
+                let msg = format!(
+                    "Good repertoire move ({played_san}), but this line practices {expected_san}. Press Try Again to reset the piece."
+                );
+                show_drill_wrong_move(state, app, &m, &played_uci, &msg);
                 return false;
             }
         }
@@ -312,9 +464,13 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
             );
             app.set_drill_coach_guidance(slint::SharedString::from(dev));
         }
-        app.set_drill_instructions(slint::SharedString::from(
-            "Not in your repertoire here — try again (hit Hint for progressive coaching).",
-        ));
+        show_drill_wrong_move(
+            state,
+            app,
+            &m,
+            &played_uci,
+            "Not in your repertoire — press Try Again to reset the piece.",
+        );
         true
     }
 }
@@ -375,14 +531,8 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
                     state.drill_line_cursor += 1;
                     app.set_drill_last_move_from(from_idx);
                     app.set_drill_last_move_to(to_idx);
-                    let fen = shakmaty::fen::Fen::from_position(
-                        state.drill_chess.clone(),
-                        shakmaty::EnPassantMode::Legal,
-                    )
-                    .to_string();
-                    app.set_board_pieces(slint::ModelRc::from(std::rc::Rc::new(
-                        slint::VecModel::from(fen_to_pieces(&fen)),
-                    )));
+                    let fen = drill_fen(&state.drill_chess);
+                    set_drill_position(state, app, &fen);
                     if let Some(spec) = anim_spec {
                         start_drill_anim(app, spec);
                     }
@@ -400,6 +550,7 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
             return;
         }
         app.set_drill_active(false);
+        app.set_drill_line_complete(true);
         app.set_drill_instructions(slint::SharedString::from("Line complete — well done!"));
         return;
     }
@@ -453,14 +604,8 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
                     state.drill_chess.play_unchecked(&m);
                     app.set_drill_last_move_from(from_idx);
                     app.set_drill_last_move_to(to_idx);
-                    let fen = shakmaty::fen::Fen::from_position(
-                        state.drill_chess.clone(),
-                        shakmaty::EnPassantMode::Legal,
-                    )
-                    .to_string();
-                    app.set_board_pieces(slint::ModelRc::from(std::rc::Rc::new(
-                        slint::VecModel::from(fen_to_pieces(&fen)),
-                    )));
+                    let fen = drill_fen(&state.drill_chess);
+                    set_drill_position(state, app, &fen);
                     if let Some(spec) = anim_spec {
                         start_drill_anim(app, spec);
                     }
@@ -530,13 +675,60 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             let mut st = lock_state(&state);
-            st.drill_session_queue.clear();
-            st.drill_session_mode = None;
-            st.drill_session_total = 0;
-            st.drill_session_index = 0;
-            st.drill_show_new_hint = false;
-            app.set_drill_session_banner(slint::SharedString::default());
+            clear_drill_session(&mut st, &app);
             let _ = load_course_line_for_drill(&mut st, &app, &line_id, false);
+        });
+    }
+
+    // Wrong-move recovery, replay, and next-line navigation.
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_drill_retry(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = lock_state(&state);
+            retry_drill(&mut st, &app);
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_drill_practice_again(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let line_id = app.get_drill_line_id().to_string();
+            if line_id.is_empty() {
+                return;
+            }
+            let mut st = lock_state(&state);
+            clear_drill_session(&mut st, &app);
+            let _ = load_course_line_for_drill(&mut st, &app, &line_id, true);
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_drill_next_line(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let current = app.get_drill_line_id().to_string();
+            let model = app.get_course_detail();
+            let rows: Vec<(String, bool)> = model
+                .iter()
+                .map(|e| (e.id.to_string(), e.is_chapter))
+                .collect();
+            let Some(next) =
+                next_line_id_after(rows.iter().map(|(id, c)| (id.as_str(), *c)), &current)
+            else {
+                return;
+            };
+            let mut st = lock_state(&state);
+            clear_drill_session(&mut st, &app);
+            let _ = load_course_line_for_drill(&mut st, &app, &next, true);
         });
     }
 
@@ -564,7 +756,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            if !app.get_drill_active() {
+            if !app.get_drill_active() || app.get_drill_wrong_move() || !app.get_hints_enabled() {
                 return;
             }
             let mut st = lock_state(&state);
@@ -611,13 +803,15 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     if let Some((from_idx, _)) = crate::board_ui::uci_to_indices(&expected.uci) {
                         app.set_drill_hint_square(from_idx);
                     }
-                    let flipped = app.get_drill_board_flipped();
-                    let arrow = crate::board_ui::piece_shaped_arrow_svg(
-                        &st.drill_chess,
-                        &expected.uci,
-                        flipped,
-                    );
-                    app.set_drill_hint_arrow(slint::SharedString::from(arrow));
+                    if app.get_show_drill_arrows() {
+                        let flipped = app.get_drill_board_flipped();
+                        let arrow = crate::board_ui::piece_shaped_arrow_svg(
+                            &st.drill_chess,
+                            &expected.uci,
+                            flipped,
+                        );
+                        app.set_drill_hint_arrow(slint::SharedString::from(arrow));
+                    }
                     let full_note = coach_move(
                         &st.drill_chess,
                         &expected.uci,
@@ -641,7 +835,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             let mut st = lock_state(&state);
-            if !app.get_drill_active() || st.drill_pending_promo.is_some() {
+            if !app.get_drill_active()
+                || app.get_drill_wrong_move()
+                || st.drill_pending_promo.is_some()
+            {
                 return;
             }
             let sel = app.get_board_selected_square();
