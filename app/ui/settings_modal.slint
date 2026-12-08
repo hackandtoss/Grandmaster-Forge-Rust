@@ -443,11 +443,35 @@ export component GameSettingsModal inherits Rectangle {
                     }
                 }
 
-                ActionButton {
-                    icon: @image-url("icons/close.svg");
-                    variant: "ghost";
-                    button-height: 30px;
-                    clicked => { root.close-clicked(); }
+                Rectangle {
+                    width: 30px;
+                    height: 30px;
+                    border-radius: 7px;
+                    background: close-area.has-hover ? #282d3a : #1d2029;
+                    border-width: 1px;
+                    border-color: close-area.has-hover ? #454d60 : #2a2f3c;
+                    animate background { duration: 100ms; }
+
+                    // Hit area is larger than the 30px chip: the chip's top edge sat
+                    // partly outside the clickable region, so clicks there were lost.
+                    close-area := TouchArea {
+                        x: -8px;
+                        y: -6px;
+                        width: parent.width + 16px;
+                        height: parent.height + 14px;
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.close-clicked(); }
+                    }
+
+                    Image {
+                        width: 15px;
+                        height: 15px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        source: @image-url("icons/close.svg");
+                        image-fit: contain;
+                        colorize: close-area.has-hover ? #ffffff : #a1a1aa;
+                    }
                 }
             }
 

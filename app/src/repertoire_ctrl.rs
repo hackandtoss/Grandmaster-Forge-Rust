@@ -594,14 +594,13 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
             app.set_drill_legal_targets(empty_legal_targets());
             illegal_feedback();
             if let Some(expected) = state.drill_expected.first().cloned() {
-                let dev = explain_deviation(
-                    &state.drill_chess,
-                    &played_uci,
-                    &expected.uci,
-                    expected.comment.as_deref(),
-                );
+                // Short lead: the full lesson explanation follows from apply_guidance.
                 reset_drill_hints(state, app);
-                apply_guidance(state, app, &format!("{dev} Let's try again. "));
+                apply_guidance(
+                    state,
+                    app,
+                    &format!("{played_san} isn't the move in this lesson. Let's try again. "),
+                );
                 app.set_drill_instructions(slint::SharedString::from(format!(
                     "That is not the lesson move — play {}.",
                     expected.san
@@ -807,7 +806,7 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
             if side_to_move_is_mine {
                 let total_plies = state.drill_line_moves.len();
                 app.set_drill_branch_info(slint::SharedString::from(format!(
-                    "Ply {} of {} (line-scoped)",
+                    "Move {} of {}",
                     state.drill_line_cursor + 1,
                     total_plies
                 )));

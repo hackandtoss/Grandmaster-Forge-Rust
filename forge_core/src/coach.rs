@@ -289,15 +289,17 @@ pub fn explain_deviation(
     match (played, expected) {
         (Some(played), Some(expected)) => format!(
             "You played {}. The repertoire intended {}. Its idea was: {}",
-            played.explanation, expected.explanation, expected.idea_hint
+            played.explanation.trim_end_matches('.'),
+            expected.explanation.trim_end_matches('.'),
+            expected.idea_hint
         ),
         (Some(played), None) => format!(
             "You played {}. The repertoire move could not be parsed or was not legal in this position.",
-            played.explanation
+            played.explanation.trim_end_matches('.')
         ),
         (None, Some(expected)) => format!(
             "The played move could not be parsed or was not legal in this position. The repertoire intended {}. {}",
-            expected.explanation,
+            expected.explanation.trim_end_matches('.'),
             expected.idea_hint
         ),
         (None, None) => "Neither move could be parsed as a legal move in this position.".to_owned(),

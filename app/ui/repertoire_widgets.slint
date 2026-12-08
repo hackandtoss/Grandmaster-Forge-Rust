@@ -78,11 +78,13 @@ export component MiniBoard inherits Rectangle {
         y: floor((root.flipped ? 63 - i : i) / 8) * root.cell;
         width: root.cell;
         height: root.cell;
+        // Piece SVGs only use ~55% of their 45x45 viewBox, so draw them 1.5x the square
+        // (centered) to make the piece itself fill ~85% of a tiny mini-board square.
         if (p != "") : Image {
-            x: parent.width * 0.025;
-            y: parent.height * 0.025;
-            width: parent.width * 0.95;
-            height: parent.height * 0.95;
+            x: -parent.width * 0.25;
+            y: -parent.height * 0.25;
+            width: parent.width * 1.5;
+            height: parent.height * 1.5;
             source: PieceAssets.piece-image(root.piece-set, p);
             image-fit: contain;
         }
@@ -209,7 +211,7 @@ export component CourseCard inherits Rectangle {
     private property <float> practice-ratio:
         max(0.0, min(1.0, root.course.practiced * 1.0 / max(1, root.course.line_total)));
 
-    height: 96px;
+    height: 104px;
     border-radius: 10px;
     border-width: root.course.is_current ? 1.5px : 1px;
     border-color: root.course.is_current ? #8b5cf6 : area.has-hover ? #3f3f46 : #27272a;
@@ -234,7 +236,7 @@ export component CourseCard inherits Rectangle {
             flipped: root.course.side == "Black";
             board-theme: root.board-theme;
             piece-set: root.piece-set;
-            image-size: 76px;
+            image-size: 84px;
         }
 
         VerticalLayout {
