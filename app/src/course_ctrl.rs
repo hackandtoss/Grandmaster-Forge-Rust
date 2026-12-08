@@ -133,6 +133,123 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         );
     }
 
+    // Reset Learn/Practice progress while preserving shared move-level FSRS data.
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        let refresh = refresh_data.clone();
+        app.on_reset_line_progress(move |line_id| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let line_id = line_id.to_string();
+            if line_id.is_empty() {
+                return;
+            }
+            let result = {
+                let mut st = lock_state(&state);
+                let line_name = st
+                    .db
+                    .get_course_line(&line_id)
+                    .ok()
+                    .flatten()
+                    .map(|line| line.title)
+                    .filter(|title| !title.is_empty())
+                    .unwrap_or_else(|| line_id.clone());
+                st.db.reset_line_progress(&line_id).map(|()| line_name)
+            };
+            match result {
+                Ok(line_name) => {
+                    refresh();
+                    {
+                        let mut st = lock_state(&state);
+                        crate::repertoire_ctrl::reload_drill_after_reset(&mut st, &app);
+                    }
+                    app.set_course_action_status(slint::SharedString::from(format!(
+                        "Progress reset for {line_name}"
+                    )));
+                }
+                Err(error) => app.set_course_action_status(slint::SharedString::from(format!(
+                    "Progress reset failed: {error}"
+                ))),
+            }
+        });
+    }
+
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        let refresh = refresh_data.clone();
+        app.on_reset_course_progress(move |course_id| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let course_id = course_id.to_string();
+            if course_id.is_empty() {
+                return;
+            }
+            let result = {
+                let mut st = lock_state(&state);
+                let course_name = st
+                    .db
+                    .get_course(&course_id)
+                    .ok()
+                    .flatten()
+                    .map(|course| course.title)
+                    .filter(|title| !title.is_empty())
+                    .unwrap_or_else(|| course_id.clone());
+                st.db
+                    .reset_course_progress(&course_id)
+                    .map(|()| course_name)
+            };
+            match result {
+                Ok(course_name) => {
+                    refresh();
+                    {
+                        let mut st = lock_state(&state);
+                        crate::repertoire_ctrl::reload_drill_after_reset(&mut st, &app);
+                    }
+                    app.set_course_action_status(slint::SharedString::from(format!(
+                        "Progress reset for {course_name}"
+                    )));
+                }
+                Err(error) => app.set_course_action_status(slint::SharedString::from(format!(
+                    "Progress reset failed: {error}"
+                ))),
+            }
+        });
+    }
+
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        let refresh = refresh_data.clone();
+        app.on_reset_all_progress(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let result = {
+                let mut st = lock_state(&state);
+                st.db.reset_all_learning_progress()
+            };
+            match result {
+                Ok(()) => {
+                    refresh();
+                    {
+                        let mut st = lock_state(&state);
+                        crate::repertoire_ctrl::reload_drill_after_reset(&mut st, &app);
+                    }
+                    app.set_course_action_status(slint::SharedString::from(
+                        "All learning progress reset",
+                    ));
+                }
+                Err(error) => app.set_course_action_status(slint::SharedString::from(format!(
+                    "Progress reset failed: {error}"
+                ))),
+            }
+        });
+    }
+
     // Export selected course to `<course_id>.pgn`
     {
         let app_weak = app_weak.clone();

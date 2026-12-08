@@ -222,7 +222,7 @@ pub fn make_refresh_courses_catalog(
                 &progress_map,
                 &search_query,
                 &side_filter,
-                &app.get_course_sort().to_string(),
+                app.get_course_sort().as_ref(),
             )
         };
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
@@ -257,6 +257,7 @@ pub fn make_refresh_data(
             reviewed_map,
             courses,
             progress_map,
+            learning_summaries,
             raw_targets,
             selected_detail,
             log_list,
@@ -332,6 +333,7 @@ pub fn make_refresh_data(
             let reviewed_map = st.db.get_reviewed_games_map().unwrap_or_default();
             let courses = st.db.get_courses().unwrap_or_default();
             let progress_map = st.db.all_courses_progress(&today).unwrap_or_default();
+            let learning_summaries = st.db.course_learning_summaries().unwrap_or_default();
             let raw_targets = st.db.get_all_course_targets().unwrap_or_default();
             let selected_detail = if !selected_course_id.is_empty()
                 && courses.iter().any(|c| c.id == selected_course_id)
@@ -379,6 +381,7 @@ pub fn make_refresh_data(
                 reviewed_map,
                 courses,
                 progress_map,
+                learning_summaries,
                 raw_targets,
                 selected_detail,
                 log_list,
@@ -500,7 +503,7 @@ pub fn make_refresh_data(
                 &progress_map,
                 &search_query,
                 &side_filter,
-                &app.get_course_sort().to_string(),
+                app.get_course_sort().as_ref(),
             )
         };
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
@@ -538,12 +541,13 @@ pub fn make_refresh_data(
             courses.iter().find(|c| c.id == selected_course_id),
             selected_detail,
         ) {
-            let progress = progress_map.get(&course.id).copied().unwrap_or_default();
-            let progress_text = course_progress_text(
-                progress.total_lines as i32,
-                progress.mastered_lines as i32,
-                progress.due_lines as i32,
-                progress.weak_lines as i32,
+            let learning = learning_summaries
+                .get(&course.id)
+                .cloned()
+                .unwrap_or_default();
+            let progress_text = format!(
+                "{}/{} lessons · {}/{} practiced",
+                learning.lessons_done, learning.line_total, learning.practiced, learning.line_total
             );
             let selected_avatar = {
                 let st = lock_state(&state);
@@ -551,13 +555,21 @@ pub fn make_refresh_data(
             };
             app.set_selected_course_title(slint::SharedString::from(course.title.clone()));
             app.set_selected_course_progress(slint::SharedString::from(progress_text));
+            app.set_selected_course_lessons_done(learning.lessons_done as i32);
+            app.set_selected_course_practiced(learning.practiced as i32);
+            app.set_selected_course_line_total(learning.line_total as i32);
+            app.set_selected_course_drillable(learning.lessons_done as i32);
             app.set_selected_course_side(slint::SharedString::from(course.side.clone()));
             app.set_selected_course_avatar(slint::SharedString::from(selected_avatar));
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(detail))));
-        } else if !selected_course_id.is_empty() {
+        } else {
             app.set_selected_course_id(slint::SharedString::from(""));
             app.set_selected_course_title(slint::SharedString::from(""));
             app.set_selected_course_progress(slint::SharedString::from(""));
+            app.set_selected_course_lessons_done(0);
+            app.set_selected_course_practiced(0);
+            app.set_selected_course_line_total(0);
+            app.set_selected_course_drillable(0);
             app.set_selected_course_side(slint::SharedString::from(""));
             app.set_selected_course_avatar(slint::SharedString::from(""));
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(Vec::<
