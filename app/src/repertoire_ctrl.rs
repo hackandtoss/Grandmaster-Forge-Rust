@@ -145,6 +145,11 @@ fn retry_drill(st: &mut AppState, app: &AppWindow) {
     app.set_drill_wrong_move(false);
     app.set_drill_instructions(slint::SharedString::from("Your move."));
     st.drill_prompt_at = Some(std::time::Instant::now());
+    if st.run_mode == RunMode::Practice && st.ply_wrong >= 2 && !st.drill_line_moves.is_empty() {
+        st.guided_ply = true;
+        apply_guidance(st, app, "Let's walk through this one. ");
+    }
+    sync_progress(st, app);
 }
 
 fn update_drill_has_next(app: &AppWindow, line_id: &str) {
@@ -157,6 +162,65 @@ fn update_drill_has_next(app: &AppWindow, line_id: &str) {
     app.set_drill_has_next_line(next.is_some());
 }
 
+fn set_mode(st: &mut AppState, app: &AppWindow, mode: RunMode) {
+    st.run_mode = mode;
+    app.set_drill_mode(slint::SharedString::from(mode.as_str()));
+}
+
+/// Pushes the progress bar, label, mistake count and streak numbers to the UI.
+fn sync_progress(st: &AppState, app: &AppWindow) {
+    let total = st.drill_line_moves.len();
+    let marks = ply_marks_view(&st.run_marks, st.drill_line_cursor, app.get_drill_active());
+    app.set_drill_ply_marks(slint::ModelRc::from(Rc::new(slint::VecModel::from(marks))));
+    let queue = (st.run_mode == RunMode::Drill).then_some((st.drill_round_index, st.drill_round_total));
+    app.set_drill_progress_label(slint::SharedString::from(progress_label(
+        st.run_mode.as_str(),
+        st.drill_line_cursor,
+        total,
+        st.run_mistakes,
+        st.run_hints,
+        queue,
+    )));
+    app.set_drill_mistakes(st.run_mistakes as i32);
+    app.set_drill_streak(st.drill_streak as i32);
+    app.set_drill_streak_round_best(st.drill_streak_round_best as i32);
+    app.set_drill_streak_best(st.drill_streak_best as i32);
+    app.set_drill_queue_label(slint::SharedString::from(match queue {
+        Some((i, n)) if n > 0 => format!("Line {i} of {n}"),
+        _ => String::new(),
+    }));
+}
+
+fn set_mark(st: &mut AppState, idx: usize, mark: u8) {
+    if let Some(m) = st.run_marks.get_mut(idx) {
+        *m = mark;
+    }
+}
+
+/// Lesson-style guidance for the expected move: names it, highlights the piece and (if the
+/// arrow setting is on) draws the arrow.
+fn apply_guidance(st: &mut AppState, app: &AppWindow, lead: &str) {
+    let Some(expected) = st.drill_expected.first().cloned() else {
+        return;
+    };
+    app.set_drill_guided(true);
+    let expl = coach_move(&st.drill_chess, &expected.uci, expected.comment.as_deref())
+        .map(|g| g.explanation)
+        .unwrap_or_else(|| format!("{}.", expected.san));
+    app.set_drill_coach_guidance(slint::SharedString::from(format!("{lead}Play {expl}")));
+    if let Some((from_idx, _)) = crate::board_ui::uci_to_indices(&expected.uci) {
+        app.set_drill_hint_square(from_idx);
+    }
+    if app.get_show_drill_arrows() {
+        let arrow = crate::board_ui::piece_shaped_arrow_svg(
+            &st.drill_chess,
+            &expected.uci,
+            app.get_drill_board_flipped(),
+        );
+        app.set_drill_hint_arrow(slint::SharedString::from(arrow));
+    }
+}
+
 fn clear_drill_session(st: &mut AppState, app: &AppWindow) {
     st.drill_session_queue.clear();
     st.drill_session_mode = None;
@@ -166,10 +230,22 @@ fn clear_drill_session(st: &mut AppState, app: &AppWindow) {
     app.set_drill_session_banner(slint::SharedString::default());
 }
 
+/// Loads a line with the mode picked automatically (Learn until the lesson is done, then Practice).
 pub(crate) fn load_course_line_for_drill(
     st: &mut AppState,
     app: &AppWindow,
     line_id: &str,
+    auto_start: bool,
+) -> bool {
+    load_line(st, app, line_id, None, auto_start)
+}
+
+/// `requested`: None = auto-pick; Practice falls back to Learn while the lesson is not done.
+fn load_line(
+    st: &mut AppState,
+    app: &AppWindow,
+    line_id: &str,
+    requested: Option<RunMode>,
     auto_start: bool,
 ) -> bool {
     let Ok(Some(line)) = st.db.get_course_line(line_id) else {
@@ -211,6 +287,40 @@ pub(crate) fn load_course_line_for_drill(
         .flatten()
         .map(|(s, _)| s)
         .unwrap_or_else(|| "White".to_string());
+    let unlocked = st
+        .db
+        .line_progress(line_id)
+        .ok()
+        .flatten()
+        .is_some_and(|p| p.lesson_done_at.is_some());
+    let mode = match requested {
+        Some(RunMode::Drill) => RunMode::Drill,
+        Some(RunMode::Learn) => RunMode::Learn,
+        Some(RunMode::Practice) | None if unlocked => RunMode::Practice,
+        _ => RunMode::Learn,
+    };
+    set_mode(st, app, mode);
+    app.set_drill_practice_unlocked(unlocked);
+    if mode != RunMode::Drill {
+        st.drill_queue.clear();
+        st.drill_round_total = 0;
+        st.drill_round_index = 0;
+        st.drill_streak = 0;
+        st.drill_streak_round_best = 0;
+        let course = app.get_selected_course_id().to_string();
+        st.drill_streak_best = if course.is_empty() {
+            0
+        } else {
+            st.db.drill_best_streak(&course).unwrap_or(0)
+        };
+    }
+    st.run_mistakes = 0;
+    st.run_hints = 0;
+    st.ply_wrong = 0;
+    st.guided_ply = false;
+    st.run_marks = vec![0; line_edges.len()];
+    app.set_drill_complete_kind(slint::SharedString::default());
+    app.set_drill_guided(false);
     st.drill_start_edge = Some(first_edge.clone());
     st.drill_line_moves = line_edges;
     st.drill_line_cursor = 0;
@@ -227,9 +337,11 @@ pub(crate) fn load_course_line_for_drill(
         .map(|e| e.title.to_string())
         .unwrap_or_else(|| crate::course_catalog::parse_line_title(&line.title).1);
     app.set_drill_name(slint::SharedString::from(display_title));
-    app.set_drill_instructions(slint::SharedString::from(
-        "Press 'Start Drill' to practice this course line.",
-    ));
+    app.set_drill_instructions(slint::SharedString::from(match mode {
+        RunMode::Learn => "Press Start to walk through this line.",
+        RunMode::Practice => "Press Start to practice this line from memory.",
+        RunMode::Drill => "Drill: play the line from memory.",
+    }));
     app.set_drill_branch_info(slint::SharedString::from(format!(
         "{plies} plies ({side} side)"
     )));
@@ -243,7 +355,9 @@ pub(crate) fn load_course_line_for_drill(
     app.set_drill_last_move_from(-1);
     app.set_drill_last_move_to(-1);
     app.set_drill_legal_targets(empty_legal_targets());
-    let tip = if !app.get_hints_enabled() {
+    let tip = if mode == RunMode::Learn {
+        "The coach will show you each move to play and explain the idea behind it."
+    } else if !app.get_hints_enabled() {
         ""
     } else if app.get_show_drill_arrows() {
         "Tip: Hint gives progressive coaching — 1x idea, 2x highlight the piece, 3x move arrow."
@@ -253,6 +367,7 @@ pub(crate) fn load_course_line_for_drill(
     app.set_drill_coach_guidance(slint::SharedString::from(tip));
     reset_drill_hints(st, app);
     cancel_drill_anim(app);
+    sync_progress(st, app);
 
     if auto_start {
         start_loaded_drill(st, app);
@@ -291,8 +406,22 @@ pub(crate) fn start_loaded_drill(st: &mut AppState, app: &AppWindow) {
     app.set_drill_coach_guidance(slint::SharedString::default());
     reset_drill_hints(st, app);
     cancel_drill_anim(app);
+    st.run_mistakes = 0;
+    st.run_hints = 0;
+    st.ply_wrong = 0;
+    st.guided_ply = false;
+    st.run_marks = vec![0; st.drill_line_moves.len()];
+    app.set_drill_guided(false);
+    app.set_drill_complete_kind(slint::SharedString::default());
+    if st.run_mode != RunMode::Drill {
+        let line_id = app.get_drill_line_id().to_string();
+        if !line_id.is_empty() {
+            let _ = st.db.touch_line_progress(&line_id, &tree::utc_timestamp_str());
+        }
+    }
     app.set_drill_active(true);
     drill_advance(st, app);
+    sync_progress(st, app);
 }
 
 pub(crate) fn start_next_smart_session_line(st: &mut AppState, app: &AppWindow) {
@@ -310,7 +439,9 @@ pub(crate) fn start_next_smart_session_line(st: &mut AppState, app: &AppWindow) 
             "Smart Session: Line {} of {}",
             st.drill_session_index, st.drill_session_total
         )));
-        if load_course_line_for_drill(st, app, &next_id, true) {
+        let requested = (st.drill_session_mode.as_deref() == Some("learn_new"))
+            .then_some(RunMode::Learn);
+        if load_line(st, app, &next_id, requested, true) {
             return;
         }
     }
@@ -324,6 +455,7 @@ pub(crate) fn start_next_smart_session_line(st: &mut AppState, app: &AppWindow) 
     app.set_drill_instructions(slint::SharedString::from(
         "Smart Session complete — great work!",
     ));
+    sync_progress(st, app);
 }
 
 pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: &str) -> bool {
@@ -355,37 +487,73 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
         .iter()
         .find(|e| e.uci == played_uci)
         .cloned();
+    let line_scoped = !state.drill_line_moves.is_empty();
+    // Tree-wide drilling (no loaded line) behaves like Practice.
+    let mode = if line_scoped {
+        state.run_mode
+    } else {
+        RunMode::Practice
+    };
+    let cursor = state.drill_line_cursor;
 
     if let Some(edge) = matched {
+        let hinted = state.drill_hint_level > 0;
+        let ungraded = mode == RunMode::Learn || (mode == RunMode::Practice && state.guided_ply);
         let elapsed = state
             .drill_prompt_at
             .take()
             .map(|t| t.elapsed().as_secs())
             .unwrap_or(0);
-        if let Err(e) = tree::grade_edge_with_event(
-            &mut state.db,
-            &edge,
-            fsrs::drill_rating(true, elapsed),
-            today_days,
-            "drill",
-            course_opt,
-            line_opt,
-        ) {
-            eprintln!(
-                "drill: failed to persist FSRS grade for edge {}: {e}",
-                edge.id
-            );
+        if !ungraded {
+            if let Err(e) = tree::grade_edge_with_event(
+                &mut state.db,
+                &edge,
+                fsrs::drill_rating(true, elapsed),
+                today_days,
+                "drill",
+                course_opt,
+                line_opt,
+            ) {
+                eprintln!(
+                    "drill: failed to persist FSRS grade for edge {}: {e}",
+                    edge.id
+                );
+            }
+            let event = TrainingEventRecord {
+                id: format!("evt_{}", uuid_now()),
+                user_id: "default_user".to_string(),
+                kind: "repertoire_drill".to_string(),
+                target_id: format!("{} {}", edge.san, edge.uci),
+                outcome: "Correct".to_string(),
+                score_delta: 15.0,
+                created_at: tree::utc_timestamp_str(),
+            };
+            let _ = state.db.insert_training_event(&event);
         }
-        let event = TrainingEventRecord {
-            id: format!("evt_{}", uuid_now()),
-            user_id: "default_user".to_string(),
-            kind: "repertoire_drill".to_string(),
-            target_id: format!("{} {}", edge.san, edge.uci),
-            outcome: "Correct".to_string(),
-            score_delta: 15.0,
-            created_at: tree::utc_timestamp_str(),
-        };
-        let _ = state.db.insert_training_event(&event);
+        if line_scoped {
+            let missed = state.ply_wrong > 0 || hinted;
+            set_mark(state, cursor, if missed { 2 } else { 1 });
+        }
+        if mode == RunMode::Drill {
+            state.drill_streak += 1;
+            if state.drill_streak > state.drill_streak_round_best {
+                state.drill_streak_round_best = state.drill_streak;
+                if let Some(course) = course_opt {
+                    let best = state
+                        .db
+                        .record_drill_streak(
+                            course,
+                            state.drill_streak_round_best,
+                            &tree::utc_timestamp_str(),
+                        )
+                        .unwrap_or(state.drill_streak_best);
+                    state.drill_streak_best = best.max(state.drill_streak_best);
+                }
+            }
+        }
+        state.ply_wrong = 0;
+        state.guided_ply = false;
+        app.set_drill_guided(false);
         let coach_note = coach_move(&state.drill_chess, &played_uci, edge.comment.as_deref())
             .map(|g| g.explanation)
             .unwrap_or_default();
@@ -408,8 +576,40 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
         }
         let prev_line_id = app.get_drill_line_id();
         drill_advance(state, app);
-        !app.get_drill_active() || app.get_drill_line_id() != prev_line_id
+        sync_progress(state, app);
+        let dirty = std::mem::take(&mut state.run_dirty);
+        dirty || !app.get_drill_active() || app.get_drill_line_id() != prev_line_id
     } else {
+        state.ply_wrong += 1;
+        state.run_mistakes += 1;
+        if line_scoped {
+            set_mark(state, cursor, 2);
+        }
+        if mode == RunMode::Drill {
+            state.drill_streak = 0;
+        }
+        if mode == RunMode::Learn {
+            // The wrong move is not played: the piece stays and the coach repeats the lesson move.
+            app.set_board_selected_square(-1);
+            app.set_drill_legal_targets(empty_legal_targets());
+            illegal_feedback();
+            if let Some(expected) = state.drill_expected.first().cloned() {
+                let dev = explain_deviation(
+                    &state.drill_chess,
+                    &played_uci,
+                    &expected.uci,
+                    expected.comment.as_deref(),
+                );
+                reset_drill_hints(state, app);
+                apply_guidance(state, app, &format!("{dev} Let's try again. "));
+                app.set_drill_instructions(slint::SharedString::from(format!(
+                    "That is not the lesson move — play {}.",
+                    expected.san
+                )));
+            }
+            sync_progress(state, app);
+            return false;
+        }
         // In line-scoped mode, if the user played a different valid move from their repertoire
         // at the same position, prompt them without penalizing FSRS stability!
         if !state.drill_line_moves.is_empty() {
@@ -430,6 +630,7 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                     "Good repertoire move ({played_san}), but this line practices {expected_san}. Press Try Again to reset the piece."
                 );
                 show_drill_wrong_move(state, app, &m, &played_uci, &msg);
+                sync_progress(state, app);
                 return false;
             }
         }
@@ -476,8 +677,107 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
             &played_uci,
             "Not in your repertoire — press Try Again to reset the piece.",
         );
+        sync_progress(state, app);
         true
     }
+}
+
+/// End of a loaded line: record the Learn/Practice run, or move on inside a Drill round.
+fn finish_line(st: &mut AppState, app: &AppWindow) {
+    app.set_drill_guided(false);
+    st.guided_ply = false;
+    if st.run_mode == RunMode::Drill {
+        drill_next_in_round(st, app);
+        return;
+    }
+    let line_id = app.get_drill_line_id().to_string();
+    let (kind, clean) = if st.run_mode == RunMode::Learn {
+        (db_manager::LineRunKind::Lesson, st.run_mistakes == 0)
+    } else {
+        (
+            db_manager::LineRunKind::Practice,
+            st.run_mistakes == 0 && st.run_hints == 0,
+        )
+    };
+    match st
+        .db
+        .record_line_run(&line_id, kind, clean, &tree::utc_timestamp_str())
+    {
+        Ok(p) => app.set_drill_practice_unlocked(p.lesson_done_at.is_some()),
+        Err(e) => eprintln!("drill: failed to record line run for {line_id}: {e}"),
+    }
+    st.run_dirty = true;
+    if st.drill_session_mode.is_some() {
+        start_next_smart_session_line(st, app);
+        return;
+    }
+    let (kind_str, msg) = match (st.run_mode, clean) {
+        (RunMode::Learn, true) => ("lesson-clean", "Lesson complete — Practice is unlocked."),
+        (RunMode::Learn, false) => (
+            "lesson-retry",
+            "Finish the lesson without a mistake to complete it.",
+        ),
+        (_, true) => ("practice-clean", "Practiced — no mistakes, no hints."),
+        (_, false) => (
+            "practice-retry",
+            "Complete it without a mistake to mark it practiced.",
+        ),
+    };
+    reset_drill_hints(st, app);
+    app.set_drill_active(false);
+    app.set_drill_line_complete(true);
+    app.set_drill_complete_kind(slint::SharedString::from(kind_str));
+    app.set_drill_instructions(slint::SharedString::from(msg));
+    sync_progress(st, app);
+}
+
+/// Plays the next line of the Drill round, or shows the round summary when the queue is empty.
+fn drill_next_in_round(st: &mut AppState, app: &AppWindow) {
+    while !st.drill_queue.is_empty() {
+        let id = st.drill_queue.remove(0);
+        st.drill_round_index += 1;
+        if load_line(st, app, &id, Some(RunMode::Drill), true) {
+            return;
+        }
+    }
+    reset_drill_hints(st, app);
+    app.set_drill_active(false);
+    app.set_drill_line_complete(true);
+    app.set_drill_has_next_line(false);
+    app.set_drill_complete_kind(slint::SharedString::from("drill-done"));
+    app.set_drill_instructions(slint::SharedString::from(format!(
+        "Drill complete — best streak this round: {}.",
+        st.drill_streak_round_best
+    )));
+    sync_progress(st, app);
+}
+
+/// Starts a Drill round over every lesson-done line of the selected course.
+pub(crate) fn start_course_drill(st: &mut AppState, app: &AppWindow) {
+    let course = app.get_selected_course_id().to_string();
+    let mut ids = if course.is_empty() {
+        Vec::new()
+    } else {
+        st.db.drillable_line_ids(&course).unwrap_or_default()
+    };
+    if ids.is_empty() {
+        let msg = "Finish at least one lesson in this course to unlock Drill.";
+        app.set_drill_coach_guidance(slint::SharedString::from(msg));
+        app.set_drill_instructions(slint::SharedString::from(msg));
+        app.set_drill_mode(slint::SharedString::from(st.run_mode.as_str()));
+        return;
+    }
+    shuffle_with(&mut ids, &mut XorShift64::from_clock());
+    clear_drill_session(st, app);
+    st.drill_round_total = ids.len();
+    st.drill_round_index = 0;
+    st.drill_queue = ids;
+    st.drill_streak = 0;
+    st.drill_streak_round_best = 0;
+    st.drill_streak_best = st.db.drill_best_streak(&course).unwrap_or(0);
+    set_mode(st, app, RunMode::Drill);
+    app.set_drill_complete_kind(slint::SharedString::default());
+    drill_next_in_round(st, app);
 }
 
 /// Advance the drill: auto-play opponent edges, load expected my-moves, detect session end.
@@ -515,6 +815,10 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
                     Some(san) => format!("Opponent played {san}. Your move."),
                     None => "Your move.".to_string(),
                 };
+                let opp_note = last_opp_san
+                    .as_ref()
+                    .map(|san| format!("Opponent replies {san}. "))
+                    .unwrap_or_default();
                 if state.drill_show_new_hint
                     && fresh_edge.srs_reps == 0
                     && fresh_edge.fsrs_last_review.is_none()
@@ -524,6 +828,14 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
                 app.set_drill_instructions(slint::SharedString::from(prompt));
                 state.drill_expected = vec![fresh_edge];
                 state.drill_prompt_at = Some(std::time::Instant::now());
+                if state.run_mode == RunMode::Learn || state.guided_ply {
+                    apply_guidance(state, app, &opp_note);
+                } else {
+                    app.set_drill_guided(false);
+                    app.set_drill_coach_guidance(slint::SharedString::from(
+                        opp_note.trim().to_string(),
+                    ));
+                }
                 return;
             }
             // Opponent's move in this line: auto-play it and advance cursor.
@@ -533,6 +845,8 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
                     let anim_spec = extract_move_anim(&state.drill_chess, &fresh_edge.uci);
                     let (from_idx, to_idx) = move_feedback(&state.drill_chess, &fresh_edge.uci);
                     state.drill_chess.play_unchecked(&m);
+                    let opp_idx = state.drill_line_cursor;
+                    set_mark(state, opp_idx, 3);
                     state.drill_line_cursor += 1;
                     app.set_drill_last_move_from(from_idx);
                     app.set_drill_last_move_to(to_idx);
@@ -550,13 +864,7 @@ pub(crate) fn drill_advance(state: &mut AppState, app: &AppWindow) {
             ));
             return;
         }
-        if state.drill_session_mode.is_some() {
-            start_next_smart_session_line(state, app);
-            return;
-        }
-        app.set_drill_active(false);
-        app.set_drill_line_complete(true);
-        app.set_drill_instructions(slint::SharedString::from("Line complete — well done!"));
+        finish_line(state, app);
         return;
     }
 
@@ -709,8 +1017,13 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             }
             let mut st = lock_state(&state);
+            if st.run_mode == RunMode::Drill {
+                start_course_drill(&mut st, &app);
+                return;
+            }
             clear_drill_session(&mut st, &app);
-            let _ = load_course_line_for_drill(&mut st, &app, &line_id, true);
+            let mode = st.run_mode;
+            let _ = load_line(&mut st, &app, &line_id, Some(mode), true);
         });
     }
     {
@@ -746,7 +1059,73 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             let mut st = lock_state(&state);
-            start_loaded_drill(&mut st, &app);
+            if st.run_mode == RunMode::Drill {
+                start_course_drill(&mut st, &app);
+            } else {
+                start_loaded_drill(&mut st, &app);
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_start_course_drill(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = lock_state(&state);
+            start_course_drill(&mut st, &app);
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_drill_start_practice(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let line_id = app.get_drill_line_id().to_string();
+            if line_id.is_empty() {
+                return;
+            }
+            let mut st = lock_state(&state);
+            clear_drill_session(&mut st, &app);
+            let _ = load_line(&mut st, &app, &line_id, Some(RunMode::Practice), true);
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_set_drill_mode(move |mode: slint::SharedString| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let mut st = lock_state(&state);
+            let line_id = app.get_drill_line_id().to_string();
+            match mode.as_str() {
+                "drill" => start_course_drill(&mut st, &app),
+                "practice" => {
+                    if !app.get_drill_practice_unlocked() {
+                        let msg = "Finish this lesson without a mistake to unlock Practice.";
+                        app.set_drill_coach_guidance(slint::SharedString::from(msg));
+                        app.set_drill_instructions(slint::SharedString::from(msg));
+                        app.set_drill_mode(slint::SharedString::from(st.run_mode.as_str()));
+                    } else if line_id.is_empty() {
+                        set_mode(&mut st, &app, RunMode::Practice);
+                    } else {
+                        clear_drill_session(&mut st, &app);
+                        let _ = load_line(&mut st, &app, &line_id, Some(RunMode::Practice), false);
+                    }
+                }
+                _ => {
+                    if line_id.is_empty() {
+                        set_mode(&mut st, &app, RunMode::Learn);
+                    } else {
+                        clear_drill_session(&mut st, &app);
+                        let _ = load_line(&mut st, &app, &line_id, Some(RunMode::Learn), false);
+                    }
+                }
+            }
         });
     }
 
@@ -765,9 +1144,17 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             }
             let mut st = lock_state(&state);
+            // Learn already walks through every move.
+            if st.run_mode == RunMode::Learn && !st.drill_line_moves.is_empty() {
+                return;
+            }
             let Some(expected) = st.drill_expected.first().cloned() else {
                 return;
             };
+            if st.drill_hint_level == 0 {
+                st.run_hints += 1;
+                sync_progress(&st, &app);
+            }
             let next_level = (st.drill_hint_level + 1).min(3);
             st.drill_hint_level = next_level;
             app.set_drill_hint_level(i32::from(next_level));
@@ -919,6 +1306,8 @@ pub(crate) fn reload_drill_after_reset(st: &mut AppState, app: &AppWindow) {
     let id = app.get_drill_line_id().to_string();
     if !id.is_empty() {
         clear_drill_session(st, app);
-        let _ = load_course_line_for_drill(st, app, &id, false);
+        st.drill_queue.clear();
+        // Auto-picks Learn or Practice from the (possibly reset) progress.
+        let _ = load_line(st, app, &id, None, false);
     }
 }
