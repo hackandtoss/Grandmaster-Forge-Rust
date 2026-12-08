@@ -60,15 +60,17 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 ### Learn / Practice / Drill
 - **Learn** walks you through a line: the coach names and explains each move before you play it (highlight, plus an arrow if Show Hint Arrows is on). A wrong move isn't played; the coach explains why and shows the right move again. The lesson is complete only when you finish the line with every move right
 - **Practice** unlocks after the lesson. No walk-through: a wrong move is played on the board with an explanation of why it's the wrong continuation, and **Try Again** puts it back. Miss the same move twice and the coach switches to lesson mode for that move until you play it. A line is marked Practiced after a run with no mistakes and no hints
-- **Drill** plays every lesson-done line of the course in a random shuffle. Streak tracker: current streak (correct moves in a row; resets on a miss), best this round, and all-time best per course (`drill_records`). Drills don't count toward Practice
+- **Drill** plays every lesson-done line of the course in a random shuffle, or with **Weak spots** first: the lines you missed most recently in Practice or Drill (switching the order restarts the drill). Streak tracker: current streak (correct moves in a row; resets on a miss), best this round, and all-time best per course (`drill_records`). Drills don't count toward Practice
 - A progress strip above the board shows one segment per move (correct / missed / opponent / current) and the run summary
-- Line status: New → Lesson done → Practiced. **Reset line**, **Reset progress** (course) and Settings → **Reset all learning progress** start lessons and practice over after a confirmation. Shared FSRS review data is kept
+- **Line reviews**: each practiced line is scheduled for review on a 1 → 3 → 7 → 14 → 30 → 60 → 120 day ladder. A clean Practice run when the line is due moves it up the ladder; a run with a mistake or hint brings it back tomorrow. Lines show "Review due" or "Review in N days", courses show "· N due", and **Review Due (N)** starts with the due lines. The completion card says when the next review is
+- Line status: New → Lesson done → Practiced → Review due. **Reset line**, **Reset progress** (course) and Settings → **Reset all learning progress** start lessons and practice over after a confirmation. Shared FSRS review data is kept
 
 ### Drill Screen UX
 - Drill title, mode selector, progress info, and a Coach card that scales with the board size sit above the board
 - Off-repertoire moves are shown on the board and explained: the move isn't in your repertoire. FSRS still records the lapse once. A **Try Again** button puts the piece back
 - Playing a different move that *is* in your repertoire (but not the line being practiced) is shown the same way, without a penalty
 - When a line is finished: **Practice Again** or **Next Line**. While a line is loaded, **Restart** and **Skip** are always available
+- Keyboard shortcuts: **Space/Enter** start, retry or continue (whatever the main button does), **H** hint, **R** restart, **N** or **→** next line, **F** flip the board, **1/2/3** Learn / Practice / Drill
 - Optional evaluation bar beside the board (Settings → Show Evaluation Bar, on by default). The instant estimate is refined in the background by real Stockfish; the mock engine shows the estimate only
 - Captured pieces and material balance are shown above and below the board
 - Hints (Settings → Enable Coaching Hints, on by default) are progressive: idea → highlight the piece → the move. Settings → Show Hint Arrows (off by default) controls whether the final hint draws an arrow on the board
@@ -137,6 +139,14 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Board auto-flips so the solver's side is at the bottom (Black-to-move puzzles render Black-down); Play vs Bot flips when you play Black — both screens have a manual "Flip Board" toggle
 - Pass/fail is recorded once per puzzle to `training_events` (kind `puzzle`); the stored value is the updated puzzle rating, which feeds the dashboard's Training Rating stat
 - Dashboard "Start Activity" routes the PuzzleRush recommendation to the Puzzle Trainer
+
+### Dashboard: Continue card & Training Log
+- **Continue** picks up the line you worked on last and offers the right next step (Learn, Practice, Review or Drill) in one click
+- **Recent Training Log** shows one readable row per finished run ("1.d4 · Practice", line title, coloured outcome such as Practiced, Review passed or Drill missed) instead of raw per-move events
+
+### Database Backups
+- A snapshot of the database (`VACUUM INTO`) is taken once a day at startup, before every progress reset, and on demand from Settings → **Back up now**; Settings shows when the last one was made and opens the folder
+- Files live in `backups/` next to the database (`forge-YYYYMMDD-HHMMSS-<label>.db`); the newest 7 daily, 10 manual and 10 pre-reset snapshots are kept
 
 ---
 
