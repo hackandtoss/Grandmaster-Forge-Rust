@@ -28,14 +28,14 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Interactive 8×8 builder with two-click move entry, undo, reset, and White/Black selection
 - Name and save lines into a selected course/chapter; an `Uncategorized <side> Repertoire / Main` chapter is created on demand when no target is chosen
 - "Suggest from Last PGN" extracts the first 15 opening moves from the most recently imported game (SAN→UCI via shakmaty) and pre-loads them for editing
-- Course list is grouped: **Continue** (the course you worked on most recently, pinned on top), **In progress** (started courses), **Not started** (A–Z)
+- Course list is grouped: **Continue** (the course you worked on most recently, pinned on top), **In progress** (started courses), **Not started** (A–Z). A course counts as started once any of its lines has been opened in Learn or Practice (`line_progress`); cards show a Started / Not started chip and "X/N lessons · Y/N practiced"
 - Started courses sort Newest first by default; change it with the sort control on the Repertoire screen or Settings → Gameplay → Repertoire Order (Newest / Oldest / A–Z / Most Due). Persisted as `course_sort`; the last opened course is stored as `last_course_id`
-- "Last activity" is the newest drill `review_event` for the course, attributed by `course_id` or, when no course was selected, through the event's `line_id`. FSRS review times are not used because move edges are shared across courses
+- "Last activity" is the newest `line_progress.updated_at` of the course's lines. Shared move data (FSRS, review events) no longer decides started/recency, because move edges are shared across courses
 - Course cards show an image, title, side chip, progress bar, and one line of meta (lines · due · last activity)
 - Card image: a bot avatar matched automatically from the bot personas' preferred courses/openings, otherwise a mini-board of the course's signature position (longest shared move prefix of its lines, capped at 10 plies). Change it per course with "Change icon" in the course header (stored as `course_avatar:<course_id>`; "Auto" reverts)
 - Line rows show a #number badge, title, move preview, and a colored status chip
 - Lines titled "Line N: Unnamed Line" (or raw moves) are named on display from an offline opening-name table (`forge_core::opening_names`, ~275 Lichess-style names, longest SAN prefix match). If that adds nothing over the course name, the row shows "Line N · <last two moves>"; repeated generated names are told apart by their last moves. Display-only: titles in the database are never rewritten
-- Shared `ActionButton` component (primary / secondary / warning / ghost) and SVG icons replace text arrows on the Repertoire screen
+- Shared `ActionButton` component (primary / secondary / warning / ghost) with SVG icons is used for buttons across the app
 
 ### Import Lines (PGN variations + Lichess studies)
 - Paste multi-game PGN with nested variations — a recursive walker flattens every branch into normalized-FEN move edges
@@ -57,8 +57,15 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Black repertoire lines: engine auto-plays White's first move before waiting for your reply
 - White repertoire lines: you move first as normal
 
+### Learn / Practice / Drill
+- **Learn** walks you through a line: the coach names and explains each move before you play it (highlight, plus an arrow if Show Hint Arrows is on). A wrong move isn't played; the coach explains why and shows the right move again. The lesson is complete only when you finish the line with every move right
+- **Practice** unlocks after the lesson. No walk-through: a wrong move is played on the board with an explanation of why it's the wrong continuation, and **Try Again** puts it back. Miss the same move twice and the coach switches to lesson mode for that move until you play it. A line is marked Practiced after a run with no mistakes and no hints
+- **Drill** plays every lesson-done line of the course in a random shuffle. Streak tracker: current streak (correct moves in a row; resets on a miss), best this round, and all-time best per course (`drill_records`). Drills don't count toward Practice
+- A progress strip above the board shows one segment per move (correct / missed / opponent / current) and the run summary
+- Line status: New → Lesson done → Practiced. **Reset line**, **Reset progress** (course) and Settings → **Reset all learning progress** start lessons and practice over after a confirmation. Shared FSRS review data is kept
+
 ### Drill Screen UX
-- Drill title, progress info, and Coach guidance sit above the board
+- Drill title, mode selector, progress info, and a Coach card that scales with the board size sit above the board
 - Off-repertoire moves are shown on the board and explained: the move isn't in your repertoire. FSRS still records the lapse once. A **Try Again** button puts the piece back
 - Playing a different move that *is* in your repertoire (but not the line being practiced) is shown the same way, without a penalty
 - When a line is finished: **Practice Again** or **Next Line**. While a line is loaded, **Restart** and **Skip** are always available
@@ -199,6 +206,8 @@ Planned learning upgrades:
 | `opening_tree` | Master-game BFS tree nodes |
 | `puzzles` | Puzzle positions with solution and difficulty |
 | `training_events` | Log of every drill/puzzle/review outcome (legacy dashboard feed) |
+| `line_progress` | Per-line Learn/Practice progress: lesson/practice completion times, run counts, last update (drives started courses, line status, trackers) |
+| `drill_records` | Best drill streak per course |
 | `review_events` | Normalized learning events: target type/id, rating, source, optional course/line/move context — shared shape for future FSRS, tactics, and endgames |
 | `game_sync` | Per-source dedup ledger for synced game IDs (Lichess + Chess.com) |
 | `opening_lines` | *Legacy* — old repertoire lines; migrated into the tree (`repertoire_nodes`/`repertoire_moves`) on first startup, then retained as an empty legacy table (recreated empty each launch) and never written to again |

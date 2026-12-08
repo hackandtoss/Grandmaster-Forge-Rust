@@ -31,7 +31,33 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.drill_session_total = 0;
                 st.drill_session_index = 0;
                 st.drill_show_new_hint = false;
+                // Leave any Learn/Practice/Drill run of the previous course.
+                st.drill_queue.clear();
+                st.drill_round_total = 0;
+                st.drill_round_index = 0;
+                st.run_marks.clear();
+                st.run_mistakes = 0;
+                st.run_hints = 0;
+                st.ply_wrong = 0;
+                st.guided_ply = false;
+                if st.run_mode == crate::state::RunMode::Drill {
+                    st.run_mode = crate::state::RunMode::Learn;
+                    app.set_drill_mode(slint::SharedString::from("learn"));
+                }
+                st.drill_wrong_restore = None;
             }
+            app.set_drill_ply_marks(slint::ModelRc::default());
+            app.set_drill_progress_label(slint::SharedString::default());
+            app.set_drill_complete_kind(slint::SharedString::default());
+            app.set_drill_line_complete(false);
+            app.set_drill_wrong_move(false);
+            app.set_drill_guided(false);
+            app.set_drill_queue_label(slint::SharedString::default());
+            app.set_drill_mistakes(0);
+            app.set_drill_practice_unlocked(false);
+            app.set_drill_coach_guidance(slint::SharedString::default());
+            app.set_drill_hint_square(-1);
+            app.set_drill_hint_arrow(slint::SharedString::default());
             app.set_course_action_status(slint::SharedString::default());
             app.set_drill_promotion_open(false);
             app.set_drill_line_id(slint::SharedString::default());
