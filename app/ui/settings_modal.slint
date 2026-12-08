@@ -616,6 +616,41 @@ export component GameSettingsModal inherits Rectangle {
                         }
                     }
 
+                    // Database snapshots: daily on startup, before every reset, and on demand.
+                    Rectangle {
+                        height: 72px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #2a2f3c;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: "Backups"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+                                Text { text: root.last-backup-label; color: #9ca3af; font-size: 11px; wrap: word-wrap; }
+                            }
+                            ActionButton {
+                                has-icon: false;
+                                label: "Back up now";
+                                variant: "secondary";
+                                button-height: 30px;
+                                clicked => { root.backup-now(); }
+                            }
+                            ActionButton {
+                                has-icon: false;
+                                label: "Open folder";
+                                variant: "ghost";
+                                button-height: 30px;
+                                clicked => { root.open-backups-folder(); }
+                            }
+                        }
+                    }
+
                     SettingToggleRow {
                         title: "Sound Effects";
                         description: "Move, capture, check, and drill audio feedback";
@@ -1412,7 +1447,7 @@ export component GameSettingsModal inherits Rectangle {
                         horizontal-alignment: center;
                     }
                     Text {
-                        text: "This can't be undone.";
+                        text: "This can't be undone. A backup is saved first.";
                         color: #fbbf24;
                         font-size: 12px;
                         font-weight: 600;
