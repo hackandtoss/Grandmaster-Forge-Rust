@@ -227,6 +227,7 @@ export component AppWindow inherits Window {
     in-out property <int> selected-course-weak: 0;         // lines with Practice/Drill mistakes (Weak spots pool)
     in-out property <string> drill-order: "shuffle";       // Drill pool order: shuffle | weak (read by start-course-drill)
     in-out property <string> drill-next-review: "";        // completion card: "Next review in 3 days" | ""
+    in-out property <bool> drill-run-review: false;        // the finished Practice run was a due review
     // Dashboard "Continue" card (dashboard_ctrl owns updates)
     in-out property <bool> continue-visible: false;
     in-out property <string> continue-title: "";           // line title
@@ -891,6 +892,7 @@ export component AppWindow inherits Window {
             selected-course-weak <=> root.selected-course-weak;
             drill-order <=> root.drill-order;
             drill-next-review <=> root.drill-next-review;
+            drill-run-review <=> root.drill-run-review;
             course-sort <=> root.course-sort;
             selected-course-avatar <=> root.selected-course-avatar;
             selected-course-side <=> root.selected-course-side;

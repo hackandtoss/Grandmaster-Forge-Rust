@@ -757,6 +757,7 @@ fn finish_line(st: &mut AppState, app: &AppWindow) {
     app.set_drill_active(false);
     app.set_drill_line_complete(true);
     app.set_drill_complete_kind(slint::SharedString::from(kind_str));
+    app.set_drill_run_review(review);
     app.set_drill_instructions(slint::SharedString::from(msg));
     sync_progress(st, app);
 }

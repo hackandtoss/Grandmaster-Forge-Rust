@@ -737,9 +737,21 @@ pub fn make_refresh_data(
                 "{}/{} lessons · {}/{} practiced",
                 learning.lessons_done, learning.line_total, learning.practiced, learning.line_total
             );
-            let selected_avatar = {
+            let (selected_avatar, review_due, weak) = {
                 let st = lock_state(&state);
-                crate::course_catalog::course_avatar(&st.db, course)
+                let today = tree::local_now_str();
+                let review_due = st
+                    .db
+                    .course_review_due_counts(&today)
+                    .ok()
+                    .and_then(|m| m.get(&course.id).copied())
+                    .unwrap_or(0);
+                let weak = st.db.weak_line_ids(&course.id).map(|v| v.len()).unwrap_or(0);
+                (
+                    crate::course_catalog::course_avatar(&st.db, course),
+                    review_due,
+                    weak,
+                )
             };
             app.set_selected_course_title(slint::SharedString::from(course.title.clone()));
             app.set_selected_course_progress(slint::SharedString::from(progress_text));
@@ -747,6 +759,8 @@ pub fn make_refresh_data(
             app.set_selected_course_practiced(learning.practiced as i32);
             app.set_selected_course_line_total(learning.line_total as i32);
             app.set_selected_course_drillable(learning.lessons_done as i32);
+            app.set_selected_course_review_due(review_due as i32);
+            app.set_selected_course_weak(weak as i32);
             app.set_selected_course_side(slint::SharedString::from(course.side.clone()));
             app.set_selected_course_avatar(slint::SharedString::from(selected_avatar));
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(detail))));
@@ -758,6 +772,8 @@ pub fn make_refresh_data(
             app.set_selected_course_practiced(0);
             app.set_selected_course_line_total(0);
             app.set_selected_course_drillable(0);
+            app.set_selected_course_review_due(0);
+            app.set_selected_course_weak(0);
             app.set_selected_course_side(slint::SharedString::from(""));
             app.set_selected_course_avatar(slint::SharedString::from(""));
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(Vec::<

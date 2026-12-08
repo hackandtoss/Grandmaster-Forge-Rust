@@ -129,6 +129,7 @@ export component RepertoirePage inherits HorizontalLayout {
     in-out property <int> selected-course-weak: 0;         // lines with Practice/Drill mistakes
     in-out property <string> drill-order: "shuffle";       // shuffle | weak
     in-out property <string> drill-next-review: "";        // "Next review in 3 days" | ""
+    in-out property <bool> drill-run-review: false;        // the finished Practice run was a due review
     callback set-drill-mode(string);                      // learn | practice | drill
     callback drill-start-practice();                      // after a clean lesson: switch to Practice and start
     callback start-course-drill();                        // shuffle every lesson-done line of the selected course
@@ -644,7 +645,7 @@ export component RepertoirePage inherits HorizontalLayout {
                     : root.selected-course-drillable == 0 ? "Drill unlocks once a line's lesson is done."
                     : root.drill-mode == "learn" ? "Learn: the coach walks you through every move."
                     : root.drill-mode == "practice" ? "Practice: play the line from memory."
-                    : "Drill: every lesson-done line in this course, shuffled.";
+                    : (root.drill-order == "weak" ? "Drill: your weak spots first — lines you missed in Practice or Drill." : "Drill: every lesson-done line in this course, shuffled.");
                 color: #a1a1aa;
                 font-size: 11px;
                 overflow: elide;
@@ -679,7 +680,13 @@ export component RepertoirePage inherits HorizontalLayout {
                             order-area := TouchArea {
                                 enabled: parent.ok;
                                 mouse-cursor: parent.ok ? MouseCursor.pointer : MouseCursor.default;
-                                clicked => { root.drill-order = o; }
+                                clicked => {
+                                    if (root.drill-order != o) {
+                                        root.drill-order = o;
+                                        // A course drill already running restarts in the new order.
+                                        if (root.drill-queue-label != "") { root.start-course-drill(); }
+                                    }
+                                }
                             }
                             Text {
                                 text: o == "shuffle" ? "Shuffle" : "Weak spots (" + root.selected-course-weak + ")";
@@ -848,8 +855,8 @@ export component RepertoirePage inherits HorizontalLayout {
                         Text {
                             text: root.drill-complete-kind == "lesson-clean" ? "Lesson complete!"
                                 : root.drill-complete-kind == "lesson-retry" ? "Finish the lesson without a mistake to complete it"
-                                : root.drill-complete-kind == "practice-clean" ? "Practiced — no mistakes!"
-                                : root.drill-complete-kind == "practice-retry" ? "Complete it without a mistake to mark it practiced"
+                                : root.drill-complete-kind == "practice-clean" ? (root.drill-run-review ? "Review passed!" : "Practiced — no mistakes!")
+                                : root.drill-complete-kind == "practice-retry" ? (root.drill-run-review ? "Review missed — it comes back tomorrow" : "Complete it without a mistake to mark it practiced")
                                 : "Drill finished";
                             color: done-card.good ? #a7f3d0 : #fde68a;
                             font-size: 14px;
