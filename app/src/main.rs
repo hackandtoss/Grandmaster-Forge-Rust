@@ -225,6 +225,19 @@ fn main() {
         app.set_show_eval_bar(show_eval);
         app.set_show_review_arrows(show_arrows);
         app.set_hints_enabled(hints_on);
+        let drill_arrows_on = st
+            .db
+            .get_setting("show_drill_arrows")
+            .ok()
+            .flatten()
+            .map(|v| v == "true" || v == "1")
+            .unwrap_or(false);
+        app.set_show_drill_arrows(drill_arrows_on);
+        if let Ok(Some(sort)) = st.db.get_setting("course_sort") {
+            if matches!(sort.as_str(), "recent" | "oldest" | "name" | "due") {
+                app.set_course_sort(slint::SharedString::from(sort));
+            }
+        }
         app.set_sound_enabled(sound_on);
         sound::set_enabled(sound_on);
         if let Ok(Some(ca)) = st.db.get_setting("coach_avatar") {
@@ -378,6 +391,20 @@ fn main() {
                 app.set_show_eval_bar(next);
                 let _ = lock_state(&state).db.set_setting(
                     "show_eval_bar",
+                    if next { "true" } else { "false" },
+                );
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app.as_weak();
+        app.on_toggle_show_drill_arrows(move || {
+            if let Some(app) = app_weak.upgrade() {
+                let next = !app.get_show_drill_arrows();
+                app.set_show_drill_arrows(next);
+                let _ = lock_state(&state).db.set_setting(
+                    "show_drill_arrows",
                     if next { "true" } else { "false" },
                 );
             }

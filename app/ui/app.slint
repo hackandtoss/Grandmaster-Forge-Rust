@@ -197,6 +197,25 @@ export component AppWindow inherits Window {
     in-out property <int> drill-anim-rook-to: -1;
     in-out property <string> drill-session-banner: "";
     in-out property <bool> drill-active: false;
+    // Drill board extras (repertoire_ctrl owns updates)
+    in-out property <float> drill-eval-ratio: 0.5;
+    in-out property <string> drill-eval-label: "0.0";
+    in-out property <[string]> drill-captured-by-white: [];
+    in-out property <[string]> drill-captured-by-black: [];
+    in-out property <string> drill-white-material-adv: "";
+    in-out property <string> drill-black-material-adv: "";
+    in-out property <bool> drill-wrong-move: false;     // off-repertoire move is on the board, awaiting Try Again
+    in-out property <bool> drill-line-complete: false;  // finished line -> Practice Again / Next Line
+    in-out property <bool> drill-has-next-line: false;
+    // Repertoire browser (dashboard_ctrl / course_ctrl own updates)
+    in-out property <string> course-sort: "recent";      // recent | oldest | name | due
+    in-out property <string> selected-course-avatar: "";
+    in-out property <string> selected-course-side: "";
+    callback drill-retry();
+    callback drill-practice-again();
+    callback drill-next-line();
+    callback set-course-sort(string);
+    callback set-course-avatar(string, string);          // (course_id, avatar_id; "" = auto)
 
     // Status / analysis properties
     in-out property <string> weakness-summary: "";
@@ -214,6 +233,7 @@ export component AppWindow inherits Window {
     in-out property <bool> show-eval-bar: true;
     in-out property <bool> show-review-arrows: false;
     in-out property <bool> hints-enabled: true;
+    in-out property <bool> show-drill-arrows: false;
     in-out property <bool> sound-enabled: true;
     in-out property <bool> console-visible: false;
     in-out property <bool> console-on-startup: false;
@@ -230,6 +250,7 @@ export component AppWindow inherits Window {
     callback toggle-show-eval-bar();
     callback toggle-show-review-arrows();
     callback toggle-hints-enabled();
+    callback toggle-show-drill-arrows();
     callback toggle-sound-enabled();
     callback toggle-console();
     callback toggle-console-startup();
@@ -742,6 +763,19 @@ export component AppWindow inherits Window {
             drill-name <=> root.drill-name;
             drill-promotion-open <=> root.drill-promotion-open;
             drill-session-banner <=> root.drill-session-banner;
+            drill-eval-ratio <=> root.drill-eval-ratio;
+            drill-eval-label <=> root.drill-eval-label;
+            drill-captured-by-white <=> root.drill-captured-by-white;
+            drill-captured-by-black <=> root.drill-captured-by-black;
+            drill-white-material-adv <=> root.drill-white-material-adv;
+            drill-black-material-adv <=> root.drill-black-material-adv;
+            drill-wrong-move <=> root.drill-wrong-move;
+            drill-line-complete <=> root.drill-line-complete;
+            drill-has-next-line <=> root.drill-has-next-line;
+            course-sort <=> root.course-sort;
+            selected-course-avatar <=> root.selected-course-avatar;
+            selected-course-side <=> root.selected-course-side;
+            show-eval-bar: root.show-eval-bar;
             new-course-side <=> root.new-course-side;
             new-course-title <=> root.new-course-title;
             opening-lines <=> root.opening-lines;
@@ -764,6 +798,12 @@ export component AppWindow inherits Window {
             select-repertoire-line(a0) => { root.select-repertoire-line(a0); }
             start-drill() => { root.start-drill(); }
             start-smart-session(a0) => { root.start-smart-session(a0); }
+            drill-retry() => { root.drill-retry(); }
+            drill-practice-again() => { root.drill-practice-again(); }
+            drill-next-line() => { root.drill-next-line(); }
+            set-course-sort(a0) => { root.set-course-sort(a0); }
+            set-course-avatar(a0, a1) => { root.set-course-avatar(a0, a1); }
+            open-settings() => { root.show-settings-modal = true; }
         }
 
         if (root.active-screen == "review") : ReviewPage {
@@ -1113,6 +1153,8 @@ export component AppWindow inherits Window {
                 show-eval-bar: root.show-eval-bar;
                 show-review-arrows: root.show-review-arrows;
                 hints-enabled: root.hints-enabled;
+                show-drill-arrows: root.show-drill-arrows;
+                course-sort: root.course-sort;
                 sound-enabled: root.sound-enabled;
                 console-visible: root.console-visible;
                 console-on-startup: root.console-on-startup;
@@ -1129,6 +1171,8 @@ export component AppWindow inherits Window {
                 toggle-show-eval-bar() => { root.toggle-show-eval-bar(); }
                 toggle-show-review-arrows() => { root.toggle-show-review-arrows(); }
                 toggle-hints-enabled() => { root.toggle-hints-enabled(); }
+                toggle-show-drill-arrows() => { root.toggle-show-drill-arrows(); }
+                set-course-sort(s) => { root.set-course-sort(s); }
                 toggle-sound-enabled() => { root.toggle-sound-enabled(); }
                 toggle-console() => { root.toggle-console(); }
                 toggle-console-startup() => { root.toggle-console-startup(); }

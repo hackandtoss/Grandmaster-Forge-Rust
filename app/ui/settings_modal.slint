@@ -333,6 +333,8 @@ export component GameSettingsModal inherits Rectangle {
     in property <bool> show-eval-bar: true;
     in property <bool> show-review-arrows: false;
     in property <bool> hints-enabled: true;
+    in property <bool> show-drill-arrows: false;
+    in property <string> course-sort: "recent";
     in property <bool> sound-enabled: true;
     in property <bool> console-visible: false;
     in property <bool> console-on-startup: false;
@@ -347,6 +349,8 @@ export component GameSettingsModal inherits Rectangle {
     callback toggle-show-eval-bar();
     callback toggle-show-review-arrows();
     callback toggle-hints-enabled();
+    callback toggle-show-drill-arrows();
+    callback set-course-sort(string);
     callback toggle-sound-enabled();
     callback toggle-console();
     callback toggle-console-startup();
@@ -506,7 +510,7 @@ export component GameSettingsModal inherits Rectangle {
 
                     SettingToggleRow {
                         title: "Show Evaluation Bar";
-                        description: "Display evaluation bar during Game Review and Play vs Bot";
+                        description: "Display the evaluation bar during Game Review, Play vs Bot, and Repertoire Drills — On by default";
                         checked: root.show-eval-bar;
                         toggled => { root.toggle-show-eval-bar(); }
                     }
@@ -520,9 +524,53 @@ export component GameSettingsModal inherits Rectangle {
 
                     SettingToggleRow {
                         title: "Enable Coaching Hints";
-                        description: "Allow Hint buttons during Play vs Bot, Repertoire Drills, and Endgames";
+                        description: "Allow Hint buttons during Play vs Bot, Repertoire Drills, and Endgames — On by default";
                         checked: root.hints-enabled;
                         toggled => { root.toggle-hints-enabled(); }
+                    }
+
+                    SettingToggleRow {
+                        title: "Show Hint Arrows";
+                        description: "Draw a move arrow on the board as the final drill hint — Off by default (hints stay text + square highlight)";
+                        checked: root.show-drill-arrows;
+                        toggled => { root.toggle-show-drill-arrows(); }
+                    }
+
+                    // Repertoire browser ordering for started courses
+                    Rectangle {
+                        height: 64px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: #2a2f3c;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 12px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: "Repertoire Order"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+                                Text { text: "How started courses are sorted (your current course always stays on top)"; color: #9ca3af; font-size: 11px; wrap: word-wrap; }
+                            }
+                            for opt in [
+                                { id: "recent", label: "Newest" },
+                                { id: "oldest", label: "Oldest" },
+                                { id: "name", label: "A–Z" },
+                                { id: "due", label: "Most Due" },
+                            ]: Rectangle {
+                                width: 72px;
+                                height: 30px;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: 6px;
+                                background: root.course-sort == opt.id ? #6d28d9 : (sort-ta.has-hover ? #2d3240 : #252a36);
+                                border-width: 1px;
+                                border-color: root.course-sort == opt.id ? #8b5cf6 : #343a48;
+                                sort-ta := TouchArea { mouse-cursor: pointer; clicked => { root.set-course-sort(opt.id); } }
+                                Text { text: opt.label; color: #ffffff; font-size: 11.5px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                            }
+                        }
                     }
 
                     SettingToggleRow {

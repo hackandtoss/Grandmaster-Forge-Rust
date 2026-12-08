@@ -22,13 +22,25 @@ export struct OpeningLineEntry {
     side: string,
     source: string,
     line_count: int,
+    // Repertoire browser card fields (filled by dashboard_ctrl catalog builder)
+    avatar: string,        // persona/coach avatar id, or "" to draw a mini-board of start_fen
+    started: bool,         // any line practiced -> "In progress" group, else "Not started"
+    is_current: bool,      // the course worked on most recently (pinned on top)
+    last_activity: string, // human label, e.g. "Today", "3 days ago", "" if never
+    due: int,
+    mastered: int,
+    weak: int,
 }
 
 export struct CourseDetailEntry {
     id: string,
-    title: string,
+    title: string,       // display name (opening name / numbered fallback for unnamed lines)
     meta: string,
     is_chapter: bool,
+    status: string,      // Undiscovered | Learning | Learned | Mastered | Review Due | Weak
+    move_count: int,
+    subtitle: string,    // short move preview, e.g. "1.e4 e5 2.Nf3 Nc6 3.Bb5"
+    number: int,         // line number within the course (0 = none)
 }
 
 export struct CourseTargetEntry {

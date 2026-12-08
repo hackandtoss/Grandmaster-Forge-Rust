@@ -5,6 +5,7 @@ pub mod coach;
 pub mod endgame;
 pub mod explorer;
 pub mod fsrs;
+pub mod opening_names;
 pub mod personas;
 pub mod puzzle_sched;
 pub mod scraper;

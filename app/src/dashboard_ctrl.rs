@@ -114,6 +114,7 @@ pub(crate) fn course_detail_entries(
                 slint::SharedString::from(format!("{} | {} moves", row.status, row.move_count))
             },
             is_chapter: row.is_chapter,
+            ..Default::default()
         })
         .collect()
 }
@@ -267,6 +268,7 @@ pub fn make_refresh_courses_catalog(
                 side: slint::SharedString::from(course.side.clone()),
                 source: slint::SharedString::from(course.source.clone()),
                 line_count: total,
+                ..Default::default()
             });
         }
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
@@ -567,6 +569,7 @@ pub fn make_refresh_data(
                 side: slint::SharedString::from(course.side.clone()),
                 source: slint::SharedString::from(course.source.clone()),
                 line_count: total,
+                ..Default::default()
             });
         }
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
