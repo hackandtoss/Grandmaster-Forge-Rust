@@ -1,6 +1,6 @@
-import { Button, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { ReviewStatEntry } from "structs.slint";
-import { MoveRatingIcon, CoachAvatar } from "widgets.slint";
+import { ActionButton, MoveRatingIcon, CoachAvatar } from "widgets.slint";
 
 export component GameReviewBrief inherits Rectangle {
     in property <string> result-text;
@@ -46,29 +46,11 @@ export component GameReviewBrief inherits Rectangle {
                     font-weight: 800;
                     vertical-alignment: center;
                 }
-                Rectangle {
-                    width: 28px;
-                    height: 28px;
-                    border-radius: 6px;
-                    background: brief-close-area.has-hover ? #2e2a3d : #22202c;
-                    border-width: 1px;
-                    border-color: brief-close-area.has-hover ? #6d28d9 : #332f42;
-                    animate background { duration: 100ms; }
-
-                    Image {
-                        width: 15px;
-                        height: 15px;
-                        x: (parent.width - self.width) / 2;
-                        y: (parent.height - self.height) / 2;
-                        source: @image-url("icons/close.svg");
-                        image-fit: contain;
-                        colorize: brief-close-area.has-hover ? #ffffff : #d4d4d8;
-                    }
-
-                    brief-close-area := TouchArea {
-                        mouse-cursor: MouseCursor.pointer;
-                        clicked => { root.close-clicked(); }
-                    }
+                ActionButton {
+                    icon: @image-url("icons/close.svg");
+                    variant: "ghost";
+                    button-height: 28px;
+                    clicked => { root.close-clicked(); }
                 }
             }
 
@@ -199,15 +181,18 @@ export component GameReviewBrief inherits Rectangle {
             }
 
             if root.ready : HorizontalLayout {
-                spacing: 10px;
-                Button {
-                    text: "Deep Game Review (D" + root.deep-review-depth + ")";
-                    primary: true;
+                spacing: 8px;
+                ActionButton {
+                    icon: @image-url("icons/play.svg");
+                    label: "Deep Game Review (D" + root.deep-review-depth + ")";
+                    variant: "primary";
                     horizontal-stretch: 2;
                     clicked => { root.deep-review-clicked(); }
                 }
-                Button {
-                    text: "Open Quick Review";
+                ActionButton {
+                    has-icon: false;
+                    label: "Open Quick Review";
+                    variant: "secondary";
                     horizontal-stretch: 1;
                     clicked => { root.review-clicked(); }
                 }

@@ -1,6 +1,6 @@
-import { Button, ScrollView, TextEdit } from "std-widgets.slint";
+import { ScrollView, TextEdit } from "std-widgets.slint";
 import { CourseTargetEntry } from "structs.slint";
-import { CourseTargetPicker, EngineSection } from "widgets.slint";
+import { ActionButton, CourseTargetPicker, EngineSection } from "widgets.slint";
 
 // ImportPage: extracted from the original single-file UI.
 export component ImportPage inherits ScrollView {
@@ -55,13 +55,17 @@ export component ImportPage inherits ScrollView {
         placeholder-text: "Paste PGN here — variations included. Multiple games OK.";
     }
     HorizontalLayout {
-        spacing: 12px;
-        Button {
-            text: "Import PGN Lines";
+        spacing: 8px;
+        ActionButton {
+            icon: @image-url("icons/plus.svg");
+            label: "Import PGN Lines";
+            variant: "primary";
             clicked => { root.import-lines(import-input.text, root.import-side); }
         }
-        Button {
-            text: "Sync My Lichess Studies";
+        ActionButton {
+            icon: @image-url("icons/retry.svg");
+            label: "Sync My Lichess Studies";
+            variant: "secondary";
             clicked => { root.sync-studies(root.import-side); }
         }
     }
@@ -114,8 +118,11 @@ export component ImportPage inherits ScrollView {
 
             HorizontalLayout {
                 spacing: 8px;
-                Button {
-                    text: root.console-visible ? "Hide Debug Console" : "Show Debug Console";
+                ActionButton {
+                    has-icon: false;
+                    label: root.console-visible ? "Hide Debug Console" : "Show Debug Console";
+                    variant: "secondary";
+                    button-height: 30px;
                     clicked => { root.toggle-console(); }
                 }
                 Rectangle {
