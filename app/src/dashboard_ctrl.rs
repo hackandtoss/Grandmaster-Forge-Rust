@@ -133,6 +133,149 @@ pub(crate) fn format_deviation_summary(
     }
 }
 
+/// Readable name for a `training_events.kind` shown in the Recent Training Log.
+fn training_kind_label(kind: &str) -> String {
+    match kind {
+        "puzzle" => "Puzzle".to_string(),
+        "endgame_drill" => "Endgame drill".to_string(),
+        "mistake_tree" => "Game review".to_string(),
+        "repertoire_drill" => "Repertoire drill".to_string(),
+        db_manager::LINE_RUN_EVENT => "Line run".to_string(),
+        other => capitalize_first(&other.replace('_', " ")),
+    }
+}
+
+fn capitalize_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
+    }
+}
+
+/// True for a UCI move token such as `d2d4` or `e7e8q`.
+fn is_uci_like(token: &str) -> bool {
+    let bytes = token.as_bytes();
+    let file = |b: u8| (b'a'..=b'h').contains(&b);
+    let rank = |b: u8| (b'1'..=b'8').contains(&b);
+    if bytes.len() < 4 || bytes.len() > 5 {
+        return false;
+    }
+    if !(file(bytes[0]) && rank(bytes[1]) && file(bytes[2]) && rank(bytes[3])) {
+        return false;
+    }
+    bytes.len() == 4 || matches!(bytes[4], b'q' | b'r' | b'b' | b'n')
+}
+
+/// Per-move events store `target_id` as "SAN UCI" (e.g. "d4 d2d4"); show only the SAN.
+fn target_headline(target: &str) -> String {
+    let mut parts = target.split_whitespace();
+    if let (Some(san), Some(uci), None) = (parts.next(), parts.next(), parts.next()) {
+        if is_uci_like(uci) {
+            return san.to_string();
+        }
+    }
+    target.to_string()
+}
+
+/// Learn/Practice/Review/Drill label for a finished `line_run` run.
+fn line_run_phase(outcome: &str) -> &'static str {
+    if outcome.starts_with("Lesson") {
+        "Lesson"
+    } else if outcome.starts_with("Review") {
+        "Review"
+    } else if outcome.starts_with("Drill") {
+        "Drill"
+    } else {
+        "Practice"
+    }
+}
+
+fn line_run_tone(outcome: &str) -> &'static str {
+    match outcome {
+        "Lesson complete" | "Practiced" | "Review passed" | "Drill clean" => "good",
+        "Lesson retry" | "Practice retry" | "Review missed" | "Drill missed" => "bad",
+        _ => "neutral",
+    }
+}
+
+fn outcome_tone(outcome: &str) -> &'static str {
+    let o = outcome.trim();
+    if o.eq_ignore_ascii_case("correct") || o.eq_ignore_ascii_case("solved") {
+        "good"
+    } else if o.eq_ignore_ascii_case("failed") || o.eq_ignore_ascii_case("incorrect") {
+        "bad"
+    } else {
+        "neutral"
+    }
+}
+
+/// `(title, detail, tone)` for one Recent Training Log row.
+pub(crate) fn format_log_entry(row: &db_manager::TrainingLogRow) -> (String, String, String) {
+    if row.kind == db_manager::LINE_RUN_EVENT {
+        let title = match row.line_title.as_deref() {
+            Some(t) if !t.trim().is_empty() => t.to_string(),
+            _ => "Deleted line".to_string(),
+        };
+        let phase = line_run_phase(&row.outcome);
+        let detail = match row.course_title.as_deref() {
+            Some(c) if !c.trim().is_empty() => format!("{c} · {phase}"),
+            _ => phase.to_string(),
+        };
+        return (title, detail, line_run_tone(&row.outcome).to_string());
+    }
+    let detail = training_kind_label(&row.kind);
+    let headline = target_headline(&row.target_id);
+    let title = if headline.trim().is_empty() {
+        detail.clone()
+    } else if row.kind == "puzzle" {
+        format!("Puzzle {headline}")
+    } else {
+        headline
+    };
+    (title, detail, outcome_tone(&row.outcome).to_string())
+}
+
+/// `YYYY-MM-DD HH:MM` for a log timestamp (`YYYY-MM-DDTHH:MM:SSZ`); shorter input is kept as-is.
+pub(crate) fn format_log_date(created_at: &str) -> String {
+    let s = created_at.trim();
+    if s.is_empty() {
+        return String::new();
+    }
+    match s.split_once('T') {
+        Some((date, rest)) => {
+            let time = rest.trim_end_matches('Z');
+            let hhmm = time.get(..5).unwrap_or(time);
+            format!("{date} {hhmm}")
+        }
+        None => s.to_string(),
+    }
+}
+
+/// Continue card button: Start Lesson (not taught), Review (due), Practice (not practiced), else Drill.
+pub(crate) fn continue_action_label(
+    progress: Option<&db_manager::LineProgress>,
+    today: &str,
+) -> &'static str {
+    match progress {
+        Some(p) if !p.lesson_done() => "Start Lesson",
+        Some(p) if p.review_due(today) => "Review",
+        Some(p) if !p.practice_done() => "Practice",
+        Some(_) => "Drill",
+        None => "",
+    }
+}
+
+/// Repertoire-screen mode for a Continue action.
+pub(crate) fn continue_mode_for_action(action: &str) -> &'static str {
+    match action {
+        "Start Lesson" => "learn",
+        "Review" | "Practice" => "practice",
+        "Drill" => "drill",
+        _ => "learn",
+    }
+}
+
 pub fn wire(app: &AppWindow, ctx: &AppCtx) {
     let state = ctx.state.clone();
     let app_weak = app.as_weak();
@@ -191,6 +334,32 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             };
             crate::live_ctrl::screen_changed(&app, screen.as_str());
             app.set_active_screen(screen);
+        });
+    }
+
+    // Continue card: reopen the last touched line in the mode its progress calls for.
+    // The state lock is dropped before any callback runs — they take it themselves.
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.on_continue_last_line(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let today = tree::local_now_str();
+            let active = {
+                let st = lock_state(&state);
+                st.db.last_active_line().ok().flatten()
+            };
+            let Some(active) = active else {
+                return;
+            };
+            let mode =
+                continue_mode_for_action(continue_action_label(Some(&active.progress), &today));
+            app.invoke_select_screen(slint::SharedString::from("repertoire"));
+            app.invoke_select_course(slint::SharedString::from(active.course_id));
+            app.invoke_select_repertoire_line(slint::SharedString::from(active.line_id));
+            app.invoke_set_drill_mode(slint::SharedString::from(mode));
         });
     }
 }
@@ -348,30 +517,23 @@ pub fn make_refresh_data(
 
             let log_list: Vec<HistoryEntry> = st
                 .db
-                .conn
-                .prepare(
-                    "SELECT kind, target_id, outcome, score_delta, created_at
-                     FROM training_events
-                     ORDER BY created_at DESC, rowid DESC
-                     LIMIT 50",
-                )
-                .ok()
-                .and_then(|mut stmt| {
-                    let rows = stmt
-                        .query_map([], |row| {
-                            Ok(HistoryEntry {
-                                kind: slint::SharedString::from(row.get::<_, String>(0)?),
-                                target: slint::SharedString::from(row.get::<_, String>(1)?),
-                                outcome: slint::SharedString::from(row.get::<_, String>(2)?),
-                                delta: row.get::<_, f64>(3)? as f32,
-                                date: slint::SharedString::from(row.get::<_, String>(4)?),
-                                ..Default::default()
-                            })
-                        })
-                        .ok()?;
-                    Some(rows.flatten().collect())
+                .recent_training_log(50)
+                .unwrap_or_default()
+                .into_iter()
+                .map(|row| {
+                    let (title, detail, tone) = format_log_entry(&row);
+                    HistoryEntry {
+                        kind: slint::SharedString::from(row.kind),
+                        target: slint::SharedString::from(row.target_id),
+                        outcome: slint::SharedString::from(row.outcome),
+                        delta: row.score_delta,
+                        date: slint::SharedString::from(format_log_date(&row.created_at)),
+                        title: slint::SharedString::from(title),
+                        detail: slint::SharedString::from(detail),
+                        tone: slint::SharedString::from(tone),
+                    }
                 })
-                .unwrap_or_default();
+                .collect();
 
             (
                 snapshot,
@@ -388,6 +550,31 @@ pub fn make_refresh_data(
                 log_list,
             )
         };
+
+        // Continue card: the line touched most recently in Learn/Practice/Drill.
+        let last_active = {
+            let st = lock_state(&state);
+            st.db.last_active_line().ok().flatten()
+        };
+        match last_active {
+            Some(active) => {
+                let status = db_manager::line_status_label_on(Some(&active.progress), &today);
+                let action = continue_action_label(Some(&active.progress), &today);
+                app.set_continue_visible(true);
+                app.set_continue_title(slint::SharedString::from(active.line_title));
+                app.set_continue_detail(slint::SharedString::from(format!(
+                    "{} · {status}",
+                    active.course_title
+                )));
+                app.set_continue_action(slint::SharedString::from(action));
+            }
+            None => {
+                app.set_continue_visible(false);
+                app.set_continue_title(slint::SharedString::default());
+                app.set_continue_detail(slint::SharedString::default());
+                app.set_continue_action(slint::SharedString::default());
+            }
+        }
 
         let deviation_summary = SqliteStore::new(&db_path)
             .ok()
@@ -685,5 +872,124 @@ mod tests {
         let text = format_deviation_summary(&populated);
         assert!(text.contains("You played Bc4 instead of Nf3 (2x, ply 3)"));
         assert!(text.contains("Opponents played c5 vs e5 (3x, ply 2)"));
+    }
+
+    fn log_row(kind: &str, target: &str, outcome: &str) -> db_manager::TrainingLogRow {
+        db_manager::TrainingLogRow {
+            kind: kind.to_string(),
+            target_id: target.to_string(),
+            outcome: outcome.to_string(),
+            score_delta: 10.0,
+            created_at: "2026-12-08T09:30:00Z".to_string(),
+            line_title: None,
+            course_title: None,
+        }
+    }
+
+    #[test]
+    fn format_log_entry_names_line_runs_with_phase_and_tone() {
+        let mut row = log_row(db_manager::LINE_RUN_EVENT, "line-1", "Practiced");
+        row.line_title = Some("The Failed Semi-Tarrasch".to_string());
+        row.course_title = Some("Semi-Tarrasch".to_string());
+        assert_eq!(
+            format_log_entry(&row),
+            (
+                "The Failed Semi-Tarrasch".to_string(),
+                "Semi-Tarrasch · Practice".to_string(),
+                "good".to_string()
+            )
+        );
+
+        for (outcome, phase, tone) in [
+            ("Lesson complete", "Lesson", "good"),
+            ("Lesson retry", "Lesson", "bad"),
+            ("Practiced", "Practice", "good"),
+            ("Practice retry", "Practice", "bad"),
+            ("Review passed", "Review", "good"),
+            ("Review missed", "Review", "bad"),
+            ("Drill clean", "Drill", "good"),
+            ("Drill missed", "Drill", "bad"),
+        ] {
+            let row = log_row(db_manager::LINE_RUN_EVENT, "line-1", outcome);
+            let (title, detail, got_tone) = format_log_entry(&row);
+            assert_eq!(title, "Deleted line", "{outcome}");
+            assert_eq!(detail, phase, "{outcome}");
+            assert_eq!(got_tone, tone, "{outcome}");
+        }
+    }
+
+    #[test]
+    fn format_log_entry_names_other_kinds_and_trims_san_uci_targets() {
+        let puzzle = log_row("puzzle", "seed_1", "Correct");
+        assert_eq!(
+            format_log_entry(&puzzle),
+            (
+                "Puzzle seed_1".to_string(),
+                "Puzzle".to_string(),
+                "good".to_string()
+            )
+        );
+        let failed = log_row("puzzle", "seed_2", "Failed");
+        assert_eq!(format_log_entry(&failed).2, "bad");
+
+        let drill = log_row("repertoire_drill", "d4 d2d4", "");
+        assert_eq!(
+            format_log_entry(&drill),
+            (
+                "d4".to_string(),
+                "Repertoire drill".to_string(),
+                "neutral".to_string()
+            )
+        );
+        // A target that is not "SAN UCI" is kept whole.
+        let odd = log_row("repertoire_drill", "d4", "");
+        assert_eq!(format_log_entry(&odd).0, "d4");
+
+        let review = log_row("mistake_tree", "game-7", "12 mistake drill line(s) added");
+        assert_eq!(
+            format_log_entry(&review),
+            (
+                "game-7".to_string(),
+                "Game review".to_string(),
+                "neutral".to_string()
+            )
+        );
+        let endgame = log_row("endgame_drill", "KQvK", "Passed");
+        assert_eq!(format_log_entry(&endgame).1, "Endgame drill");
+    }
+
+    #[test]
+    fn format_log_date_is_readable_and_tolerates_short_input() {
+        assert_eq!(format_log_date("2026-12-08T09:30:00Z"), "2026-12-08 09:30");
+        assert_eq!(format_log_date("2026-12-08"), "2026-12-08");
+        assert_eq!(format_log_date("  "), "");
+    }
+
+    #[test]
+    fn continue_action_follows_line_progress() {
+        let today = "2026-12-08";
+        let mut p = db_manager::LineProgress::default();
+        assert_eq!(continue_action_label(Some(&p), today), "Start Lesson");
+
+        p.lesson_done_at = Some("2026-12-01T10:00:00Z".to_string());
+        assert_eq!(continue_action_label(Some(&p), today), "Practice");
+
+        p.review_due_at = Some("2026-12-08".to_string());
+        assert_eq!(continue_action_label(Some(&p), today), "Review");
+        assert_eq!(continue_mode_for_action("Review"), "practice");
+
+        p.review_due_at = Some("2026-12-20".to_string());
+        p.practice_done_at = Some("2026-12-02T10:00:00Z".to_string());
+        assert_eq!(continue_action_label(Some(&p), today), "Drill");
+
+        assert_eq!(continue_action_label(None, today), "");
+    }
+
+    #[test]
+    fn continue_mode_matches_the_action() {
+        assert_eq!(continue_mode_for_action("Start Lesson"), "learn");
+        assert_eq!(continue_mode_for_action("Review"), "practice");
+        assert_eq!(continue_mode_for_action("Practice"), "practice");
+        assert_eq!(continue_mode_for_action("Drill"), "drill");
     }
 }
