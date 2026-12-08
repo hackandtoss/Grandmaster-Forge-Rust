@@ -108,7 +108,10 @@ fn load_endgame_drill(st: &mut AppState, app: &AppWindow, drill_id: &str) {
     let goal_text = match drill.goal {
         EndgameGoal::Win => format!("Play {} · Win", drill.side),
         EndgameGoal::HoldDraw => {
-            format!("Play {} · Hold Draw ({} plies)", drill.side, drill.draw_target_plies)
+            format!(
+                "Play {} · Hold Draw ({} plies)",
+                drill.side, drill.draw_target_plies
+            )
         }
     };
 
@@ -326,6 +329,9 @@ fn apply_endgame_engine_reply(
                 ),
             };
             app.set_endgame_status(slint::SharedString::from(status));
+            let chess = st.endgame_chess.clone();
+            drop(st);
+            crate::line_extras_ctrl::tablebase_show_position(state, app_weak, &chess);
         }
         EndgameEngineReply::Error(err) => {
             app.set_endgame_active(false);
@@ -345,7 +351,7 @@ fn trigger_endgame_engine_reply(
         return;
     };
 
-    let (expected_gen, fen, sf_path, engine_arc) = {
+    let (expected_gen, fen, sf_path, engine_arc, db_path) = {
         let st = lock_state(state);
         let fen = Fen::from_position(st.endgame_chess.clone(), EnPassantMode::Legal).to_string();
         (
@@ -353,6 +359,7 @@ fn trigger_endgame_engine_reply(
             fen,
             st.stockfish_path.clone(),
             st.endgame_engine.clone(),
+            st.db_path.clone(),
         )
     };
 
@@ -364,7 +371,16 @@ fn trigger_endgame_engine_reply(
     let refresh_bg = refresh_data.clone();
     thread::spawn(move || {
         let started = std::time::Instant::now();
-        let reply = {
+        // Tablebase best move (<= 7 pieces) beats the engine; any failure falls through to Stockfish.
+        let tb_reply = forge_core::tablebase::chess_from_fen(&fen)
+            .and_then(|c| crate::line_extras_ctrl::tablebase_reply(&db_path, &c))
+            .map(|(uci, cp)| EndgameEngineReply::Move {
+                uci,
+                opp_cp: Some(cp),
+            });
+        let reply = if let Some(r) = tb_reply {
+            r
+        } else {
             let mut guard = engine_arc.lock().unwrap_or_else(|e| e.into_inner());
             if guard.is_none() {
                 match engine_controller::StockfishEngine::new(&sf_path) {
@@ -391,10 +407,7 @@ fn trigger_endgame_engine_reply(
             match guard.as_mut() {
                 Some(engine) => match engine.analyze_fen(&fen, cfg) {
                     Ok(res) => {
-                        let opp_cp = res
-                            .variations
-                            .first()
-                            .map(|v| v.score.to_cp_side_to_move());
+                        let opp_cp = res.variations.first().map(|v| v.score.to_cp_side_to_move());
                         let best = res
                             .variations
                             .first()
@@ -468,6 +481,8 @@ fn handle_endgame_move(
     let played_uci = Uci::from_move(&m, CastlingMode::Standard).to_string();
     let anim_spec = extract_move_anim(&st.endgame_chess, &played_uci);
     let (from_idx, to_idx) = move_feedback(&st.endgame_chess, &played_uci);
+    let fen_before = Fen::from_position(st.endgame_chess.clone(), EnPassantMode::Legal).to_string();
+    crate::line_extras_ctrl::tablebase_judge_user_move(&st, &app, &fen_before, &played_uci);
 
     st.endgame_chess.play_unchecked(&m);
     st.endgame_plies = st.endgame_plies.saturating_add(1);
@@ -536,8 +551,13 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let mut st = lock_state(&state);
-            load_endgame_drill(&mut st, &app, drill_id.as_str());
+            let chess = {
+                let mut st = lock_state(&state);
+                load_endgame_drill(&mut st, &app, drill_id.as_str());
+                st.endgame_chess.clone()
+            };
+            crate::line_extras_ctrl::tablebase_clear(&app, false);
+            crate::line_extras_ctrl::tablebase_show_position(&state, &app_weak, &chess);
         });
     }
 
@@ -549,11 +569,16 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let mut st = lock_state(&state);
-            let Some(current_id) = st.endgame_drill_id.clone() else {
-                return;
+            let chess = {
+                let mut st = lock_state(&state);
+                let Some(current_id) = st.endgame_drill_id.clone() else {
+                    return;
+                };
+                load_endgame_drill(&mut st, &app, &current_id);
+                st.endgame_chess.clone()
             };
-            load_endgame_drill(&mut st, &app, &current_id);
+            crate::line_extras_ctrl::tablebase_clear(&app, false);
+            crate::line_extras_ctrl::tablebase_show_position(&state, &app_weak, &chess);
         });
     }
 

@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { ChessBoard } from "board.slint";
 import { ActionButton, CoachAvatar } from "widgets.slint";
 import { Theme } from "theme.slint";
+import { TablebaseStrip, LineExtrasBridge } from "line_extras.slint";
 
 export struct EndgameEntry {
     id: string,
@@ -308,6 +309,8 @@ export component EndgamePage inherits HorizontalLayout {
                     font-weight: 600;
                     wrap: word-wrap;
                 }
+
+                if (LineExtrasBridge.tb-result != "" || LineExtrasBridge.tb-verdict != "") : TablebaseStrip { }
 
                 if (root.endgame-coach-brief != "") : Rectangle {
                     background: #141418;

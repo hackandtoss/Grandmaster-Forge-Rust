@@ -1073,6 +1073,15 @@ impl ForgeService {
                             }
                         }
                     }
+                    if let Some((side, _)) = self.db.get_node_side_and_fen(edge.parent_id)? {
+                        if let Some(note) =
+                            self.db.get_move_note(&edge.parent_fen, &side, &edge.uci)?
+                        {
+                            if let Some(comment) = crate::line_notes::note_pgn_comment(&note) {
+                                tokens.push(comment);
+                            }
+                        }
+                    }
                     pos.play_unchecked(&m);
                 }
                 tokens.push("*".to_string());
@@ -2284,11 +2293,16 @@ mod tests {
         )
         .unwrap();
 
+        // A personal note on 1.e4 is exported as a "Note:" comment.
+        let start_fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        svc.db
+            .set_move_note(start_fen, "White", "e2e4", "open {the} centre", "t")
+            .unwrap();
         let exported = svc.export_course_pgn(&created.id).unwrap();
         assert!(exported.contains("[Event \"Giuoco Piano\"]"));
         assert!(exported.contains("[ChapterName \"Main\"]"));
         assert!(exported.contains("[Side \"White\"]"));
-        assert!(exported.contains("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *"));
+        assert!(exported.contains("1. e4 {Note: open the centre} e5 2. Nf3 Nc6 3. Bc4 Bc5 *"));
         assert!(exported.contains("[Event \"From After e4\"]"));
         assert!(exported.contains("[ChapterName \"Two Knights\"]"));
         assert!(exported.contains("[SetUp \"1\"]"));

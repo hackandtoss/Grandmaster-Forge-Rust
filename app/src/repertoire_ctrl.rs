@@ -173,7 +173,8 @@ fn sync_progress(st: &AppState, app: &AppWindow) {
     let total = st.drill_line_moves.len();
     let marks = ply_marks_view(&st.run_marks, st.drill_line_cursor, app.get_drill_active());
     app.set_drill_ply_marks(slint::ModelRc::from(Rc::new(slint::VecModel::from(marks))));
-    let queue = (st.run_mode == RunMode::Drill).then_some((st.drill_round_index, st.drill_round_total));
+    let queue =
+        (st.run_mode == RunMode::Drill).then_some((st.drill_round_index, st.drill_round_total));
     app.set_drill_progress_label(slint::SharedString::from(progress_label(
         st.run_mode.as_str(),
         st.drill_line_cursor,
@@ -182,6 +183,7 @@ fn sync_progress(st: &AppState, app: &AppWindow) {
         st.run_hints,
         queue,
     )));
+    crate::line_extras_ctrl::refresh_note(st, app);
     app.set_drill_mistakes(st.run_mistakes as i32);
     app.set_drill_streak(st.drill_streak as i32);
     app.set_drill_streak_round_best(st.drill_streak_round_best as i32);
@@ -420,7 +422,9 @@ pub(crate) fn start_loaded_drill(st: &mut AppState, app: &AppWindow) {
     if st.run_mode != RunMode::Drill {
         let line_id = app.get_drill_line_id().to_string();
         if !line_id.is_empty() {
-            let _ = st.db.touch_line_progress(&line_id, &tree::utc_timestamp_str());
+            let _ = st
+                .db
+                .touch_line_progress(&line_id, &tree::utc_timestamp_str());
         }
     }
     app.set_drill_active(true);
@@ -443,8 +447,8 @@ pub(crate) fn start_next_smart_session_line(st: &mut AppState, app: &AppWindow) 
             "Smart Session: Line {} of {}",
             st.drill_session_index, st.drill_session_total
         )));
-        let requested = (st.drill_session_mode.as_deref() == Some("learn_new"))
-            .then_some(RunMode::Learn);
+        let requested =
+            (st.drill_session_mode.as_deref() == Some("learn_new")).then_some(RunMode::Learn);
         if load_line(st, app, &next_id, requested, true) {
             return;
         }
@@ -581,6 +585,7 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
         let prev_line_id = app.get_drill_line_id();
         drill_advance(state, app);
         sync_progress(state, app);
+        crate::line_extras_ctrl::show_note_in_coach(state, app, &edge);
         let dirty = std::mem::take(&mut state.run_dirty);
         dirty || !app.get_drill_active() || app.get_drill_line_id() != prev_line_id
     } else {
@@ -609,6 +614,7 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                     "That is not the lesson move — play {}.",
                     expected.san
                 )));
+                crate::line_extras_ctrl::show_note_in_coach(state, app, &expected);
             }
             sync_progress(state, app);
             return false;
@@ -633,6 +639,9 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                     "Good repertoire move ({played_san}), but this line practices {expected_san}. Press Try Again to reset the piece."
                 );
                 show_drill_wrong_move(state, app, &m, &played_uci, &msg);
+                if let Some(expected) = state.drill_expected.first().cloned() {
+                    crate::line_extras_ctrl::show_note_in_coach(state, app, &expected);
+                }
                 sync_progress(state, app);
                 return false;
             }
@@ -672,6 +681,8 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                 expected.comment.as_deref(),
             );
             app.set_drill_coach_guidance(slint::SharedString::from(dev));
+            let expected = expected.clone();
+            crate::line_extras_ctrl::show_note_in_coach(state, app, &expected);
         }
         show_drill_wrong_move(
             state,
