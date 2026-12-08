@@ -694,10 +694,156 @@ pub(crate) fn ingest_pgn_game(
     tx.commit().map_err(|e| e.to_string())
 }
 
+/// Per-ply marks for the progress bar: 0 pending, 1 correct first time, 2 missed,
+/// 3 opponent played, 4 current ply (only while the run is active).
+pub(crate) fn ply_marks_view(done: &[u8], cursor: usize, active: bool) -> Vec<i32> {
+    done.iter()
+        .enumerate()
+        .map(|(i, m)| {
+            if active && i == cursor {
+                4
+            } else {
+                i32::from(*m)
+            }
+        })
+        .collect()
+}
+
+fn plural(n: u32, word: &str) -> String {
+    if n == 1 {
+        format!("{n} {word}")
+    } else {
+        format!("{n} {word}s")
+    }
+}
+
+/// Progress-bar caption, e.g. "Learn · Move 3 of 7 · 1 mistake". `queue` is `(line, of)` for Drill.
+pub(crate) fn progress_label(
+    mode: &str,
+    cursor: usize,
+    total: usize,
+    mistakes: u32,
+    hints: u32,
+    queue: Option<(usize, usize)>,
+) -> String {
+    let name = match mode {
+        "practice" => "Practice",
+        "drill" => "Drill",
+        _ => "Learn",
+    };
+    if total == 0 {
+        return name.to_string();
+    }
+    let move_no = (cursor + 1).min(total);
+    if mode == "drill" {
+        return match queue {
+            Some((i, n)) => format!("{name} · Line {i} of {n} · Move {move_no} of {total}"),
+            None => format!("{name} · Move {move_no} of {total}"),
+        };
+    }
+    let status = if mistakes == 0 && hints == 0 {
+        "clean".to_string()
+    } else {
+        let mut parts = Vec::new();
+        if mistakes > 0 {
+            parts.push(plural(mistakes, "mistake"));
+        }
+        if hints > 0 && mode == "practice" {
+            parts.push(plural(hints, "hint"));
+        }
+        if parts.is_empty() {
+            "clean".to_string()
+        } else {
+            parts.join(", ")
+        }
+    };
+    if mode == "learn" && mistakes == 0 {
+        return format!("{name} · Move {move_no} of {total}");
+    }
+    format!("{name} · Move {move_no} of {total} · {status}")
+}
+
+/// Small xorshift64 PRNG (no external crate) used to shuffle the Drill pool.
+pub(crate) struct XorShift64(u64);
+
+impl XorShift64 {
+    pub(crate) fn new(seed: u64) -> Self {
+        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+    }
+    pub(crate) fn from_clock() -> Self {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos() as u64;
+        Self::new(nanos)
+    }
+    pub(crate) fn next_u64(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+}
+
+/// Fisher-Yates shuffle.
+pub(crate) fn shuffle_with<T>(items: &mut [T], rng: &mut XorShift64) {
+    for i in (1..items.len()).rev() {
+        let j = (rng.next_u64() % (i as u64 + 1)) as usize;
+        items.swap(i, j);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use forge_core::service::{engine_notice, side_to_move_label};
+
+    #[test]
+    fn marks_view_flags_current_ply_only_when_active() {
+        let done = [3u8, 1, 0, 0];
+        assert_eq!(ply_marks_view(&done, 1, true), vec![3, 4, 0, 0]);
+        assert_eq!(ply_marks_view(&done, 1, false), vec![3, 1, 0, 0]);
+    }
+
+    #[test]
+    fn progress_labels_match_spec() {
+        assert_eq!(
+            progress_label("learn", 2, 7, 1, 0, None),
+            "Learn · Move 3 of 7 · 1 mistake"
+        );
+        assert_eq!(
+            progress_label("practice", 4, 7, 0, 0, None),
+            "Practice · Move 5 of 7 · clean"
+        );
+        assert_eq!(
+            progress_label("practice", 4, 7, 2, 1, None),
+            "Practice · Move 5 of 7 · 2 mistakes, 1 hint"
+        );
+        assert_eq!(
+            progress_label("drill", 3, 6, 0, 0, Some((2, 9))),
+            "Drill · Line 2 of 9 · Move 4 of 6"
+        );
+        assert_eq!(progress_label("learn", 9, 7, 0, 0, None), "Learn · Move 7 of 7");
+    }
+
+    #[test]
+    fn shuffle_is_a_permutation_and_seed_dependent() {
+        let mut a: Vec<u32> = (0..20).collect();
+        let mut b = a.clone();
+        shuffle_with(&mut a, &mut XorShift64::new(1));
+        shuffle_with(&mut b, &mut XorShift64::new(2));
+        assert_ne!(a, b);
+        let mut sorted = a.clone();
+        sorted.sort();
+        assert_eq!(sorted, (0..20).collect::<Vec<_>>());
+        let mut c: Vec<u32> = (0..20).collect();
+        shuffle_with(&mut c, &mut XorShift64::new(1));
+        assert_eq!(a, c);
+        let mut empty: Vec<u32> = vec![];
+        shuffle_with(&mut empty, &mut XorShift64::new(0));
+    }
     use shakmaty::fen::Fen;
     use shakmaty::CastlingMode;
 

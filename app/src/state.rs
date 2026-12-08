@@ -35,6 +35,20 @@ pub(crate) struct AppState {
     pub(crate) drill_show_new_hint: bool,
     pub(crate) drill_hint_level: u8,
     pub(crate) drill_wrong_restore: Option<DrillWrongRestore>,
+    // Learn / Practice / Drill modes
+    pub(crate) run_mode: RunMode,
+    pub(crate) run_mistakes: u32,
+    pub(crate) run_hints: u32,
+    pub(crate) run_marks: Vec<u8>, // per ply: 0 pending, 1 correct, 2 missed, 3 opponent
+    pub(crate) ply_wrong: u32,     // wrong attempts on the current ply
+    pub(crate) guided_ply: bool,   // Practice: lesson-style guidance for the current ply
+    pub(crate) run_dirty: bool,    // a run was recorded; UI data needs a refresh
+    pub(crate) drill_queue: Vec<String>, // Drill: lines still to play (after the current one)
+    pub(crate) drill_round_total: usize,
+    pub(crate) drill_round_index: usize,
+    pub(crate) drill_streak: u32,
+    pub(crate) drill_streak_round_best: u32,
+    pub(crate) drill_streak_best: u32,
     // Game Review interactive "Retry Mistakes", Coaching Hints & Show Follow-Up state
     pub(crate) review_retry_chess: Chess,
     pub(crate) review_retry_best_uci: String,
@@ -115,6 +129,23 @@ pub(crate) struct AppState {
     pub(crate) sync_studies_busy: Arc<AtomicBool>,
     pub(crate) import_lines_busy: Arc<AtomicBool>,
     pub(crate) analyzing_games: Arc<Mutex<std::collections::HashSet<String>>>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum RunMode {
+    Learn,
+    Practice,
+    Drill,
+}
+
+impl RunMode {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            RunMode::Learn => "learn",
+            RunMode::Practice => "practice",
+            RunMode::Drill => "drill",
+        }
+    }
 }
 
 pub(crate) fn lock_state(state: &Arc<Mutex<AppState>>) -> std::sync::MutexGuard<'_, AppState> {
