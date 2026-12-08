@@ -239,6 +239,13 @@ export component AppWindow inherits Window {
     in-out property <string> last-backup-label: "";        // e.g. "Last backup: today 09:14 (7 kept)"
     callback backup-now();
     callback open-backups-folder();
+    // Updater (source build): version, check result, install
+    in property <string> app-version-label: "";
+    in property <string> update-status: "";
+    in property <bool> update-available: false;
+    in property <bool> update-busy: false;
+    callback check-for-updates();
+    callback install-update();
     // Repertoire browser (dashboard_ctrl / course_ctrl own updates)
     in-out property <string> course-sort: "recent";      // recent | oldest | name | due
     in-out property <string> selected-course-avatar: "";
@@ -806,6 +813,25 @@ export component AppWindow inherits Window {
                     }
                 }
 
+                // Update available: one click to the Updates row in Settings
+                if (root.update-available) : Rectangle {
+                    height: 30px;
+                    border-radius: 8px;
+                    background: upd-area.has-hover ? #6d28d9 : #6d28d9cc;
+                    upd-area := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.show-settings-modal = true; }
+                    }
+                    Text {
+                        text: "Update available";
+                        color: #ffffff;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+
                 // Engine status footer
                 EnginePill {
                     status-text: root.engine-status-text;
@@ -1326,6 +1352,12 @@ export component AppWindow inherits Window {
                 last-backup-label: root.last-backup-label;
                 backup-now() => { root.backup-now(); }
                 open-backups-folder() => { root.open-backups-folder(); }
+            app-version-label: root.app-version-label;
+            update-status: root.update-status;
+            update-available: root.update-available;
+            update-busy: root.update-busy;
+            check-for-updates() => { root.check-for-updates(); }
+            install-update() => { root.install-update(); }
                 set-course-sort(s) => { root.set-course-sort(s); }
                 toggle-sound-enabled() => { root.toggle-sound-enabled(); }
                 toggle-console() => { root.toggle-console(); }

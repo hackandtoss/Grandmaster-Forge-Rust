@@ -9,6 +9,34 @@ fn main() {
         panic!("failed to compile Slint UI: {e}");
     }
 
+    // Updater: remember which commit and source folder this build came from.
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_default();
+    let git = |args: &[&str]| -> String {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(args)
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+            .unwrap_or_default()
+    };
+    println!("cargo:rustc-env=FORGE_GIT_COMMIT={}", git(&["rev-parse", "HEAD"]));
+    println!(
+        "cargo:rustc-env=FORGE_GIT_DATE={}",
+        git(&["log", "-1", "--format=%cs"])
+    );
+    println!("cargo:rustc-env=FORGE_REPO_DIR={}", repo.display());
+    // The reflog changes on every commit, checkout, merge and pull.
+    let reflog = repo.join(".git").join("logs").join("HEAD");
+    if reflog.exists() {
+        println!("cargo:rerun-if-changed={}", reflog.display());
+    }
+
     // Windows: give the .exe its icon and name (Explorer, taskbar, shortcuts).
     #[cfg(windows)]
     {

@@ -20,6 +20,7 @@ mod review_ctrl;
 mod review_retry;
 mod sound;
 mod state;
+mod updater;
 mod sync_ctrl;
 mod util;
 
@@ -329,6 +330,7 @@ fn main() {
     live_ctrl::wire(&app, &ctx);
     engine_ctrl::wire(&app, &ctx);
     backup::wire(&app, &ctx);
+    updater::wire(&app, &ctx);
 
     // Persisted board theme & piece set selectors
     {

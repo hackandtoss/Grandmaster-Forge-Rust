@@ -354,6 +354,12 @@ export component GameSettingsModal inherits Rectangle {
     in property <string> last-backup-label: "";           // e.g. "Last backup: today 09:14 (7 kept)"
     callback backup-now();
     callback open-backups-folder();
+    in property <string> app-version-label: "";           // e.g. "Version 0.1.0 · 364e212 (2026-12-08)"
+    in property <string> update-status: "";               // e.g. "Up to date" / "3 updates available: …"
+    in property <bool> update-available: false;
+    in property <bool> update-busy: false;
+    callback check-for-updates();
+    callback install-update();
     callback set-course-sort(string);
     callback toggle-sound-enabled();
     callback toggle-console();
@@ -647,6 +653,52 @@ export component GameSettingsModal inherits Rectangle {
                                 variant: "ghost";
                                 button-height: 30px;
                                 clicked => { root.open-backups-folder(); }
+                            }
+                        }
+                    }
+
+                    // Updates: rebuild from the source folder when main has new commits.
+                    Rectangle {
+                        min-height: 72px;
+                        border-radius: 10px;
+                        background: #1b1e27;
+                        border-width: 1px;
+                        border-color: root.update-available ? #7c3aed : #2a2f3c;
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 12px;
+                            padding-top: 10px;
+                            padding-bottom: 10px;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                Text { text: "Updates"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+                                Text { text: root.app-version-label; color: #9ca3af; font-size: 11px; wrap: word-wrap; }
+                                if (root.update-status != "") : Text {
+                                    text: root.update-status;
+                                    color: root.update-available ? #c4b5fd : #9ca3af;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                if (root.update-available) : ActionButton {
+                                    has-icon: false;
+                                    label: "Update now";
+                                    variant: "primary";
+                                    button-height: 30px;
+                                    clicked => { root.install-update(); }
+                                }
+                                if (!root.update-available) : ActionButton {
+                                    has-icon: false;
+                                    label: root.update-busy ? "Checking…" : "Check for updates";
+                                    variant: "secondary";
+                                    button-height: 30px;
+                                    clicked => { if (!root.update-busy) { root.check-for-updates(); } }
+                                }
                             }
                         }
                     }
