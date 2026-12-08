@@ -347,7 +347,10 @@ pub fn build_catalog(
     let started = started_course_timestamps(courses, &learning);
     let last = db.get_setting(SETTING_LAST_COURSE).ok().flatten();
     let current = pick_current(last.as_deref(), &started);
-    let today = Local::now().date_naive();
+    let today_text = forge_core::tree::local_now_str();
+    let today = NaiveDate::parse_from_str(&today_text, "%Y-%m-%d")
+        .unwrap_or_else(|_| Local::now().date_naive());
+    let review_due_counts = db.course_review_due_counts(&today_text).unwrap_or_default();
 
     let mut rows: Vec<(SortRow, OpeningLineEntry)> = Vec::new();
     for course in courses {
@@ -400,7 +403,10 @@ pub fn build_catalog(
             lessons_done: learning_summary.lessons_done as i32,
             practiced: learning_summary.practiced as i32,
             line_total: learning_summary.line_total as i32,
-            review_due: 0, // catalog worker: from SqliteStore::course_review_due_counts(today)
+            review_due: review_due_counts
+                .get(&course.id)
+                .copied()
+                .unwrap_or_default() as i32,
         };
         rows.push((
             SortRow {
@@ -613,7 +619,7 @@ pub fn detail_entries(
         .course_line_moves_for_course(&course.id, None)
         .unwrap_or_default();
     let progress = db.line_progress_for_course(&course.id).unwrap_or_default();
-    build_detail(rows, &lines, &progress, &course.title, &|s| {
+    build_detail(rows, &lines, &progress, &course.title, today, &|s| {
         forge_core::opening_names::opening_name(s)
     })
 }
@@ -623,6 +629,7 @@ pub fn build_detail(
     lines: &[CourseLineMoves],
     progress: &HashMap<String, LineProgress>,
     course_title: &str,
+    today: &str,
     lookup: NameLookup,
 ) -> Vec<CourseDetailEntry> {
     let by_id: HashMap<&str, &CourseLineMoves> =
@@ -672,7 +679,8 @@ pub fn build_detail(
                 ..Default::default()
             },
             Some(d) => {
-                let status = db_manager::line_status_label(progress.get(&r.id));
+                let status = db_manager::line_status_label_on(progress.get(&r.id), today);
+                let review = db_manager::line_review_text(progress.get(&r.id), today);
                 CourseDetailEntry {
                     id: r.id.into(),
                     title: names.next().unwrap_or(d.title).into(),
@@ -682,7 +690,7 @@ pub fn build_detail(
                     move_count: r.move_count as i32,
                     subtitle: d.subtitle.into(),
                     number: d.number,
-                    review: slint::SharedString::default(), // catalog worker: line_review_text
+                    review: review.into(),
                 }
             }
         })
@@ -922,6 +930,38 @@ mod tests {
     }
 
     #[test]
+    fn detail_status_and_review_mapping_uses_today() {
+        let practiced = LineProgress {
+            line_id: "line".into(),
+            lesson_done_at: Some("2026-12-01".into()),
+            practice_done_at: Some("2026-12-01".into()),
+            review_due_at: Some("2026-12-07".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            db_manager::line_status_label_on(Some(&practiced), "2026-12-07"),
+            "Review due"
+        );
+        assert_eq!(
+            db_manager::line_review_text(Some(&practiced), "2026-12-07"),
+            "Review due"
+        );
+
+        let upcoming = LineProgress {
+            review_due_at: Some("2026-12-10".into()),
+            ..practiced
+        };
+        assert_eq!(
+            db_manager::line_status_label_on(Some(&upcoming), "2026-12-07"),
+            "Practiced"
+        );
+        assert_eq!(
+            db_manager::line_review_text(Some(&upcoming), "2026-12-07"),
+            "Review in 3 days"
+        );
+    }
+
+    #[test]
     fn detail_build() {
         let rows = vec![
             CourseDetailRow {
@@ -960,6 +1000,7 @@ mod tests {
                     lesson_runs: 1,
                     practice_runs: 0,
                     updated_at: "2026-12-07".into(),
+                    ..Default::default()
                 },
             ),
             (
@@ -968,19 +1009,23 @@ mod tests {
                     line_id: "b".into(),
                     lesson_done_at: Some("2026-12-07".into()),
                     practice_done_at: Some("2026-12-07".into()),
+                    review_due_at: Some("2026-12-07".into()),
                     lesson_runs: 1,
                     practice_runs: 1,
                     updated_at: "2026-12-07".into(),
+                    ..Default::default()
                 },
             ),
         ]);
-        let out = build_detail(rows, &lines, &progress, "Course", &|_| None);
+        let out = build_detail(rows, &lines, &progress, "Course", "2026-12-07", &|_| None);
         assert!(out[0].is_chapter);
         assert_eq!(out[1].title, "Same");
         assert_eq!(out[2].title, "Same (2)");
         assert_eq!(out[1].status, "Lesson done");
         assert_eq!(out[1].meta, "Lesson done · 2 moves");
-        assert_eq!(out[2].meta, "Practiced · 2 moves");
+        assert_eq!(out[2].meta, "Review due · 2 moves");
+        assert_eq!(out[2].status, "Review due");
+        assert_eq!(out[2].review, "Review due");
         assert_eq!(out[2].number, 2);
         assert_eq!(out[1].subtitle, "1.e4 e5");
 
@@ -1001,7 +1046,7 @@ mod tests {
                 is_chapter: false,
             },
         ];
-        let out2 = build_detail(rows2, &lines, &progress, "Course", &|_| {
+        let out2 = build_detail(rows2, &lines, &progress, "Course", "2026-12-07", &|_| {
             Some(("Queen's Gambit", 3))
         });
         assert_eq!(out2[0].title, "Queen's Gambit · 1.e4 e5");
