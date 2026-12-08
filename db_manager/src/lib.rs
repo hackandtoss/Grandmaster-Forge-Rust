@@ -340,6 +340,22 @@ pub struct CourseDetailRow {
     pub is_chapter: bool,
 }
 
+/// One move of a course line: SAN plus the FEN of the position after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CourseLineMoveRow {
+    pub san: String,
+    pub child_fen: String,
+}
+
+/// A course line with its ordered moves (see `SqliteStore::course_line_moves_for_course`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CourseLineMoves {
+    pub line_id: String,
+    pub title: String,
+    pub root_fen: String,
+    pub moves: Vec<CourseLineMoveRow>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CourseTargetRow {
     pub course_id: String,
@@ -687,6 +703,107 @@ impl SqliteStore {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(1500),
             Err(e) => Err(e.to_string()),
         }
+    }
+
+    /// Last practice time per course (ISO-8601 string). Primary source is
+    /// `MAX(review_events.created_at)`; courses with no events but with
+    /// reviewed edges fall back to the newest `fsrs_last_review` among their moves.
+    pub fn course_last_activity(&self) -> Result<std::collections::HashMap<String, String>, String> {
+        let mut out = std::collections::HashMap::new();
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT course_id, MAX(created_at) FROM review_events
+                 WHERE course_id IS NOT NULL AND course_id <> '' GROUP BY course_id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (cid, ts) = row.map_err(|e| e.to_string())?;
+            if let Some(ts) = ts.filter(|t| !t.is_empty()) {
+                out.insert(cid, ts);
+            }
+        }
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cc.course_id, MAX(m.fsrs_last_review)
+                 FROM course_line_moves clm
+                 JOIN course_lines cl ON cl.id = clm.line_id
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 JOIN repertoire_moves m ON m.id = clm.move_id
+                 WHERE m.fsrs_last_review IS NOT NULL AND m.fsrs_last_review <> ''
+                 GROUP BY cc.course_id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+            .map_err(|e| e.to_string())?;
+        for row in rows {
+            let (cid, ts) = row.map_err(|e| e.to_string())?;
+            if let Some(ts) = ts.filter(|t| !t.is_empty()) {
+                out.entry(cid).or_insert(ts);
+            }
+        }
+        Ok(out)
+    }
+
+    /// All lines of a course with their ordered SAN moves (and the FEN after each),
+    /// in chapter/line display order. `max_plies` limits moves per line.
+    pub fn course_line_moves_for_course(
+        &self,
+        course_id: &str,
+        max_plies: Option<usize>,
+    ) -> Result<Vec<CourseLineMoves>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cl.id, cl.title, rn.fen, m.san, cn.fen
+                 FROM course_lines cl
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 JOIN repertoire_nodes rn ON rn.id = cl.root_node_id
+                 LEFT JOIN course_line_moves clm
+                        ON clm.line_id = cl.id AND (?2 IS NULL OR clm.ply_index < ?2)
+                 LEFT JOIN repertoire_moves m ON m.id = clm.move_id
+                 LEFT JOIN repertoire_nodes cn ON cn.id = m.child_id
+                 WHERE cc.course_id = ?1
+                 ORDER BY cc.sort_order ASC, cc.title COLLATE NOCASE ASC, cc.id ASC,
+                          cl.sort_order ASC, cl.title COLLATE NOCASE ASC, cl.id ASC,
+                          clm.ply_index ASC",
+            )
+            .map_err(|e| e.to_string())?;
+        let limit = max_plies.map(|n| n as i64);
+        let rows = stmt
+            .query_map(rusqlite::params![course_id, limit], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        let mut out: Vec<CourseLineMoves> = Vec::new();
+        for row in rows {
+            let (line_id, title, root_fen, san, fen) = row.map_err(|e| e.to_string())?;
+            if out.last().map(|l| l.line_id != line_id).unwrap_or(true) {
+                out.push(CourseLineMoves {
+                    line_id,
+                    title,
+                    root_fen,
+                    moves: Vec::new(),
+                });
+            }
+            if let (Some(san), Some(child_fen)) = (san, fen) {
+                if let Some(last) = out.last_mut() {
+                    last.moves.push(CourseLineMoveRow { san, child_fen });
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>, String> {
@@ -3448,6 +3565,81 @@ mod tests {
         assert!(store.delete_course(&course.id).unwrap());
         assert!(store.get_course_chapters(&course.id).unwrap().is_empty());
         assert_eq!(store.get_course(&course.id).unwrap(), None);
+    }
+
+    #[test]
+    fn course_last_activity_prefers_events_and_falls_back_to_fsrs() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let a = store.ensure_repertoire_node("a w - - 0 1", "White").unwrap();
+        let b = store.ensure_repertoire_node("b b - - 0 1", "White").unwrap();
+        let (m, _) = store
+            .insert_repertoire_move(a, b, "e2e4", "e4", true, "manual")
+            .unwrap();
+        add_test_course(&mut store, a);
+        store
+            .set_course_line_moves("line", &[(m, 0, true)])
+            .unwrap();
+        assert!(store.course_last_activity().unwrap().is_empty());
+        store
+            .conn
+            .execute(
+                "UPDATE repertoire_moves SET fsrs_last_review = '2026-01-02T03:04:05Z' WHERE id = ?1",
+                [m],
+            )
+            .unwrap();
+        assert_eq!(
+            store.course_last_activity().unwrap().get("course").map(String::as_str),
+            Some("2026-01-02T03:04:05Z")
+        );
+        for (id, ts) in [("e1", "2026-03-01T00:00:00Z"), ("e2", "2026-02-01T00:00:00Z")] {
+            store
+                .insert_review_event(&ReviewEventRecord {
+                    id: id.to_string(),
+                    user_id: "u".to_string(),
+                    target_type: "move".to_string(),
+                    target_id: m.to_string(),
+                    rating: 3,
+                    source: "drill".to_string(),
+                    course_id: Some("course".to_string()),
+                    line_id: Some("line".to_string()),
+                    move_id: Some(m),
+                    created_at: ts.to_string(),
+                })
+                .unwrap();
+        }
+        assert_eq!(
+            store.course_last_activity().unwrap().get("course").map(String::as_str),
+            Some("2026-03-01T00:00:00Z")
+        );
+    }
+
+    #[test]
+    fn course_line_moves_for_course_returns_ordered_sans() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let a = store.ensure_repertoire_node("a w - - 0 1", "White").unwrap();
+        let b = store.ensure_repertoire_node("b b - - 0 1", "White").unwrap();
+        let c = store.ensure_repertoire_node("c w - - 0 1", "White").unwrap();
+        let (m1, _) = store
+            .insert_repertoire_move(a, b, "e2e4", "e4", true, "manual")
+            .unwrap();
+        let (m2, _) = store
+            .insert_repertoire_move(b, c, "e7e5", "e5", false, "manual")
+            .unwrap();
+        add_test_course(&mut store, a);
+        store
+            .set_course_line_moves("line", &[(m1, 0, true), (m2, 1, false)])
+            .unwrap();
+        let lines = store.course_line_moves_for_course("course", None).unwrap();
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].root_fen, "a w - - 0 1");
+        let sans: Vec<&str> = lines[0].moves.iter().map(|m| m.san.as_str()).collect();
+        assert_eq!(sans, ["e4", "e5"]);
+        assert_eq!(lines[0].moves[1].child_fen, "c w - - 0 1");
+        let capped = store.course_line_moves_for_course("course", Some(1)).unwrap();
+        assert_eq!(capped[0].moves.len(), 1);
+        assert!(store.course_line_moves_for_course("nope", None).unwrap().is_empty());
     }
 
     #[test]

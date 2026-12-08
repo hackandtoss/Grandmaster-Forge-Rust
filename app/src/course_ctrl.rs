@@ -47,7 +47,56 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             app.set_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
                 fen_to_pieces("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"),
             ))));
+            if !course_id.is_empty() {
+                let mut st = lock_state(&state);
+                let _ = st
+                    .db
+                    .set_setting(crate::course_catalog::SETTING_LAST_COURSE, &course_id);
+            }
             app.set_selected_course_id(course_id);
+            refresh();
+        });
+    }
+
+    // Catalog sort order (persisted).
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        let refresh_catalog = ctx.refresh_courses_catalog.clone();
+        app.on_set_course_sort(move |sort| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let sort = sort.to_string();
+            if !crate::course_catalog::is_valid_sort(&sort) {
+                return;
+            }
+            app.set_course_sort(slint::SharedString::from(sort.as_str()));
+            {
+                let mut st = lock_state(&state);
+                let _ = st
+                    .db
+                    .set_setting(crate::course_catalog::SETTING_COURSE_SORT, &sort);
+            }
+            refresh_catalog();
+        });
+    }
+
+    // Per-course avatar override ("" = back to auto).
+    {
+        let state = state.clone();
+        let refresh = refresh_data.clone();
+        app.on_set_course_avatar(move |course_id, avatar_id| {
+            let (cid, aid) = (course_id.to_string(), avatar_id.to_string());
+            if cid.is_empty()
+                || (!aid.is_empty() && !crate::course_catalog::AVATAR_IDS.contains(&aid.as_str()))
+            {
+                return;
+            }
+            {
+                let mut st = lock_state(&state);
+                let _ = st.db.set_setting(&format!("course_avatar:{cid}"), &aid);
+            }
             refresh();
         });
     }
