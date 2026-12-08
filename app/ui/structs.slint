@@ -24,6 +24,7 @@ export struct OpeningLineEntry {
     line_count: int,
     // Repertoire browser card fields (filled by dashboard_ctrl catalog builder)
     avatar: string,        // persona/coach avatar id, or "" to draw a mini-board of start_fen
+    thumb_pieces: [string],// 64 piece codes (a8..h1, fen_to_pieces) of start_fen for the mini-board
     started: bool,         // any line practiced -> "In progress" group, else "Not started"
     is_current: bool,      // the course worked on most recently (pinned on top)
     last_activity: string, // human label, e.g. "Today", "3 days ago", "" if never
