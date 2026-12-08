@@ -99,6 +99,7 @@ fn main() {
         run_mode: state::RunMode::Learn,
         run_mistakes: 0,
         run_hints: 0,
+        run_was_review: false,
         run_marks: Vec::new(),
         ply_wrong: 0,
         guided_ply: false,
