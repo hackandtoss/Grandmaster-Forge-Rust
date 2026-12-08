@@ -1,6 +1,7 @@
 #![cfg_attr(all(target_os = "windows", not(test)), windows_subsystem = "windows")]
 
 mod analysis_worker;
+mod backup;
 mod board_ui;
 mod builder_ctrl;
 mod console_win;
@@ -325,6 +326,7 @@ fn main() {
     play_ctrl::init_personas(&app, &state);
     live_ctrl::wire(&app, &ctx);
     engine_ctrl::wire(&app, &ctx);
+    backup::wire(&app, &ctx);
 
     // Persisted board theme & piece set selectors
     {

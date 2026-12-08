@@ -223,6 +223,20 @@ export component AppWindow inherits Window {
     in-out property <int> selected-course-practiced: 0;
     in-out property <int> selected-course-line-total: 0;
     in-out property <int> selected-course-drillable: 0;    // lines with lesson done (Drill pool)
+    in-out property <int> selected-course-review-due: 0;   // practiced lines due for review today
+    in-out property <int> selected-course-weak: 0;         // lines with Practice/Drill mistakes (Weak spots pool)
+    in-out property <string> drill-order: "shuffle";       // Drill pool order: shuffle | weak (read by start-course-drill)
+    in-out property <string> drill-next-review: "";        // completion card: "Next review in 3 days" | ""
+    // Dashboard "Continue" card (dashboard_ctrl owns updates)
+    in-out property <bool> continue-visible: false;
+    in-out property <string> continue-title: "";           // line title
+    in-out property <string> continue-detail: "";          // e.g. "1.d4 · Lesson done · Review due"
+    in-out property <string> continue-action: "";          // button: Start Lesson | Practice | Review | Drill
+    callback continue-last-line();                         // open the line in the Repertoire screen in the suggested mode
+    // Backups (backup.rs owns updates)
+    in-out property <string> last-backup-label: "";        // e.g. "Last backup: today 09:14 (7 kept)"
+    callback backup-now();
+    callback open-backups-folder();
     // Repertoire browser (dashboard_ctrl / course_ctrl own updates)
     in-out property <string> course-sort: "recent";      // recent | oldest | name | due
     in-out property <string> selected-course-avatar: "";
@@ -560,6 +574,63 @@ export component AppWindow inherits Window {
                     return accept;
                 }
             }
+            // Repertoire drill shortcuts (text fields keep their own keys while focused).
+            if (root.active-screen == "repertoire") {
+                if (event.text == " " || event.text == Key.Return) {
+                    if (root.drill-wrong-move) {
+                        root.drill-retry();
+                    } else if (root.drill-complete-kind == "lesson-clean") {
+                        root.drill-start-practice();
+                    } else if (root.drill-complete-kind == "practice-clean") {
+                        root.drill-next-line();
+                    } else if (root.drill-complete-kind != "" || root.drill-line-complete) {
+                        root.drill-practice-again();
+                    } else if (!root.drill-active && root.drill-line-id != "") {
+                        root.start-drill();
+                    } else {
+                        return reject;
+                    }
+                    return accept;
+                }
+                if (event.text == "h" || event.text == "H") {
+                    if (root.drill-active && root.hints-enabled && root.drill-mode != "learn" && !root.drill-wrong-move) {
+                        root.drill-request-hint();
+                    }
+                    return accept;
+                }
+                if (event.text == "r" || event.text == "R") {
+                    if (root.drill-line-id != "") {
+                        root.drill-practice-again();
+                    }
+                    return accept;
+                }
+                if (event.text == "n" || event.text == "N" || event.text == Key.RightArrow) {
+                    if (root.drill-line-id != "") {
+                        root.drill-next-line();
+                    }
+                    return accept;
+                }
+                if (event.text == "f" || event.text == "F") {
+                    root.drill-board-flipped = !root.drill-board-flipped;
+                    return accept;
+                }
+                if (event.text == "1") {
+                    root.set-drill-mode("learn");
+                    return accept;
+                }
+                if (event.text == "2") {
+                    if (root.drill-practice-unlocked) {
+                        root.set-drill-mode("practice");
+                    }
+                    return accept;
+                }
+                if (event.text == "3") {
+                    if (root.selected-course-drillable > 0) {
+                        root.set-drill-mode("drill");
+                    }
+                    return accept;
+                }
+            }
             return reject;
         }
 
@@ -751,6 +822,11 @@ export component AppWindow inherits Window {
             stat-unreviewed <=> root.stat-unreviewed;
             sync-status <=> root.sync-status;
             weakness-summary <=> root.weakness-summary;
+            continue-visible <=> root.continue-visible;
+            continue-title <=> root.continue-title;
+            continue-detail <=> root.continue-detail;
+            continue-action <=> root.continue-action;
+            continue-last-line() => { root.continue-last-line(); }
             start-recommended-activity() => { root.start-recommended-activity(); }
             sync-chesscom(a0) => { root.sync-chesscom(a0); }
             sync-lichess(a0) => { root.sync-lichess(a0); }
@@ -811,6 +887,10 @@ export component AppWindow inherits Window {
             selected-course-practiced <=> root.selected-course-practiced;
             selected-course-line-total <=> root.selected-course-line-total;
             selected-course-drillable <=> root.selected-course-drillable;
+            selected-course-review-due <=> root.selected-course-review-due;
+            selected-course-weak <=> root.selected-course-weak;
+            drill-order <=> root.drill-order;
+            drill-next-review <=> root.drill-next-review;
             course-sort <=> root.course-sort;
             selected-course-avatar <=> root.selected-course-avatar;
             selected-course-side <=> root.selected-course-side;
@@ -1217,6 +1297,9 @@ export component AppWindow inherits Window {
                 toggle-hints-enabled() => { root.toggle-hints-enabled(); }
                 toggle-show-drill-arrows() => { root.toggle-show-drill-arrows(); }
                 reset-all-progress() => { root.reset-all-progress(); }
+                last-backup-label: root.last-backup-label;
+                backup-now() => { root.backup-now(); }
+                open-backups-folder() => { root.open-backups-folder(); }
                 set-course-sort(s) => { root.set-course-sort(s); }
                 toggle-sound-enabled() => { root.toggle-sound-enabled(); }
                 toggle-console() => { root.toggle-console(); }

@@ -351,6 +351,9 @@ export component GameSettingsModal inherits Rectangle {
     callback toggle-hints-enabled();
     callback toggle-show-drill-arrows();
     callback reset-all-progress();                        // forget all Learn/Practice progress (confirm first)
+    in property <string> last-backup-label: "";           // e.g. "Last backup: today 09:14 (7 kept)"
+    callback backup-now();
+    callback open-backups-folder();
     callback set-course-sort(string);
     callback toggle-sound-enabled();
     callback toggle-console();

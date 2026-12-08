@@ -365,6 +365,7 @@ pub fn make_refresh_data(
                                 outcome: slint::SharedString::from(row.get::<_, String>(2)?),
                                 delta: row.get::<_, f64>(3)? as f32,
                                 date: slint::SharedString::from(row.get::<_, String>(4)?),
+                                ..Default::default()
                             })
                         })
                         .ok()?;

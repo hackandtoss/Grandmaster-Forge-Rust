@@ -400,6 +400,7 @@ pub fn build_catalog(
             lessons_done: learning_summary.lessons_done as i32,
             practiced: learning_summary.practiced as i32,
             line_total: learning_summary.line_total as i32,
+            review_due: 0, // catalog worker: from SqliteStore::course_review_due_counts(today)
         };
         rows.push((
             SortRow {
@@ -681,6 +682,7 @@ pub fn build_detail(
                     move_count: r.move_count as i32,
                     subtitle: d.subtitle.into(),
                     number: d.number,
+                    review: slint::SharedString::default(), // catalog worker: line_review_text
                 }
             }
         })

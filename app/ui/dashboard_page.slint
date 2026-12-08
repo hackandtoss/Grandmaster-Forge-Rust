@@ -19,6 +19,12 @@ export component DashboardPage inherits ScrollView {
     in-out property <string> sync-status;
     in-out property <string> weakness-summary;
     callback start-recommended-activity();
+    // Continue card
+    in-out property <bool> continue-visible: false;
+    in-out property <string> continue-title: "";
+    in-out property <string> continue-detail: "";
+    in-out property <string> continue-action: "";
+    callback continue-last-line();
     callback sync-chesscom(string);
     callback sync-lichess(string);
 

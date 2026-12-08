@@ -125,6 +125,10 @@ export component RepertoirePage inherits HorizontalLayout {
     in-out property <int> selected-course-practiced: 0;
     in-out property <int> selected-course-line-total: 0;
     in-out property <int> selected-course-drillable: 0;    // lines with lesson done (Drill pool)
+    in-out property <int> selected-course-review-due: 0;   // practiced lines due for review today
+    in-out property <int> selected-course-weak: 0;         // lines with Practice/Drill mistakes
+    in-out property <string> drill-order: "shuffle";       // shuffle | weak
+    in-out property <string> drill-next-review: "";        // "Next review in 3 days" | ""
     callback set-drill-mode(string);                      // learn | practice | drill
     callback drill-start-practice();                      // after a clean lesson: switch to Practice and start
     callback start-course-drill();                        // shuffle every lesson-done line of the selected course

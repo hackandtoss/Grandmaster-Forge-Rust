@@ -17,6 +17,12 @@ PROJECT_TRACKER.md
 # Local runtime database (created by the app at startup)
 *.db
 *.db.bak-*
+*.db-shm
+*.db-wal
+backups/
+
+# Agent worktrees
+.worktrees/
 
 # Downloaded engine binaries and neural network weights (Stockfish, Lc0, Maia)
 engines/

@@ -182,7 +182,12 @@ CREATE TABLE IF NOT EXISTS line_progress (
     practice_done_at TEXT,
     lesson_runs INTEGER NOT NULL DEFAULT 0,
     practice_runs INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    review_due_at TEXT,
+    review_interval_days INTEGER NOT NULL DEFAULT 0,
+    review_passes INTEGER NOT NULL DEFAULT 0,
+    mistakes_total INTEGER NOT NULL DEFAULT 0,
+    last_mistakes INTEGER NOT NULL DEFAULT 0
 );
 "#,
     r#"
@@ -221,6 +226,16 @@ pub struct LineProgress {
     pub lesson_runs: u32,
     pub practice_runs: u32,
     pub updated_at: String,
+    /// Next spaced review of a practiced line (`YYYY-MM-DD`); None until first practiced.
+    pub review_due_at: Option<String>,
+    /// Current review interval in days (0 = not scheduled).
+    pub review_interval_days: u32,
+    /// Clean reviews passed on schedule.
+    pub review_passes: u32,
+    /// Mistakes summed over every finished Practice and Drill run.
+    pub mistakes_total: u32,
+    /// Mistakes in the most recent finished Practice or Drill run.
+    pub last_mistakes: u32,
 }
 
 impl LineProgress {
@@ -234,6 +249,118 @@ impl LineProgress {
     pub fn status_label(&self) -> &'static str {
         line_status_label(Some(self))
     }
+    /// Days until the next review (<= 0 = due now); None if no review is scheduled.
+    pub fn review_due_in_days(&self, today: &str) -> Option<i64> {
+        let due = self.review_due_at.as_deref()?;
+        Some(day_number(due)? - day_number(today)?)
+    }
+    pub fn review_due(&self, today: &str) -> bool {
+        self.review_due_in_days(today).is_some_and(|d| d <= 0)
+    }
+}
+
+/// Review ladder in days for a practiced line: each on-time clean review moves one step up.
+pub const REVIEW_LADDER_DAYS: [u32; 7] = [1, 3, 7, 14, 30, 60, 120];
+
+/// Next interval after a clean review at `current` days (0 = first schedule -> 1 day).
+pub fn next_review_interval(current: u32) -> u32 {
+    REVIEW_LADDER_DAYS
+        .iter()
+        .copied()
+        .find(|&d| d > current)
+        .unwrap_or(*REVIEW_LADDER_DAYS.last().unwrap())
+}
+
+/// Days since 1970-01-01 for a `YYYY-MM-DD` (or longer ISO) string.
+pub fn day_number(date: &str) -> Option<i64> {
+    let d = date.get(..10)?;
+    let mut it = d.split('-');
+    let y: i64 = it.next()?.parse().ok()?;
+    let m: i64 = it.next()?.parse().ok()?;
+    let day: i64 = it.next()?.parse().ok()?;
+    // Howard Hinnant's days_from_civil.
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = if y >= 0 { y } else { y - 399 } / 400;
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    Some(era * 146097 + doe - 719468)
+}
+
+/// `YYYY-MM-DD` for days since 1970-01-01 (inverse of [`day_number`]).
+pub fn civil_from_days(z: i64) -> String {
+    let z = z + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// UI status including spaced review: "New" | "Lesson done" | "Practiced" | "Review due".
+pub fn line_status_label_on(p: Option<&LineProgress>, today: &str) -> &'static str {
+    match p {
+        Some(p) if p.practice_done() && p.review_due(today) => "Review due",
+        _ => line_status_label(p),
+    }
+}
+
+/// Short review text for a line row: "Review due", "Review tomorrow", "Review in 6 days", or "".
+pub fn line_review_text(p: Option<&LineProgress>, today: &str) -> String {
+    match p.and_then(|p| p.review_due_in_days(today)) {
+        Some(d) if d <= 0 => "Review due".to_string(),
+        Some(1) => "Review tomorrow".to_string(),
+        Some(d) => format!("Review in {d} days"),
+        None => String::new(),
+    }
+}
+
+/// `training_events.kind` for one finished Learn/Practice/Drill run of a course line.
+/// `target_id` is the line id; `outcome` comes from [`line_run_outcome`].
+pub const LINE_RUN_EVENT: &str = "line_run";
+
+/// Outcome text for a [`LINE_RUN_EVENT`]. `mode` = learn | practice | drill;
+/// `review` = a practice run of a line whose review was due.
+pub fn line_run_outcome(mode: &str, clean: bool, review: bool) -> &'static str {
+    match (mode, clean, review) {
+        ("learn", true, _) => "Lesson complete",
+        ("learn", false, _) => "Lesson retry",
+        ("practice", true, true) => "Review passed",
+        ("practice", false, true) => "Review missed",
+        ("practice", true, false) => "Practiced",
+        ("practice", false, false) => "Practice retry",
+        (_, true, _) => "Drill clean",
+        _ => "Drill missed",
+    }
+}
+
+/// The most recently active course line (by `line_progress.updated_at`), for "Continue".
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ActiveLineRef {
+    pub course_id: String,
+    pub course_title: String,
+    pub line_id: String,
+    pub line_title: String,
+    pub progress: LineProgress,
+}
+
+/// One row of the Recent Training Log. For `kind == LINE_RUN_EVENT` the line and course
+/// titles are resolved (None if the line was deleted).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TrainingLogRow {
+    pub kind: String,
+    pub target_id: String,
+    pub outcome: String,
+    pub score_delta: f32,
+    pub created_at: String,
+    pub line_title: Option<String>,
+    pub course_title: Option<String>,
 }
 
 /// UI status for a line given its progress row (None = never opened): "New" | "Lesson done" | "Practiced".
@@ -858,7 +985,8 @@ impl SqliteStore {
 
     pub fn line_progress(&self, line_id: &str) -> Result<Option<LineProgress>, String> {
         match self.conn.query_row(
-            "SELECT line_id, lesson_done_at, practice_done_at, lesson_runs, practice_runs, updated_at
+            "SELECT line_id, lesson_done_at, practice_done_at, lesson_runs, practice_runs, updated_at,
+                    review_due_at, review_interval_days, review_passes, mistakes_total, last_mistakes
              FROM line_progress WHERE line_id = ?1",
             [line_id],
             Self::map_line_progress,
@@ -877,6 +1005,11 @@ impl SqliteStore {
             lesson_runs: r.get(3)?,
             practice_runs: r.get(4)?,
             updated_at: r.get(5)?,
+            review_due_at: r.get(6)?,
+            review_interval_days: r.get(7)?,
+            review_passes: r.get(8)?,
+            mistakes_total: r.get(9)?,
+            last_mistakes: r.get(10)?,
         })
     }
 
@@ -889,7 +1022,8 @@ impl SqliteStore {
             .conn
             .prepare(
                 "SELECT lp.line_id, lp.lesson_done_at, lp.practice_done_at, lp.lesson_runs,
-                        lp.practice_runs, lp.updated_at
+                        lp.practice_runs, lp.updated_at, lp.review_due_at, lp.review_interval_days,
+                        lp.review_passes, lp.mistakes_total, lp.last_mistakes
                  FROM line_progress lp
                  JOIN course_lines cl ON cl.id = lp.line_id
                  JOIN course_chapters cc ON cc.id = cl.chapter_id
@@ -1031,6 +1165,216 @@ impl SqliteStore {
             )
             .map_err(|e| e.to_string())?;
         self.drill_best_streak(course_id)
+    }
+
+    /// Adds a finished Practice or Drill run's mistake count (feeds "Weak spots").
+    /// Learn runs must not call this.
+    pub fn record_line_mistakes(
+        &mut self,
+        line_id: &str,
+        mistakes: u32,
+        now: &str,
+    ) -> Result<LineProgress, String> {
+        self.touch_line_progress(line_id, now)?;
+        self.conn
+            .execute(
+                "UPDATE line_progress SET mistakes_total = mistakes_total + ?2, last_mistakes = ?2
+                 WHERE line_id = ?1",
+                rusqlite::params![line_id, mistakes],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(self.line_progress(line_id)?.unwrap_or_default())
+    }
+
+    /// Updates the spaced-review schedule after a Practice run (call after `record_line_run`).
+    /// No-op until the line is practiced. A clean run when the review is due (or not yet
+    /// scheduled) moves one step up [`REVIEW_LADDER_DAYS`]; a clean run before the due date
+    /// keeps the schedule; a run with mistakes or hints drops the interval back to 1 day.
+    /// `today` is `YYYY-MM-DD`.
+    pub fn schedule_line_review(
+        &mut self,
+        line_id: &str,
+        clean: bool,
+        today: &str,
+    ) -> Result<LineProgress, String> {
+        let Some(p) = self.line_progress(line_id)? else {
+            return Ok(LineProgress::default());
+        };
+        if !p.practice_done() {
+            return Ok(p);
+        }
+        let due_now = p.review_due_at.is_none() || p.review_due(today);
+        let (interval, passes) = match (clean, due_now) {
+            (true, true) => (
+                next_review_interval(p.review_interval_days),
+                p.review_passes + u32::from(p.review_due_at.is_some()),
+            ),
+            (true, false) => return Ok(p),
+            (false, _) => (1, p.review_passes),
+        };
+        let today_day = day_number(today).ok_or_else(|| format!("bad date {today}"))?;
+        let due = civil_from_days(today_day + i64::from(interval));
+        self.conn
+            .execute(
+                "UPDATE line_progress SET review_due_at = ?2, review_interval_days = ?3,
+                     review_passes = ?4
+                 WHERE line_id = ?1",
+                rusqlite::params![line_id, due, interval, passes],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(self.line_progress(line_id)?.unwrap_or_default())
+    }
+
+    /// Practiced lines whose review is due on or before `today`, oldest due first.
+    /// `course_id` None = every course.
+    pub fn due_review_line_ids(
+        &self,
+        course_id: Option<&str>,
+        today: &str,
+    ) -> Result<Vec<String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cl.id FROM line_progress lp
+                 JOIN course_lines cl ON cl.id = lp.line_id
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 WHERE lp.practice_done_at IS NOT NULL AND lp.review_due_at IS NOT NULL
+                   AND lp.review_due_at <= ?1 AND (?2 IS NULL OR cc.course_id = ?2)
+                 ORDER BY lp.review_due_at, cc.sort_order, cl.sort_order, cl.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(rusqlite::params![today, course_id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Number of practiced lines due for review on or before `today`, per course id.
+    pub fn course_review_due_counts(
+        &self,
+        today: &str,
+    ) -> Result<std::collections::HashMap<String, u32>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cc.course_id, COUNT(*) FROM line_progress lp
+                 JOIN course_lines cl ON cl.id = lp.line_id
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 WHERE lp.practice_done_at IS NOT NULL AND lp.review_due_at IS NOT NULL
+                   AND lp.review_due_at <= ?1
+                 GROUP BY cc.course_id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([today], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<std::collections::HashMap<_, _>, _>>()
+            .map_err(|e| e.to_string())
+    }
+
+    /// Lesson-done lines of a course that have had mistakes in Practice/Drill, weakest
+    /// first (latest run's mistakes, then total mistakes). The "Weak spots" drill pool.
+    pub fn weak_line_ids(&self, course_id: &str) -> Result<Vec<String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT cl.id FROM course_lines cl
+                 JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 JOIN line_progress lp ON lp.line_id = cl.id
+                 WHERE cc.course_id = ?1 AND lp.lesson_done_at IS NOT NULL
+                   AND lp.mistakes_total > 0
+                 ORDER BY lp.last_mistakes DESC, lp.mistakes_total DESC,
+                          cc.sort_order, cl.sort_order, cl.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([course_id], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// The course line touched most recently in Learn/Practice/Drill, for "Continue".
+    pub fn last_active_line(&self) -> Result<Option<ActiveLineRef>, String> {
+        let row = self.conn.query_row(
+            "SELECT c.id, c.title, cl.id, cl.title,
+                    lp.line_id, lp.lesson_done_at, lp.practice_done_at, lp.lesson_runs,
+                    lp.practice_runs, lp.updated_at, lp.review_due_at, lp.review_interval_days,
+                    lp.review_passes, lp.mistakes_total, lp.last_mistakes
+             FROM line_progress lp
+             JOIN course_lines cl ON cl.id = lp.line_id
+             JOIN course_chapters cc ON cc.id = cl.chapter_id
+             JOIN courses c ON c.id = cc.course_id
+             ORDER BY lp.updated_at DESC, lp.rowid DESC LIMIT 1",
+            [],
+            |r| {
+                Ok(ActiveLineRef {
+                    course_id: r.get(0)?,
+                    course_title: r.get(1)?,
+                    line_id: r.get(2)?,
+                    line_title: r.get(3)?,
+                    progress: LineProgress {
+                        line_id: r.get(4)?,
+                        lesson_done_at: r.get(5)?,
+                        practice_done_at: r.get(6)?,
+                        lesson_runs: r.get(7)?,
+                        practice_runs: r.get(8)?,
+                        updated_at: r.get(9)?,
+                        review_due_at: r.get(10)?,
+                        review_interval_days: r.get(11)?,
+                        review_passes: r.get(12)?,
+                        mistakes_total: r.get(13)?,
+                        last_mistakes: r.get(14)?,
+                    },
+                })
+            },
+        );
+        match row {
+            Ok(v) => Ok(Some(v)),
+            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Recent Training Log rows, newest first. Per-move `repertoire_drill` events are left
+    /// out (each finished run is logged once as a [`LINE_RUN_EVENT`]).
+    pub fn recent_training_log(&self, limit: usize) -> Result<Vec<TrainingLogRow>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT te.kind, te.target_id, te.outcome, te.score_delta, te.created_at,
+                        cl.title, c.title
+                 FROM training_events te
+                 LEFT JOIN course_lines cl ON te.kind = 'line_run' AND cl.id = te.target_id
+                 LEFT JOIN course_chapters cc ON cc.id = cl.chapter_id
+                 LEFT JOIN courses c ON c.id = cc.course_id
+                 WHERE te.kind <> 'repertoire_drill'
+                 ORDER BY te.created_at DESC, te.rowid DESC
+                 LIMIT ?1",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([limit as i64], |r| {
+                Ok(TrainingLogRow {
+                    kind: r.get(0)?,
+                    target_id: r.get(1)?,
+                    outcome: r.get(2)?,
+                    score_delta: r.get::<_, f64>(3)? as f32,
+                    created_at: r.get(4)?,
+                    line_title: r.get(5)?,
+                    course_title: r.get(6)?,
+                })
+            })
+            .map_err(|e| e.to_string())?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+    }
+
+    /// Writes a consistent copy of the whole database to `dest` (which must not exist yet).
+    pub fn backup_to(&self, dest: &std::path::Path) -> Result<(), String> {
+        let dest = dest.to_string_lossy().to_string();
+        self.conn
+            .execute("VACUUM INTO ?1", [dest])
+            .map_err(|e| e.to_string())?;
+        Ok(())
     }
 
     /// All lines of a course with their ordered SAN moves (and the FEN after each),
@@ -1484,6 +1828,11 @@ impl SqliteStore {
             "ALTER TABLE positions ADD COLUMN tactical_theme TEXT",
             "ALTER TABLE positions ADD COLUMN tactical_note TEXT",
             "ALTER TABLE positions ADD COLUMN eval_cp INTEGER",
+            "ALTER TABLE line_progress ADD COLUMN review_due_at TEXT",
+            "ALTER TABLE line_progress ADD COLUMN review_interval_days INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE line_progress ADD COLUMN review_passes INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE line_progress ADD COLUMN mistakes_total INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE line_progress ADD COLUMN last_mistakes INTEGER NOT NULL DEFAULT 0",
         ];
         for sql in &table_migrations {
             if let Err(e) = self.conn.execute(sql, []) {
@@ -3118,11 +3467,19 @@ impl SqliteStore {
         }
 
         ranked.sort_by_key(|(priority, _)| *priority);
-        Ok(ranked
-            .into_iter()
-            .take(limit)
-            .map(|(_, line_id)| line_id)
-            .collect())
+        // Practiced lines whose spaced line review is due come first in Review Due.
+        let mut out: Vec<String> = if mode_norm == "review_due" {
+            self.due_review_line_ids(course_id, today)?
+        } else {
+            Vec::new()
+        };
+        for (_, line_id) in ranked {
+            if !out.contains(&line_id) {
+                out.push(line_id);
+            }
+        }
+        out.truncate(limit);
+        Ok(out)
     }
 
     pub fn insert_review_event(&mut self, event: &ReviewEventRecord) -> Result<(), String> {
@@ -3848,6 +4205,102 @@ mod tests {
         assert!(store.delete_course(&course.id).unwrap());
         assert!(store.get_course_chapters(&course.id).unwrap().is_empty());
         assert_eq!(store.get_course(&course.id).unwrap(), None);
+    }
+
+    #[test]
+    fn line_review_schedule_mistakes_weak_lines_log_and_backup() {
+        assert_eq!(day_number("1970-01-01"), Some(0));
+        assert_eq!(civil_from_days(day_number("2026-12-31").unwrap() + 1), "2027-01-01");
+        assert_eq!(civil_from_days(day_number("2028-02-28").unwrap() + 1), "2028-02-29");
+        assert_eq!(next_review_interval(0), 1);
+        assert_eq!(next_review_interval(1), 3);
+        assert_eq!(next_review_interval(120), 120);
+        assert_eq!(line_run_outcome("practice", true, true), "Review passed");
+        assert_eq!(line_run_outcome("drill", false, false), "Drill missed");
+
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        let a = store.ensure_repertoire_node("a w - - 0 1", "White").unwrap();
+        add_test_course(&mut store, a);
+
+        // Not practiced yet: scheduling is a no-op.
+        store.record_line_run("line", LineRunKind::Lesson, true, "2026-01-01T00:00:00Z").unwrap();
+        let p = store.schedule_line_review("line", true, "2026-01-01").unwrap();
+        assert!(p.review_due_at.is_none());
+
+        // First clean practice schedules 1 day out.
+        store.record_line_run("line", LineRunKind::Practice, true, "2026-01-02T00:00:00Z").unwrap();
+        let p = store.schedule_line_review("line", true, "2026-01-02").unwrap();
+        assert_eq!(p.review_due_at.as_deref(), Some("2026-01-03"));
+        assert_eq!((p.review_interval_days, p.review_passes), (1, 0));
+        assert_eq!(line_status_label_on(Some(&p), "2026-01-02"), "Practiced");
+        assert_eq!(line_review_text(Some(&p), "2026-01-02"), "Review tomorrow");
+        assert!(store.due_review_line_ids(None, "2026-01-02").unwrap().is_empty());
+
+        // Early clean practice keeps the schedule.
+        let p = store.schedule_line_review("line", true, "2026-01-02").unwrap();
+        assert_eq!(p.review_due_at.as_deref(), Some("2026-01-03"));
+
+        // Due: shows up everywhere, then an on-time clean review moves up the ladder.
+        assert_eq!(line_status_label_on(Some(&p), "2026-01-05"), "Review due");
+        assert_eq!(store.due_review_line_ids(Some("course"), "2026-01-05").unwrap(), vec!["line"]);
+        assert_eq!(store.course_review_due_counts("2026-01-05").unwrap()["course"], 1);
+        assert_eq!(
+            store.get_smart_session_lines(Some("course"), "review_due", "2026-01-05", 5).unwrap()[0],
+            "line"
+        );
+        let p = store.schedule_line_review("line", true, "2026-01-05").unwrap();
+        assert_eq!((p.review_interval_days, p.review_passes), (3, 1));
+        assert_eq!(p.review_due_at.as_deref(), Some("2026-01-08"));
+        assert_eq!(line_review_text(Some(&p), "2026-01-05"), "Review in 3 days");
+
+        // A missed review drops back to 1 day.
+        let p = store.schedule_line_review("line", false, "2026-01-06").unwrap();
+        assert_eq!((p.review_interval_days, p.review_due_at.as_deref()), (1, Some("2026-01-07")));
+
+        // Mistakes feed weak lines.
+        assert!(store.weak_line_ids("course").unwrap().is_empty());
+        let p = store.record_line_mistakes("line", 2, "2026-01-06T10:00:00Z").unwrap();
+        assert_eq!((p.mistakes_total, p.last_mistakes), (2, 2));
+        let p = store.record_line_mistakes("line", 0, "2026-01-06T11:00:00Z").unwrap();
+        assert_eq!((p.mistakes_total, p.last_mistakes), (2, 0));
+        assert_eq!(store.weak_line_ids("course").unwrap(), vec!["line"]);
+
+        // Continue + readable log.
+        let last = store.last_active_line().unwrap().unwrap();
+        assert_eq!((last.course_id.as_str(), last.line_id.as_str()), ("course", "line"));
+        for (kind, target, created) in [
+            ("repertoire_drill", "d4 d2d4", "2026-01-06T12:00:00Z"),
+            (LINE_RUN_EVENT, "line", "2026-01-06T12:00:01Z"),
+        ] {
+            store
+                .insert_training_event(&TrainingEventRecord {
+                    id: format!("e-{created}"),
+                    user_id: "default_user".into(),
+                    kind: kind.into(),
+                    target_id: target.into(),
+                    outcome: "Practiced".into(),
+                    score_delta: 10.0,
+                    created_at: created.into(),
+                })
+                .unwrap();
+        }
+        let log = store.recent_training_log(10).unwrap();
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0].kind, LINE_RUN_EVENT);
+        assert!(log[0].line_title.is_some() && log[0].course_title.is_some());
+
+        // Backup writes a readable copy.
+        let dir = std::env::temp_dir().join(format!("forge-backup-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dest = dir.join("copy.db");
+        // In-memory DBs can still VACUUM INTO a file.
+        store.backup_to(&dest).unwrap();
+        let copy = SqliteStore::new(dest.to_str().unwrap()).unwrap();
+        assert!(copy.line_progress("line").unwrap().is_some());
+        drop(copy);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
