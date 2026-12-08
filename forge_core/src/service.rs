@@ -408,6 +408,9 @@ pub struct ScheduledPuzzle {
     pub due_date: Option<String>,
     pub stability: Option<f64>,
     pub reps: u32,
+    /// Puzzle rating the chosen level aims at (new puzzles are picked closest to it).
+    #[serde(default)]
+    pub target_rating: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -434,6 +437,9 @@ pub struct PuzzleAttemptResult {
     /// "again" | "hard" | "good"
     pub rating: String,
     pub new_puzzle_rating: i32,
+    /// Change applied to the puzzle rating by this attempt.
+    #[serde(default)]
+    pub rating_delta: i32,
     pub next_due_date: String,
     pub stability: f64,
     pub reps: u32,

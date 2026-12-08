@@ -67,6 +67,14 @@ export struct HistoryEntry {
     tone: string,    // good | bad | neutral (outcome colour)
 }
 
+// One row of the puzzle theme picker: a group header or a theme with its stored count.
+export struct PuzzleThemeRow {
+    key: string,     // Lichess theme key ("" = all themes)
+    label: string,   // display name, or the group name for a header
+    count: int,      // puzzles stored with this theme
+    header: bool,
+}
+
 export struct ReviewStatEntry {
     label: string,
     count: int,

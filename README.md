@@ -132,9 +132,13 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Nodes stored in `opening_tree` table with win/draw/loss counts
 
 ### Puzzle Training
-- Dedicated Puzzle Trainer screen: random puzzle on the interactive board, two-click move entry, per-move feedback against the stored solution line, and a "Show Solution" reveal (rendered as SAN)
-- Puzzles stored in DB with FEN, solution UCI line, theme, and difficulty; `load-puzzle` picks a random puzzle up to a difficulty ceiling
-- "Fetch Puzzles from Lichess" pulls a small batch (~10) from `/api/puzzle/next` on a background thread; the API returns the game PGN plus `initialPly` (no FEN), so each puzzle's FEN is derived by replaying the PGN with shakmaty — themes are comma-joined and the Lichess rating maps to difficulty (requires `LICHESS_API_KEY`)
+- Dedicated Puzzle Trainer screen: interactive board, two-click move entry, per-move feedback against the stored solution line, and a "Show Solution" reveal (rendered as SAN)
+- Puzzles are scheduled with FSRS: due reviews first, then new puzzles on your top weakness motif, then new puzzles closest to your level
+- **Level** (Easiest / Easier / Normal / Harder / Hardest) aims new puzzles at your puzzle rating −600 / −300 / ±0 / +300 / +600, like Lichess; when nothing stored is close, the chip says "closest to your level"
+- **Theme** picker lists every Lichess theme (tactics, named mates, mate-in-N, endgames, phase and length) with how many you have stored; a chosen theme restricts reviews and new puzzles alike. Level and theme are remembered between sessions
+- **Fetch 50 … puzzles** pulls a batch for the chosen theme and level from `/api/puzzle/batch/{theme}` in one request (requires `LICHESS_API_KEY`; with a token Lichess only returns puzzles your account hasn't seen). The API returns the game PGN plus `initialPly`, so each FEN is derived by replaying the PGN with shakmaty
+- Puzzle rating is Elo-style against the puzzle's rating (K 32 for the first 30 attempts, then 16): solving above your level gains more, missing an easy one costs more. The rating pill shows the last change and a session line counts solved/tried
+- Theme names are shown in plain words ("Smothered mate", "Mate in 2"), and puzzles appear in the training log as "Fork puzzle", "Anastasia's mate puzzle", …
 - Five built-in starter mate puzzles are seeded idempotently on launch so the trainer works before the first Lichess fetch
 - Board auto-flips so the solver's side is at the bottom (Black-to-move puzzles render Black-down); Play vs Bot flips when you play Black — both screens have a manual "Flip Board" toggle
 - Pass/fail is recorded once per puzzle to `training_events` (kind `puzzle`); the stored value is the updated puzzle rating, which feeds the dashboard's Training Rating stat

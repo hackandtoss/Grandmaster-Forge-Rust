@@ -111,6 +111,7 @@ pub(crate) struct AppState {
     pub(crate) puzzle_started_at: Option<std::time::Instant>, // when the current puzzle was shown
     pub(crate) puzzle_seen_ids: Vec<String>, // puzzles served this session (scheduler exclude list)
     pub(crate) puzzle_attempt_recorded: bool, // first outcome already written for the current puzzle
+    pub(crate) puzzle_session: PuzzleSession, // solved/tried and rating change since launch
     // Endgame trainer session
     pub(crate) endgame_drill_id: Option<String>,
     pub(crate) endgame_chess: Chess,
@@ -189,4 +190,12 @@ impl Drop for GameAnalysisGuard {
             .unwrap_or_else(|e| e.into_inner())
             .remove(&self.game_id);
     }
+}
+
+/// Puzzle results since the app started (shown under the trainer controls).
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct PuzzleSession {
+    pub(crate) tried: u32,
+    pub(crate) solved: u32,
+    pub(crate) rating_change: i32,
 }

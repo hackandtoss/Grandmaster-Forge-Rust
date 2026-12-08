@@ -1,8 +1,10 @@
 import { ScrollView } from "std-widgets.slint";
 import { ChessBoard } from "board.slint";
 import { ActionButton } from "widgets.slint";
+import { PuzzleThemeRow } from "structs.slint";
 
-// PuzzlePage: extracted from the original single-file UI.
+// PuzzlePage: board + controls. Level (relative to your puzzle rating, like Lichess)
+// and Theme pick what comes next; Fetch pulls 50 matching puzzles from Lichess.
 export component PuzzlePage inherits HorizontalLayout {
     in-out property <bool> promotion-is-white;
     in-out property <bool> puzzle-active;
@@ -24,11 +26,25 @@ export component PuzzlePage inherits HorizontalLayout {
     in property <string> board-theme: "classic";
     in property <string> piece-set: "classic";
     in property <length> board-max-size: 480px;
+    // Level / theme / rating
+    in property <string> puzzle-level: "normal";
+    in property <string> puzzle-theme: "";
+    in property <string> puzzle-theme-label: "All themes";
+    in property <[PuzzleThemeRow]> puzzle-theme-rows: [];
+    in property <int> puzzle-rating: 1500;
+    in property <int> puzzle-rating-delta: 0;
+    in property <string> puzzle-session: "";
+    in property <string> puzzle-fetch-label: "Fetch 50 puzzles from Lichess";
+    in property <bool> puzzle-fetch-busy: false;
     callback fetch-lichess-puzzles();
     callback load-puzzle();
     callback puzzle-choose-promotion(string);
     callback puzzle-click-square(int);
     callback puzzle-show-solution();
+    callback puzzle-set-level(string);
+    callback puzzle-set-theme(string);
+
+    private property <bool> theme-open: false;
 
     spacing: 24px;
     // Board
@@ -52,7 +68,149 @@ export component PuzzlePage inherits HorizontalLayout {
         width: 340px;
         VerticalLayout {
             spacing: 12px; alignment: start;
-            Text { text: "Puzzle Trainer"; color: #ffffff; font-size: 18px; font-weight: 700; }
+            // Title + rating
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: "Puzzle Trainer"; color: #ffffff; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                Rectangle {
+                    height: 26px;
+                    width: rating-row.preferred-width + 20px;
+                    border-radius: 13px;
+                    background: #27272a;
+                    border-width: 1px;
+                    border-color: #3f3f46;
+                    rating-row := HorizontalLayout {
+                        x: 10px;
+                        spacing: 6px;
+                        Text { text: "Rating " + root.puzzle-rating; color: #e4e4e7; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                        if (root.puzzle-rating-delta != 0) : Text {
+                            text: (root.puzzle-rating-delta > 0 ? "+" : "") + root.puzzle-rating-delta;
+                            color: root.puzzle-rating-delta > 0 ? #4ade80 : #f87171;
+                            font-size: 12px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+
+            // Level: relative to the puzzle rating
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "LEVEL"; color: #71717a; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                Rectangle {
+                    height: 30px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #3f3f46;
+                    background: #27272a;
+                    clip: true;
+                    HorizontalLayout {
+                        for lv in [
+                            { key: "easiest", label: "Easiest" },
+                            { key: "easier", label: "Easier" },
+                            { key: "normal", label: "Normal" },
+                            { key: "harder", label: "Harder" },
+                            { key: "hardest", label: "Hardest" },
+                        ] : Rectangle {
+                            private property <bool> sel: root.puzzle-level == lv.key;
+                            horizontal-stretch: 1;
+                            background: self.sel ? #6d28d9 : lv-area.has-hover ? #323238 : transparent;
+                            lv-area := TouchArea {
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { if (!parent.sel) { root.puzzle-set-level(lv.key); } }
+                            }
+                            Text {
+                                text: lv.label;
+                                color: parent.sel ? #ffffff : #d4d4d8;
+                                font-size: 12px;
+                                font-weight: parent.sel ? 700 : 500;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Theme picker
+            VerticalLayout {
+                spacing: 6px;
+                Text { text: "THEME"; color: #71717a; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+                Rectangle {
+                    height: 32px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: root.theme-open ? #7c3aed : #3f3f46;
+                    background: theme-btn.has-hover ? #323238 : #27272a;
+                    theme-btn := TouchArea {
+                        mouse-cursor: MouseCursor.pointer;
+                        clicked => { root.theme-open = !root.theme-open; }
+                    }
+                    HorizontalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        Text { text: root.puzzle-theme-label; color: #ffffff; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                        Image {
+                            source: @image-url("icons/chevron_right.svg");
+                            width: 14px;
+                            height: 14px;
+                            y: (parent.height - self.height) / 2;
+                            colorize: #a1a1aa;
+                            transform-rotation: root.theme-open ? -90deg : 90deg;
+                        }
+                    }
+                }
+                if (root.theme-open) : Rectangle {
+                    height: 300px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #3f3f46;
+                    background: #1c1c1f;
+                    clip: true;
+                    ScrollView {
+                        VerticalLayout {
+                            padding: 4px;
+                            for row in root.puzzle-theme-rows : Rectangle {
+                                height: row.header ? 28px : 26px;
+                                private property <bool> sel: !row.header && row.key == root.puzzle-theme;
+                                border-radius: 6px;
+                                background: self.sel ? #6d28d955 : (!row.header && row-area.has-hover) ? #2e2e33 : transparent;
+                                row-area := TouchArea {
+                                    enabled: !row.header;
+                                    mouse-cursor: row.header ? MouseCursor.default : MouseCursor.pointer;
+                                    clicked => {
+                                        root.theme-open = false;
+                                        root.puzzle-set-theme(row.key);
+                                    }
+                                }
+                                HorizontalLayout {
+                                    padding-left: row.header ? 6px : 10px;
+                                    padding-right: 10px;
+                                    Text {
+                                        text: row.header ? row.label.to-uppercase() : row.label;
+                                        color: row.header ? #71717a : (row.count > 0 ? #e4e4e7 : #8b8b93);
+                                        font-size: row.header ? 10px : 12px;
+                                        font-weight: row.header ? 700 : (row.key == root.puzzle-theme ? 700 : 400);
+                                        letter-spacing: row.header ? 1px : 0px;
+                                        vertical-alignment: row.header ? TextVerticalAlignment.bottom : TextVerticalAlignment.center;
+                                        horizontal-stretch: 1;
+                                    }
+                                    if (!row.header) : Text {
+                                        text: row.count > 0 ? "" + row.count : "–";
+                                        color: row.count > 0 ? #a78bfa : #52525b;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             if (root.puzzle-pick-reason != "") : HorizontalLayout {
                 alignment: start;
                 Rectangle {
@@ -74,6 +232,12 @@ export component PuzzlePage inherits HorizontalLayout {
             }
             if (root.puzzle-fsrs-status != "") : Text {
                 text: root.puzzle-fsrs-status;
+                color: #a1a1aa;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            if (root.puzzle-session != "") : Text {
+                text: root.puzzle-session;
                 color: #a1a1aa;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -102,7 +266,7 @@ export component PuzzlePage inherits HorizontalLayout {
             Text { text: root.puzzle-solution-text; color: #fbbf24; font-size: 13px; wrap: word-wrap; }
             ActionButton {
                 has-icon: false;
-                label: "Fetch Puzzles from Lichess";
+                label: root.puzzle-fetch-busy ? "Fetching…" : root.puzzle-fetch-label;
                 variant: "secondary";
                 clicked => { root.fetch-lichess-puzzles(); }
             }

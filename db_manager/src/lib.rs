@@ -351,7 +351,8 @@ pub struct ActiveLineRef {
 }
 
 /// One row of the Recent Training Log. For `kind == LINE_RUN_EVENT` the line and course
-/// titles are resolved (None if the line was deleted).
+/// titles are resolved (None if the line was deleted); for `kind == "puzzle"`,
+/// `line_title` carries the puzzle's comma-joined theme keys.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TrainingLogRow {
     pub kind: String,
@@ -1342,11 +1343,12 @@ impl SqliteStore {
             .conn
             .prepare(
                 "SELECT te.kind, te.target_id, te.outcome, te.score_delta, te.created_at,
-                        cl.title, c.title
+                        COALESCE(cl.title, p.theme), c.title
                  FROM training_events te
                  LEFT JOIN course_lines cl ON te.kind = 'line_run' AND cl.id = te.target_id
                  LEFT JOIN course_chapters cc ON cc.id = cl.chapter_id
                  LEFT JOIN courses c ON c.id = cc.course_id
+                 LEFT JOIN puzzles p ON te.kind = 'puzzle' AND p.id = te.target_id
                  WHERE te.kind <> 'repertoire_drill'
                  ORDER BY te.created_at DESC, te.rowid DESC
                  LIMIT ?1",

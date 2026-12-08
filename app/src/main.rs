@@ -166,6 +166,7 @@ fn main() {
         puzzle_started_at: None,
         puzzle_seen_ids: Vec::new(),
         puzzle_attempt_recorded: false,
+        puzzle_session: Default::default(),
         endgame_drill_id: None,
         endgame_chess: Chess::default(),
         endgame_plies: 0,

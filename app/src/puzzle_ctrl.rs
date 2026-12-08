@@ -1,6 +1,9 @@
 use crate::puzzle_status::{
-    attempt_summary, fsrs_status_text, pick_reason_text, take_attempt, PendingAttempt,
+    attempt_summary, fetch_label, fsrs_status_text, pick_reason_text, session_text,
+    take_attempt, theme_button_label, theme_rows, PendingAttempt,
 };
+use forge_core::puzzle_sched::PuzzleFilter;
+use forge_core::puzzle_themes::{lichess_difficulty, theme_counts, theme_name, themes_display};
 use crate::state::*;
 use crate::util::*;
 use crate::*;
@@ -87,6 +90,33 @@ pub(crate) fn lichess_puzzle_to_record(
     })
 }
 
+/// Store fetched Lichess puzzles; returns (newly saved, already stored, unreadable).
+pub(crate) fn store_fetched_puzzles(
+    db: &mut SqliteStore,
+    fetched: &[lichess_client::puzzles::LichessPuzzle],
+) -> (u32, u32, u32) {
+    let (mut saved, mut known, mut skipped) = (0, 0, 0);
+    for f in fetched {
+        match lichess_puzzle_to_record(f) {
+            Ok(record) => {
+                if db.get_puzzle(&record.id).ok().flatten().is_some() {
+                    known += 1;
+                } else if let Err(e) = db.insert_puzzle(&record) {
+                    eprintln!("puzzle fetch: failed to store {}: {e}", record.id);
+                    skipped += 1;
+                } else {
+                    saved += 1;
+                }
+            }
+            Err(e) => {
+                eprintln!("puzzle fetch: cannot derive FEN for {}: {e}", f.puzzle.id);
+                skipped += 1;
+            }
+        }
+    }
+    (saved, known, skipped)
+}
+
 /// "Move X of Y" counting only the solver's moves (even indices of the
 /// solution line); `index` is the next expected solution index.
 pub(crate) fn puzzle_progress_text(index: usize, total: usize) -> String {
@@ -96,6 +126,49 @@ pub(crate) fn puzzle_progress_text(index: usize, total: usize) -> String {
 /// Short-lived service over its own connection (no engine discovery: path is unused here).
 fn open_service(db_path: &str) -> Result<ForgeService, String> {
     SqliteStore::new(db_path).map(|db| ForgeService::from_store(db, db_path, ""))
+}
+
+const SETTING_PUZZLE_LEVEL: &str = "puzzle_level";
+const SETTING_PUZZLE_THEME: &str = "puzzle_theme";
+
+/// The level/theme the user picked, as a scheduler filter.
+fn current_filter(app: &AppWindow) -> PuzzleFilter {
+    let theme = app.get_puzzle_theme().to_string();
+    PuzzleFilter {
+        level: app.get_puzzle_level().to_string(),
+        theme: (!theme.trim().is_empty()).then_some(theme),
+        max_difficulty: None,
+    }
+}
+
+/// Refresh the theme picker (counts), its button, the fetch button and the rating pill.
+pub(crate) fn refresh_puzzle_panel(app: &AppWindow, db_path: &str) {
+    let Ok(svc) = open_service(db_path) else {
+        return;
+    };
+    let all = svc.db.get_all_puzzles().unwrap_or_default();
+    let counts = theme_counts(all.iter().map(|p| p.theme.as_str()));
+    let total = all.len() as u32;
+    let theme = app.get_puzzle_theme().to_string();
+    let level = app.get_puzzle_level().to_string();
+    let rows: Vec<PuzzleThemeRow> = theme_rows(&counts, total)
+        .into_iter()
+        .map(|(key, label, count, header)| PuzzleThemeRow {
+            key: key.into(),
+            label: label.into(),
+            count: count as i32,
+            header,
+        })
+        .collect();
+    app.set_puzzle_theme_rows(slint::ModelRc::from(Rc::new(slint::VecModel::from(rows))));
+    app.set_puzzle_theme_label(theme_button_label(&theme, &counts, total).into());
+    app.set_puzzle_fetch_label(fetch_label(&theme, &level).into());
+    if let Ok(r) = svc.db.get_puzzle_rating("default_user") {
+        app.set_puzzle_rating(r);
+    }
+    if let Ok(stats) = svc.puzzle_stats() {
+        app.set_puzzle_fsrs_status(fsrs_status_text(&stats).into());
+    }
 }
 
 /// First outcome of the current puzzle, if it has not been recorded yet.
@@ -133,6 +206,16 @@ pub(crate) fn commit_attempt(
             if let Some(stats) = stats {
                 app.set_puzzle_fsrs_status(slint::SharedString::from(fsrs_status_text(&stats)));
             }
+            app.set_puzzle_rating(r.new_puzzle_rating);
+            app.set_puzzle_rating_delta(r.rating_delta);
+            let session = {
+                let mut st = lock_state(state);
+                st.puzzle_session.tried += 1;
+                st.puzzle_session.solved += u32::from(a.solved);
+                st.puzzle_session.rating_change += r.rating_delta;
+                st.puzzle_session
+            };
+            app.set_puzzle_session(session_text(&session).into());
         }
         Err(e) => {
             eprintln!("puzzle: failed to record attempt for {}: {e}", a.puzzle_id);
@@ -251,6 +334,45 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
     let app_weak = app.as_weak();
     let refresh_data = ctx.refresh_data.clone();
 
+    // Restore the saved level/theme, then fill the picker and rating pill.
+    {
+        let st = lock_state(&state);
+        if let Ok(Some(level)) = st.db.get_setting(SETTING_PUZZLE_LEVEL) {
+            app.set_puzzle_level(level.into());
+        }
+        if let Ok(Some(theme)) = st.db.get_setting(SETTING_PUZZLE_THEME) {
+            app.set_puzzle_theme(theme.into());
+        }
+    }
+    refresh_puzzle_panel(app, &db_path);
+
+    // Level / theme pickers: remember the choice, refresh labels, serve a matching puzzle.
+    for (setting, is_level) in [(SETTING_PUZZLE_LEVEL, true), (SETTING_PUZZLE_THEME, false)] {
+        let state = state.clone();
+        let db_path = db_path.clone();
+        let app_weak = app_weak.clone();
+        let handler = move |value: slint::SharedString| {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            if is_level {
+                app.set_puzzle_level(value.clone());
+            } else {
+                app.set_puzzle_theme(value.clone());
+            }
+            if let Err(e) = lock_state(&state).db.set_setting(setting, value.as_str()) {
+                eprintln!("puzzle: could not save {setting}: {e}");
+            }
+            refresh_puzzle_panel(&app, &db_path);
+            app.invoke_load_puzzle();
+        };
+        if is_level {
+            app.on_puzzle_set_level(handler);
+        } else {
+            app.on_puzzle_set_theme(handler);
+        }
+    }
+
     // Load puzzle callback: FSRS-scheduled pick (due / weakness / new).
     {
         let state = state.clone();
@@ -266,9 +388,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.puzzle_seen_ids.clone()
             };
             app.set_puzzle_promotion_open(false);
+            let filter = current_filter(&app);
             // Scheduling reads its own short-lived connection; no AppState lock held.
             let picked = open_service(&db_path).and_then(|svc| {
-                let sched = svc.next_scheduled_puzzle(None, &seen)?;
+                let sched = svc.next_filtered_puzzle(&filter, &seen)?;
                 let record = svc
                     .db
                     .get_puzzle(&sched.puzzle.id)?
@@ -281,11 +404,19 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     app.set_puzzle_active(false);
                     app.set_puzzle_pick_reason(slint::SharedString::from(""));
                     app.set_puzzle_pick_kind(slint::SharedString::from(""));
-                    app.set_puzzle_status(slint::SharedString::from(if e.contains("no puzzles") {
-                        "No puzzles stored yet — starter puzzles are seeded on launch.".to_string()
-                    } else {
-                        format!("Failed to load a puzzle: {e}")
-                    }));
+                    app.set_puzzle_status(slint::SharedString::from(
+                        if let Some(t) = filter.theme.as_deref().filter(|_| e.contains("no puzzles")) {
+                            format!(
+                                "No {} puzzles yet — press “{}” to get some from Lichess.",
+                                theme_name(t),
+                                fetch_label(t, &filter.level)
+                            )
+                        } else if e.contains("no puzzles") {
+                            "No puzzles stored yet — starter puzzles are seeded on launch.".to_string()
+                        } else {
+                            format!("Failed to load a puzzle: {e}")
+                        },
+                    ));
                     return;
                 }
             };
@@ -334,11 +465,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             app.set_puzzle_legal_targets(empty_legal_targets());
             app.set_puzzle_board_flipped(side_to_move_label(&puzzle.fen) == "Black");
             app.set_puzzle_meta(slint::SharedString::from(format!(
-                "{} • rating {}",
-                puzzle.theme.replace(',', ", "),
+                "{} • rated {}",
+                themes_display(&puzzle.theme),
                 puzzle.difficulty
             )));
-            app.set_puzzle_pick_reason(slint::SharedString::from(pick_reason_text(&sched)));
+            app.set_puzzle_pick_reason(slint::SharedString::from(pick_reason_text(
+                &sched,
+                &forge_core::tree::local_now_str(),
+            )));
             app.set_puzzle_pick_kind(slint::SharedString::from(sched.reason.as_str()));
             if let Some(stats) = stats {
                 app.set_puzzle_fsrs_status(slint::SharedString::from(fsrs_status_text(&stats)));
@@ -381,8 +515,37 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let guard = BusyGuard(busy);
             let db_path = db_path.clone();
             let app_weak = app_weak.clone();
+            // Fetch what the pickers ask for: theme (or a mix) at the chosen level.
+            let (angle, difficulty, wanted) = match app_weak.upgrade() {
+                Some(app) => {
+                    app.set_puzzle_fetch_busy(true);
+                    let theme = app.get_puzzle_theme().to_string();
+                    let level = app.get_puzzle_level().to_string();
+                    let wanted = if theme.is_empty() {
+                        "mixed".to_string()
+                    } else {
+                        theme_name(&theme)
+                    };
+                    (theme, lichess_difficulty(&level), wanted)
+                }
+                None => return,
+            };
             std::thread::spawn(move || {
                 let _guard = guard;
+                // Always clear the busy flag and refresh counts when the thread ends.
+                struct Done(slint::Weak<AppWindow>, String);
+                impl Drop for Done {
+                    fn drop(&mut self) {
+                        let (aw, db_path) = (self.0.clone(), self.1.clone());
+                        let _ = slint::invoke_from_event_loop(move || {
+                            if let Some(app) = aw.upgrade() {
+                                app.set_puzzle_fetch_busy(false);
+                                refresh_puzzle_panel(&app, &db_path);
+                            }
+                        });
+                    }
+                }
+                let _done = Done(app_weak.clone(), db_path.to_string());
                 let set_status = |aw: &slint::Weak<AppWindow>, msg: String| {
                     let aw = aw.clone();
                     let _ = slint::invoke_from_event_loop(move || {
@@ -399,7 +562,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     );
                     return;
                 }
-                set_status(&app_weak, "Fetching puzzles from Lichess…".into());
+                set_status(&app_weak, format!("Fetching 50 {wanted} puzzles from Lichess…"));
                 let client = lichess_client::LichessClient::new(&token);
                 let Ok(rt) = build_http_runtime() else {
                     set_status(&app_weak, "Failed to start async runtime.".into());
@@ -412,51 +575,30 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                         return;
                     }
                 };
-                let mut saved = 0u32;
-                let mut repeats = 0u32;
-                let mut skipped = 0u32;
-                let mut failure: Option<String> = None;
-                let mut seen_ids: Vec<String> = Vec::new();
-                for _ in 0..10 {
-                    match rt.block_on(client.fetch_puzzle()) {
-                        Ok(fetched) => {
-                            if seen_ids.contains(&fetched.puzzle.id) {
-                                repeats += 1;
-                                continue;
-                            }
-                            seen_ids.push(fetched.puzzle.id.clone());
-                            match lichess_puzzle_to_record(&fetched) {
-                                Ok(record) => match db.insert_puzzle(&record) {
-                                    Ok(()) => saved += 1,
-                                    Err(e) => {
-                                        eprintln!(
-                                            "puzzle fetch: failed to store {}: {e}",
-                                            record.id
-                                        );
-                                        skipped += 1;
-                                    }
-                                },
-                                Err(e) => {
-                                    eprintln!(
-                                        "puzzle fetch: cannot derive FEN for {}: {e}",
-                                        fetched.puzzle.id
-                                    );
-                                    skipped += 1;
-                                }
-                            }
-                        }
-                        Err(e) => {
-                            failure = Some(e);
-                            break;
-                        }
+                let batch = match rt.block_on(client.fetch_puzzle_batch(
+                    &angle,
+                    Some(difficulty),
+                    50,
+                )) {
+                    Ok(b) => b,
+                    Err(e) => {
+                        set_status(&app_weak, format!("Lichess puzzle fetch failed: {e}"));
+                        return;
                     }
-                }
-                let msg = match failure {
-                    Some(e) if saved == 0 => format!("Lichess puzzle fetch failed: {e}"),
-                    Some(e) => format!("Saved {saved} puzzle(s), then fetch failed: {e}"),
-                    None => format!(
-                        "Lichess: {saved} puzzle(s) saved, {repeats} repeat(s), {skipped} skipped."
-                    ),
+                };
+                let (saved, known, skipped) = store_fetched_puzzles(&mut db, &batch);
+                let msg = if batch.is_empty() {
+                    format!("Lichess had no new {wanted} puzzles at this level.")
+                } else {
+                    let mut m = format!("Saved {saved} new {wanted} puzzle(s)");
+                    if known > 0 {
+                        m.push_str(&format!(", {known} already stored"));
+                    }
+                    if skipped > 0 {
+                        m.push_str(&format!(", {skipped} unreadable"));
+                    }
+                    m.push('.');
+                    m
                 };
                 set_status(&app_weak, msg);
             });

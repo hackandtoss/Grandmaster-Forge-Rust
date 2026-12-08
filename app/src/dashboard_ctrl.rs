@@ -225,6 +225,20 @@ pub(crate) fn format_log_entry(row: &db_manager::TrainingLogRow) -> (String, Str
         return (title, detail, line_run_tone(&row.outcome).to_string());
     }
     let detail = training_kind_label(&row.kind);
+    if row.kind == "puzzle" {
+        // line_title holds the puzzle's themes: "Fork puzzle", "Smothered mate puzzle".
+        if let Some(theme) = row
+            .line_title
+            .as_deref()
+            .and_then(forge_core::puzzle_themes::primary_theme)
+        {
+            return (
+                format!("{theme} puzzle"),
+                detail,
+                outcome_tone(&row.outcome).to_string(),
+            );
+        }
+    }
     let headline = target_headline(&row.target_id);
     let title = if headline.trim().is_empty() {
         detail.clone()
@@ -947,6 +961,9 @@ mod tests {
         );
         let failed = log_row("puzzle", "seed_2", "Failed");
         assert_eq!(format_log_entry(&failed).2, "bad");
+        let mut themed = log_row("puzzle", "lichess_x", "Correct");
+        themed.line_title = Some("short,advantage,fork,opening".into());
+        assert_eq!(format_log_entry(&themed).0, "Fork puzzle");
 
         let drill = log_row("repertoire_drill", "d4 d2d4", "");
         assert_eq!(

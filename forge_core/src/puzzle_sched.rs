@@ -10,6 +10,7 @@ use crate::service::{
     side_to_move_label, uuid_now, ForgeService, PuzzleAttemptResult, PuzzleSchedulingStats,
     PuzzleView, ScheduledPuzzle,
 };
+use crate::puzzle_themes::{has_theme, level_target, rated_update, theme_counts};
 use crate::tree;
 use db_manager::{
     PuzzleRecord, ReviewEventRecord, SqliteStore, TrainingEventRecord, TrainingStore,
@@ -35,6 +36,27 @@ pub(crate) struct SelectParams<'a> {
     pub cap: i32,
     pub exclude: &'a [String],
     pub motif: Option<&'a str>,
+    /// Chosen theme key: restricts every stage and is never relaxed.
+    pub theme: Option<&'a str>,
+}
+
+/// What the user asked for: a level (see [`crate::puzzle_themes::LEVELS`]) and an
+/// optional theme key. `max_difficulty` overrides the new-material cap (CLI/MCP).
+#[derive(Debug, Clone)]
+pub struct PuzzleFilter {
+    pub level: String,
+    pub theme: Option<String>,
+    pub max_difficulty: Option<i32>,
+}
+
+impl Default for PuzzleFilter {
+    fn default() -> Self {
+        Self {
+            level: crate::puzzle_themes::DEFAULT_LEVEL.to_string(),
+            theme: None,
+            max_difficulty: None,
+        }
+    }
 }
 
 fn rating_from_i32(v: i32) -> Option<Rating> {
@@ -110,7 +132,10 @@ fn pick<'a>(
     p: &SelectParams,
     f: Filters,
 ) -> Option<(&'a Candidate, &'static str)> {
-    let allowed = |c: &&Candidate| !(f.exclude && p.exclude.iter().any(|e| e == &c.record.id));
+    let allowed = |c: &&Candidate| {
+        !(f.exclude && p.exclude.iter().any(|e| e == &c.record.id))
+            && p.theme.is_none_or(|t| has_theme(&c.record.theme, t))
+    };
     // The difficulty cap only gates NEW material: a due review is always worth doing.
     let within_cap = |c: &&Candidate| !f.cap || c.record.difficulty <= p.cap;
     let matches = |c: &Candidate| p.motif.is_some_and(|m| theme_matches(&c.record.theme, m));
@@ -253,27 +278,55 @@ impl ForgeService {
         max_difficulty: Option<i32>,
         exclude_ids: &[String],
     ) -> Result<ScheduledPuzzle, String> {
+        let filter = PuzzleFilter {
+            max_difficulty,
+            ..PuzzleFilter::default()
+        };
+        self.next_filtered_puzzle(&filter, exclude_ids)
+    }
+
+    /// [`next_scheduled_puzzle`](Self::next_scheduled_puzzle) with a level (shifts the
+    /// target rating for new puzzles) and an optional theme (restricts every stage).
+    pub fn next_filtered_puzzle(
+        &self,
+        filter: &PuzzleFilter,
+        exclude_ids: &[String],
+    ) -> Result<ScheduledPuzzle, String> {
         let rating = self.db.get_puzzle_rating(USER)?;
-        let cap = max_difficulty.unwrap_or_else(|| (rating + 400).max(2000));
+        let target = level_target(rating, &filter.level);
+        let cap = filter
+            .max_difficulty
+            .unwrap_or_else(|| (target + 400).max(2000));
         let motif = self.weakness_report().top_tactical_motif.map(|(m, _)| m);
         let today = tree::local_now_str();
         let cands = load_candidates(&self.db)?;
+        let theme = filter.theme.as_deref().filter(|t| !t.trim().is_empty());
         let params = SelectParams {
             today: &today,
-            rating,
+            rating: target,
             cap,
             exclude: exclude_ids,
             motif: motif.as_deref(),
+            theme,
         };
-        let (c, reason) =
-            select(&cands, &params).ok_or_else(|| "no puzzles available".to_string())?;
+        let (c, reason) = select(&cands, &params).ok_or_else(|| match theme {
+            Some(t) => format!("no puzzles for theme {t}"),
+            None => "no puzzles available".to_string(),
+        })?;
         Ok(ScheduledPuzzle {
             puzzle: puzzle_view(c.record.clone()),
             reason: reason.to_string(),
             due_date: c.card.as_ref().map(|k| k.due_date.clone()),
             stability: c.card.as_ref().map(|k| k.stability),
             reps: c.card.as_ref().map_or(0, |k| k.reps),
+            target_rating: target,
         })
+    }
+
+    /// Stored puzzles per theme key, most common first.
+    pub fn puzzle_theme_counts(&self) -> Result<Vec<(String, u32)>, String> {
+        let all = self.db.get_all_puzzles()?;
+        Ok(theme_counts(all.iter().map(|p| p.theme.as_str())))
     }
 
     pub fn puzzle_stats(&self) -> Result<PuzzleSchedulingStats, String> {
@@ -284,8 +337,9 @@ impl ForgeService {
     }
 
     /// Record one puzzle attempt: training event + FSRS review event (auto-rated by
-    /// [`fsrs::puzzle_rating`]), update the puzzle rating (+10 solved / -10 failed,
-    /// clamped 400..=3200), and return the replayed card's next schedule.
+    /// [`fsrs::puzzle_rating`]), update the puzzle rating (Elo-style against the
+    /// puzzle's rating, see [`crate::puzzle_themes::rated_update`]; clamped
+    /// 400..=3200), and return the replayed card's next schedule.
     pub fn record_puzzle_attempt(
         &mut self,
         puzzle_id: &str,
@@ -298,11 +352,9 @@ impl ForgeService {
             .ok_or_else(|| format!("puzzle not found: {puzzle_id}"))?;
         let rating = fsrs::puzzle_rating(solved, elapsed_secs);
         let current = self.db.get_puzzle_rating(USER)?;
-        let new_rating = if solved {
-            (current + 10).min(3200)
-        } else {
-            (current - 10).max(400)
-        };
+        let prior_attempts = self.db.get_review_events_by_type("puzzle")?.len();
+        let (new_rating, rating_delta) =
+            rated_update(current, puzzle.difficulty, solved, prior_attempts);
         let now_ts = tree::utc_timestamp_str();
         self.db.run_in_savepoint(|db| {
             db.insert_training_event(&TrainingEventRecord {
@@ -341,6 +393,7 @@ impl ForgeService {
             puzzle_id: puzzle.id,
             rating: rating_label(rating).to_string(),
             new_puzzle_rating: new_rating,
+            rating_delta,
             next_due_date: card.due_date,
             stability: card.stability,
             reps: card.reps,
@@ -387,6 +440,7 @@ mod tests {
             cap: 2000,
             exclude,
             motif,
+            theme: None,
         }
     }
 
@@ -477,6 +531,55 @@ mod tests {
     }
 
     #[test]
+    fn chosen_theme_restricts_every_stage_and_is_never_relaxed() {
+        let c = vec![
+            cand("due_mate", "mate,mateIn1", 1500, card("2026-06-01", 2.0, 0)),
+            cand("new_fork", "fork", 2600, None),
+            cand("new_pin", "pin", 1500, None),
+        ];
+        let mut p = params(&[], None);
+        p.theme = Some("fork");
+        // Over the cap, but the only fork: the cap relaxes, the theme does not.
+        assert_eq!(chosen(&c, &p), ("new_fork".into(), "new"));
+        p.theme = Some("mateIn1");
+        assert_eq!(chosen(&c, &p), ("due_mate".into(), "due"));
+        p.theme = Some("mateIn");
+        assert!(select(&c, &p).is_none());
+    }
+
+    #[test]
+    fn level_shifts_the_target_for_new_puzzles() {
+        let svc = svc_with(&[
+            rec("easy", "fork", 900),
+            rec("mid", "fork", 1500),
+            rec("hard", "pin", 2100),
+        ]);
+        let pick = |level: &str, theme: Option<&str>| {
+            let f = PuzzleFilter {
+                level: level.into(),
+                theme: theme.map(str::to_string),
+                max_difficulty: None,
+            };
+            svc.next_filtered_puzzle(&f, &[]).expect("pick")
+        };
+        assert_eq!(pick("normal", None).puzzle.id, "mid");
+        assert_eq!(pick("easiest", None).puzzle.id, "easy");
+        let hardest = pick("hardest", None);
+        assert_eq!((hardest.puzzle.id.as_str(), hardest.target_rating), ("hard", 2100));
+        assert_eq!(pick("hardest", Some("fork")).puzzle.id, "mid");
+        let none = svc.next_filtered_puzzle(
+            &PuzzleFilter {
+                theme: Some("skewer".into()),
+                ..PuzzleFilter::default()
+            },
+            &[],
+        );
+        assert_eq!(none.unwrap_err(), "no puzzles for theme skewer");
+        let counts = svc.puzzle_theme_counts().expect("counts");
+        assert_eq!(counts[0], ("fork".to_string(), 2));
+    }
+
+    #[test]
     fn stats_counts() {
         let c = vec![
             cand("n1", "x", 1500, None),
@@ -515,7 +618,8 @@ mod tests {
             .record_puzzle_attempt("p1", true, Some(5))
             .expect("good");
         assert_eq!(good.rating, "good");
-        assert_eq!(good.new_puzzle_rating, 1510);
+        assert_eq!(good.new_puzzle_rating, 1516);
+        assert_eq!(good.rating_delta, 16);
         assert!(good.next_due_date > tree::local_now_str());
         assert_eq!(
             svc.db
@@ -526,7 +630,7 @@ mod tests {
         );
         let st = svc.puzzle_stats().expect("stats");
         assert_eq!((st.attempted, st.new_available, st.due_today), (1, 0, 0));
-        assert_eq!(st.puzzle_rating, 1510);
+        assert_eq!(st.puzzle_rating, 1516);
 
         let hard = svc
             .record_puzzle_attempt("p1", true, Some(99))
@@ -563,7 +667,7 @@ mod tests {
             .check_puzzle("p1", &["a1a2".to_string()])
             .expect("check");
         assert!(!bad.solved);
-        assert_eq!(bad.new_rating, 1490);
+        assert_eq!(bad.new_rating, 1484);
         let ok = svc
             .check_puzzle("p1", &["d1d8".to_string()])
             .expect("check");
@@ -573,6 +677,7 @@ mod tests {
         assert_eq!(events[0].rating, Rating::Again as i32);
         assert_eq!(events[1].rating, Rating::Good as i32);
         assert_eq!(events[1].source, "puzzle_trainer");
-        assert_eq!(svc.db.get_puzzle_rating("default_user").expect("r"), 1500);
+        // -16 for the miss, then +17 for solving a puzzle rated above 1484.
+        assert_eq!(svc.db.get_puzzle_rating("default_user").expect("r"), 1501);
     }
 }

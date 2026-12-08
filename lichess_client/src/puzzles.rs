@@ -57,7 +57,57 @@ pub fn puzzle_fen_from_pgn(pgn: &str, initial_ply: u32) -> Result<String, String
     Ok(Fen::from_position(pos, EnPassantMode::Legal).to_string())
 }
 
+/// Response of `GET /api/puzzle/batch/{angle}`.
+#[derive(Debug, Deserialize, Clone)]
+pub struct PuzzleBatch {
+    #[serde(default)]
+    pub puzzles: Vec<LichessPuzzle>,
+}
+
+/// `https://lichess.org/api/puzzle/batch/{angle}?nb=..&difficulty=..`.
+/// `angle` is a theme key or opening (`mix` when empty); `nb` is clamped to 1..=50.
+pub fn puzzle_batch_url(angle: &str, difficulty: Option<&str>, nb: u32) -> String {
+    let angle: String = angle
+        .trim()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect();
+    let angle = if angle.is_empty() { "mix".to_string() } else { angle };
+    let mut url = format!(
+        "https://lichess.org/api/puzzle/batch/{angle}?nb={}",
+        nb.clamp(1, 50)
+    );
+    if let Some(d) = difficulty.filter(|d| {
+        matches!(*d, "easiest" | "easier" | "normal" | "harder" | "hardest")
+    }) {
+        url.push_str("&difficulty=");
+        url.push_str(d);
+    }
+    url
+}
+
 impl LichessClient {
+    /// Up to 50 puzzles for a theme and difficulty in one request. With a token,
+    /// Lichess only returns puzzles the account has not seen.
+    pub async fn fetch_puzzle_batch(
+        &self,
+        angle: &str,
+        difficulty: Option<&str>,
+        nb: u32,
+    ) -> Result<Vec<LichessPuzzle>, String> {
+        let url = puzzle_batch_url(angle, difficulty, nb);
+        let resp = self
+            .get(&url)
+            .send()
+            .await
+            .map_err(|e| format!("request failed: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(Self::format_http_error("Lichess API error", &resp));
+        }
+        let batch: PuzzleBatch = resp.json().await.map_err(|e| format!("parse error: {e}"))?;
+        Ok(batch.puzzles)
+    }
+
     pub async fn fetch_puzzle(&self) -> Result<LichessPuzzle, String> {
         let url = "https://lichess.org/api/puzzle/next";
 
@@ -133,5 +183,31 @@ mod tests {
                 .unwrap_or_else(|e| panic!("solution move {uci_str} illegal: {e}"));
             pos.play_unchecked(&m);
         }
+    }
+
+    #[test]
+    fn batch_url_sanitizes_angle_and_clamps_nb() {
+        assert_eq!(
+            puzzle_batch_url("fork", Some("harder"), 50),
+            "https://lichess.org/api/puzzle/batch/fork?nb=50&difficulty=harder"
+        );
+        assert_eq!(
+            puzzle_batch_url("", None, 200),
+            "https://lichess.org/api/puzzle/batch/mix?nb=50"
+        );
+        assert_eq!(
+            puzzle_batch_url("mate/../x", Some("bogus"), 0),
+            "https://lichess.org/api/puzzle/batch/matex?nb=1"
+        );
+    }
+
+    #[test]
+    fn batch_response_deserializes() {
+        let json = format!(r#"{{"puzzles":[{NEXT_PUZZLE_FIXTURE}],"glicko":{{"rating":1500.0}}}}"#);
+        let batch: PuzzleBatch = serde_json::from_str(&json).unwrap();
+        assert_eq!(batch.puzzles.len(), 1);
+        assert_eq!(batch.puzzles[0].puzzle.id, "1CwqP");
+        let empty: PuzzleBatch = serde_json::from_str("{}").unwrap();
+        assert!(empty.puzzles.is_empty());
     }
 }

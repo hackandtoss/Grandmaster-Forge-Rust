@@ -1,5 +1,5 @@
 import { Button } from "std-widgets.slint";
-import { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry } from "structs.slint";
+import { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, PuzzleThemeRow } from "structs.slint";
 import { SidebarButton, EnginePill, ActionButton } from "widgets.slint";
 import { GameReviewBrief } from "review_brief.slint";
 import { GameSettingsModal } from "settings_modal.slint";
@@ -13,7 +13,7 @@ import { PuzzlePage } from "puzzle_page.slint";
 import { EndgamePage, EndgameEntry } from "endgame_page.slint";
 
 // Rust-facing structs: re-exported so `slint::include_modules!()` generates them.
-export { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, EndgameEntry }
+export { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, EndgameEntry, PuzzleThemeRow }
 
 export component AppWindow inherits Window {
     title: "Grandmaster Forge";
@@ -499,6 +499,18 @@ export component AppWindow inherits Window {
     in property <string> puzzle-pick-reason: "";
     // Scheduler reason key ("due" | "weakness" | "new") that picks the chip colour.
     in property <string> puzzle-pick-kind: "";
+    // Level (relative to the puzzle rating) and theme for the next puzzle
+    in-out property <string> puzzle-level: "normal";
+    in-out property <string> puzzle-theme: "";
+    in property <string> puzzle-theme-label: "All themes";
+    in property <[PuzzleThemeRow]> puzzle-theme-rows: [];
+    in property <int> puzzle-rating: 1500;
+    in property <int> puzzle-rating-delta: 0;
+    in property <string> puzzle-session: "";
+    in property <string> puzzle-fetch-label: "Fetch 50 puzzles from Lichess";
+    in property <bool> puzzle-fetch-busy: false;
+    callback puzzle-set-level(string);
+    callback puzzle-set-theme(string);
 
     // ---- Endgame Trainer ----
     in-out property <[EndgameEntry]> endgame-drills: [];
@@ -1200,6 +1212,17 @@ export component AppWindow inherits Window {
             puzzle-fsrs-status <=> root.puzzle-fsrs-status;
             puzzle-pick-reason <=> root.puzzle-pick-reason;
             puzzle-pick-kind <=> root.puzzle-pick-kind;
+            puzzle-level: root.puzzle-level;
+            puzzle-theme: root.puzzle-theme;
+            puzzle-theme-label: root.puzzle-theme-label;
+            puzzle-theme-rows: root.puzzle-theme-rows;
+            puzzle-rating: root.puzzle-rating;
+            puzzle-rating-delta: root.puzzle-rating-delta;
+            puzzle-session: root.puzzle-session;
+            puzzle-fetch-label: root.puzzle-fetch-label;
+            puzzle-fetch-busy: root.puzzle-fetch-busy;
+            puzzle-set-level(a0) => { root.puzzle-set-level(a0); }
+            puzzle-set-theme(a0) => { root.puzzle-set-theme(a0); }
             board-theme: root.board-theme;
             piece-set: root.piece-set;
             board-max-size: root.board-size-px * 1px;
