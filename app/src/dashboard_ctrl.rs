@@ -76,10 +76,7 @@ pub(crate) fn build_play_course_entries(
                 || c.tags.to_lowercase().contains(&q)
         })
         .filter_map(|c| {
-            let total = progress_map
-                .get(&c.id)
-                .map(|p| p.total_lines)
-                .unwrap_or(0);
+            let total = progress_map.get(&c.id).map(|p| p.total_lines).unwrap_or(0);
             if total == 0 {
                 return None;
             }
@@ -95,28 +92,6 @@ pub(crate) fn build_play_course_entries(
         .collect();
     scored.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
     scored.into_iter().map(|(_, e)| e).collect()
-}
-
-pub(crate) fn course_detail_entries(
-    db: &SqliteStore,
-    course_id: &str,
-    today: &str,
-) -> Vec<CourseDetailEntry> {
-    db.course_detail_rows(course_id, today)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|row| CourseDetailEntry {
-            id: slint::SharedString::from(row.id),
-            title: slint::SharedString::from(row.title),
-            meta: if row.is_chapter {
-                slint::SharedString::from("")
-            } else {
-                slint::SharedString::from(format!("{} | {} moves", row.status, row.move_count))
-            },
-            is_chapter: row.is_chapter,
-            ..Default::default()
-        })
-        .collect()
 }
 
 pub(crate) fn format_deviation_summary(
@@ -239,38 +214,17 @@ pub fn make_refresh_courses_catalog(
             let progress_map = st.db.all_courses_progress(&today).unwrap_or_default();
             (courses, progress_map)
         };
-        let mut line_entries = Vec::new();
-        for course in &courses {
-            if side_filter != "All" && course.side != side_filter && course.side != "Mixed" {
-                continue;
-            }
-            if !search_query.is_empty()
-                && !course.title.to_lowercase().contains(&search_query)
-                && !course.tags.to_lowercase().contains(&search_query)
-            {
-                continue;
-            }
-            let progress = progress_map.get(&course.id).copied().unwrap_or_default();
-            let total = progress.total_lines as i32;
-            let mastered = progress.mastered_lines as i32;
-            let due = progress.due_lines as i32;
-            let weak = progress.weak_lines as i32;
-            line_entries.push(OpeningLineEntry {
-                id: slint::SharedString::from(course.id.clone()),
-                name: slint::SharedString::from(course.title.clone()),
-                moves: slint::SharedString::from(course_progress_text(total, mastered, due, weak)),
-                confidence: if total == 0 {
-                    0.0
-                } else {
-                    mastered as f32 / total as f32
-                },
-                start_fen: slint::SharedString::from(course.thumbnail_fen.clone()),
-                side: slint::SharedString::from(course.side.clone()),
-                source: slint::SharedString::from(course.source.clone()),
-                line_count: total,
-                ..Default::default()
-            });
-        }
+        let line_entries = {
+            let st = lock_state(&state);
+            crate::course_catalog::build_catalog(
+                &st.db,
+                &courses,
+                &progress_map,
+                &search_query,
+                &side_filter,
+                &app.get_course_sort().to_string(),
+            )
+        };
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
             line_entries,
         ))));
@@ -382,7 +336,10 @@ pub fn make_refresh_data(
             let selected_detail = if !selected_course_id.is_empty()
                 && courses.iter().any(|c| c.id == selected_course_id)
             {
-                Some(course_detail_entries(&st.db, &selected_course_id, &today))
+                courses
+                    .iter()
+                    .find(|c| c.id == selected_course_id)
+                    .map(|c| crate::course_catalog::detail_entries(&st.db, c, &today))
             } else {
                 None
             };
@@ -454,12 +411,7 @@ pub fn make_refresh_data(
             .into_iter()
             .map(|g| {
                 let parsed_hdrs = pgn_processor::parse_pgn(&g.pgn).headers;
-                let user_side = resolve_game_user_side(
-                    &g.white,
-                    &g.black,
-                    &lichess_u,
-                    &chesscom_u,
-                );
+                let user_side = resolve_game_user_side(&g.white, &g.black, &lichess_u, &chesscom_u);
                 let (opponent_name, opp_elo_hdr) = match user_side.as_deref() {
                     Some("Black") => (
                         g.white.clone(),
@@ -540,38 +492,17 @@ pub fn make_refresh_data(
             game_entries,
         ))));
 
-        let mut line_entries = Vec::new();
-        for course in &courses {
-            if side_filter != "All" && course.side != side_filter && course.side != "Mixed" {
-                continue;
-            }
-            if !search_query.is_empty()
-                && !course.title.to_lowercase().contains(&search_query)
-                && !course.tags.to_lowercase().contains(&search_query)
-            {
-                continue;
-            }
-            let progress = progress_map.get(&course.id).copied().unwrap_or_default();
-            let total = progress.total_lines as i32;
-            let mastered = progress.mastered_lines as i32;
-            let due = progress.due_lines as i32;
-            let weak = progress.weak_lines as i32;
-            line_entries.push(OpeningLineEntry {
-                id: slint::SharedString::from(course.id.clone()),
-                name: slint::SharedString::from(course.title.clone()),
-                moves: slint::SharedString::from(course_progress_text(total, mastered, due, weak)),
-                confidence: if total == 0 {
-                    0.0
-                } else {
-                    mastered as f32 / total as f32
-                },
-                start_fen: slint::SharedString::from(course.thumbnail_fen.clone()),
-                side: slint::SharedString::from(course.side.clone()),
-                source: slint::SharedString::from(course.source.clone()),
-                line_count: total,
-                ..Default::default()
-            });
-        }
+        let line_entries = {
+            let st = lock_state(&state);
+            crate::course_catalog::build_catalog(
+                &st.db,
+                &courses,
+                &progress_map,
+                &search_query,
+                &side_filter,
+                &app.get_course_sort().to_string(),
+            )
+        };
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
             line_entries,
         ))));
@@ -614,13 +545,21 @@ pub fn make_refresh_data(
                 progress.due_lines as i32,
                 progress.weak_lines as i32,
             );
+            let selected_avatar = {
+                let st = lock_state(&state);
+                crate::course_catalog::course_avatar(&st.db, course)
+            };
             app.set_selected_course_title(slint::SharedString::from(course.title.clone()));
             app.set_selected_course_progress(slint::SharedString::from(progress_text));
+            app.set_selected_course_side(slint::SharedString::from(course.side.clone()));
+            app.set_selected_course_avatar(slint::SharedString::from(selected_avatar));
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(detail))));
         } else if !selected_course_id.is_empty() {
             app.set_selected_course_id(slint::SharedString::from(""));
             app.set_selected_course_title(slint::SharedString::from(""));
             app.set_selected_course_progress(slint::SharedString::from(""));
+            app.set_selected_course_side(slint::SharedString::from(""));
+            app.set_selected_course_avatar(slint::SharedString::from(""));
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(Vec::<
                 CourseDetailEntry,
             >::new(

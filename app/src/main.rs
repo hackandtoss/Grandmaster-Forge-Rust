@@ -4,6 +4,7 @@ mod analysis_worker;
 mod board_ui;
 mod builder_ctrl;
 mod console_win;
+mod course_catalog;
 mod course_ctrl;
 mod dashboard_ctrl;
 mod endgame_ctrl;
