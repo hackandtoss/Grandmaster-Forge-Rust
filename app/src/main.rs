@@ -93,6 +93,7 @@ fn main() {
         drill_session_index: 0,
         drill_show_new_hint: false,
         drill_hint_level: 0,
+        drill_wrong_restore: None,
         review_retry_chess: Chess::default(),
         review_retry_best_uci: String::new(),
         review_retry_played_uci: String::new(),

@@ -34,6 +34,7 @@ pub(crate) struct AppState {
     pub(crate) drill_session_index: usize,
     pub(crate) drill_show_new_hint: bool,
     pub(crate) drill_hint_level: u8,
+    pub(crate) drill_wrong_restore: Option<DrillWrongRestore>,
     // Game Review interactive "Retry Mistakes", Coaching Hints & Show Follow-Up state
     pub(crate) review_retry_chess: Chess,
     pub(crate) review_retry_best_uci: String,
@@ -129,15 +130,12 @@ impl Drop for BusyGuard {
 }
 
 /// Pre-move snapshot kept while the drill shows an off-repertoire move, so "Try Again" can
-/// put the piece back. Held in a module static (not `AppState`) so the drill extras stay
-/// inside this controller's files.
+/// put the piece back (`AppState::drill_wrong_restore`).
 pub(crate) struct DrillWrongRestore {
     pub(crate) chess: Chess,
     pub(crate) last_from: i32,
     pub(crate) last_to: i32,
 }
-
-pub(crate) static DRILL_WRONG_RESTORE: Mutex<Option<DrillWrongRestore>> = Mutex::new(None);
 
 /// Generation counter for background drill evals; stale results are dropped.
 pub(crate) static DRILL_EVAL_GEN: std::sync::atomic::AtomicU64 =

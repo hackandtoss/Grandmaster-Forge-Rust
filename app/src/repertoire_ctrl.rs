@@ -94,10 +94,8 @@ fn set_drill_position(st: &AppState, app: &AppWindow, fen: &str) {
     });
 }
 
-fn clear_drill_wrong(app: &AppWindow) {
-    *DRILL_WRONG_RESTORE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = None;
+fn clear_drill_wrong(st: &mut AppState, app: &AppWindow) {
+    st.drill_wrong_restore = None;
     app.set_drill_wrong_move(false);
 }
 
@@ -109,9 +107,7 @@ fn show_drill_wrong_move(
     played_uci: &str,
     message: &str,
 ) {
-    *DRILL_WRONG_RESTORE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner()) = Some(DrillWrongRestore {
+    st.drill_wrong_restore = Some(DrillWrongRestore {
         chess: st.drill_chess.clone(),
         last_from: app.get_drill_last_move_from(),
         last_to: app.get_drill_last_move_to(),
@@ -132,10 +128,7 @@ fn show_drill_wrong_move(
 }
 
 fn retry_drill(st: &mut AppState, app: &AppWindow) {
-    let restore = DRILL_WRONG_RESTORE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .take();
+    let restore = st.drill_wrong_restore.take();
     let Some(r) = restore else {
         app.set_drill_wrong_move(false);
         return;
@@ -235,7 +228,7 @@ pub(crate) fn load_course_line_for_drill(
     )));
     app.set_drill_active(false);
     app.set_drill_board_flipped(side == "Black");
-    clear_drill_wrong(app);
+    clear_drill_wrong(st, app);
     app.set_drill_line_complete(false);
     update_drill_has_next(app, line_id);
     set_drill_position(st, app, &first_edge.parent_fen);
@@ -276,7 +269,7 @@ pub(crate) fn start_loaded_drill(st: &mut AppState, app: &AppWindow) {
     st.drill_pending_promo = None;
     app.set_drill_promotion_open(false);
     app.set_drill_board_flipped(side == "Black");
-    clear_drill_wrong(app);
+    clear_drill_wrong(st, app);
     app.set_drill_line_complete(false);
     set_drill_position(st, app, &fen);
     app.set_board_selected_square(-1);

@@ -79,14 +79,9 @@ pub(crate) fn next_line_id_after<'a>(
     None
 }
 
-/// True when the configured engine path points at a real (non-mock) existing binary.
+/// True when the configured engine is a real Stockfish (same rule as the engine notice).
 pub(crate) fn is_real_engine_path(path: &str) -> bool {
-    let p = std::path::Path::new(path);
-    p.is_file()
-        && !p
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.to_ascii_lowercase().contains("mock"))
+    !path.trim().is_empty() && !path.to_ascii_lowercase().contains("mock")
 }
 
 pub(crate) fn sync_review_captured_pieces(app: &AppWindow, fen: &str) {
@@ -734,7 +729,8 @@ mod tests {
     #[test]
     fn mock_or_missing_engine_is_not_real() {
         assert!(!is_real_engine_path("mock-stockfish.exe"));
-        assert!(!is_real_engine_path("definitely/not/here/stockfish"));
+        assert!(!is_real_engine_path(""));
+        assert!(is_real_engine_path("C:/engines/stockfish.exe"));
     }
 
     #[test]
