@@ -164,6 +164,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         let state = state.clone();
         let app_weak = app_weak.clone();
         let refresh = refresh_data.clone();
+        let db_path = db_path.clone();
         app.on_reset_line_progress(move |line_id| {
             let Some(app) = app_weak.upgrade() else {
                 return;
@@ -182,17 +183,28 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .map(|line| line.title)
                     .filter(|title| !title.is_empty())
                     .unwrap_or_else(|| line_id.clone());
-                st.db.reset_line_progress(&line_id).map(|()| line_name)
+                let backup_saved =
+                    match crate::backup::snapshot_before_reset(&st.db, &db_path, "reset-line") {
+                        Ok(_) => true,
+                        Err(error) => {
+                            eprintln!("Failed to back up before line reset: {error}");
+                            false
+                        }
+                    };
+                st.db
+                    .reset_line_progress(&line_id)
+                    .map(|()| (line_name, backup_saved))
             };
             match result {
-                Ok(line_name) => {
+                Ok((line_name, backup_saved)) => {
                     refresh();
                     {
                         let mut st = lock_state(&state);
                         crate::repertoire_ctrl::reload_drill_after_reset(&mut st, &app);
                     }
+                    let backup_note = if backup_saved { " (backup saved)" } else { "" };
                     app.set_course_action_status(slint::SharedString::from(format!(
-                        "Progress reset for {line_name}"
+                        "Progress reset for {line_name}{backup_note}"
                     )));
                 }
                 Err(error) => app.set_course_action_status(slint::SharedString::from(format!(
@@ -206,6 +218,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         let state = state.clone();
         let app_weak = app_weak.clone();
         let refresh = refresh_data.clone();
+        let db_path = db_path.clone();
         app.on_reset_course_progress(move |course_id| {
             let Some(app) = app_weak.upgrade() else {
                 return;
@@ -224,19 +237,28 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .map(|course| course.title)
                     .filter(|title| !title.is_empty())
                     .unwrap_or_else(|| course_id.clone());
+                let backup_saved =
+                    match crate::backup::snapshot_before_reset(&st.db, &db_path, "reset-course") {
+                        Ok(_) => true,
+                        Err(error) => {
+                            eprintln!("Failed to back up before course reset: {error}");
+                            false
+                        }
+                    };
                 st.db
                     .reset_course_progress(&course_id)
-                    .map(|()| course_name)
+                    .map(|()| (course_name, backup_saved))
             };
             match result {
-                Ok(course_name) => {
+                Ok((course_name, backup_saved)) => {
                     refresh();
                     {
                         let mut st = lock_state(&state);
                         crate::repertoire_ctrl::reload_drill_after_reset(&mut st, &app);
                     }
+                    let backup_note = if backup_saved { " (backup saved)" } else { "" };
                     app.set_course_action_status(slint::SharedString::from(format!(
-                        "Progress reset for {course_name}"
+                        "Progress reset for {course_name}{backup_note}"
                     )));
                 }
                 Err(error) => app.set_course_action_status(slint::SharedString::from(format!(
@@ -250,24 +272,34 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         let state = state.clone();
         let app_weak = app_weak.clone();
         let refresh = refresh_data.clone();
+        let db_path = db_path.clone();
         app.on_reset_all_progress(move || {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
             let result = {
                 let mut st = lock_state(&state);
-                st.db.reset_all_learning_progress()
+                let backup_saved =
+                    match crate::backup::snapshot_before_reset(&st.db, &db_path, "reset-all") {
+                        Ok(_) => true,
+                        Err(error) => {
+                            eprintln!("Failed to back up before full progress reset: {error}");
+                            false
+                        }
+                    };
+                st.db.reset_all_learning_progress().map(|()| backup_saved)
             };
             match result {
-                Ok(()) => {
+                Ok(backup_saved) => {
                     refresh();
                     {
                         let mut st = lock_state(&state);
                         crate::repertoire_ctrl::reload_drill_after_reset(&mut st, &app);
                     }
-                    app.set_course_action_status(slint::SharedString::from(
-                        "All learning progress reset",
-                    ));
+                    let backup_note = if backup_saved { " (backup saved)" } else { "" };
+                    app.set_course_action_status(slint::SharedString::from(format!(
+                        "All learning progress reset{backup_note}"
+                    )));
                 }
                 Err(error) => app.set_course_action_status(slint::SharedString::from(format!(
                     "Progress reset failed: {error}"
