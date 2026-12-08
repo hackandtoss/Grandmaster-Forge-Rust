@@ -8,4 +8,17 @@ fn main() {
     if let Err(e) = slint_build::compile_with_config("ui/app.slint", config) {
         panic!("failed to compile Slint UI: {e}");
     }
+
+    // Windows: give the .exe its icon and name (Explorer, taskbar, shortcuts).
+    #[cfg(windows)]
+    {
+        println!("cargo:rerun-if-changed=assets/forge.ico");
+        let mut res = winresource::WindowsResource::new();
+        res.set_icon("assets/forge.ico")
+            .set("ProductName", "Grandmaster Forge")
+            .set("FileDescription", "Grandmaster Forge");
+        if let Err(e) = res.compile() {
+            println!("cargo:warning=could not embed the Windows icon: {e}");
+        }
+    }
 }

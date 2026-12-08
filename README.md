@@ -243,6 +243,14 @@ cp .env.example .env
 cargo run --release -p app
 ```
 
+### Install on Windows (Start menu + desktop shortcut)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+```
+
+Builds the release app and installs it for the current user in `%LOCALAPPDATA%\Programs\Grandmaster Forge`. The installer copies `.env` (so `FORGE_DB` keeps pointing at your database) and the `engines/` folder (Lc0 + Maia; use `-EnginesFrom <dir>` if they live elsewhere), then adds **Grandmaster Forge** to the Start menu and the desktop. Run it again after pulling updates; `-NoBuild` reuses the last build, and `-Uninstall` removes the app and shortcuts but leaves the database alone. The app icon lives in `app/assets/` (`forge.ico` is embedded in the .exe, `app_icon.png` is the window icon).
+
 ---
 
 ## Environment
