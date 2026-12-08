@@ -705,46 +705,38 @@ impl SqliteStore {
         }
     }
 
-    /// Last practice time per course (ISO-8601 string). Primary source is
-    /// `MAX(review_events.created_at)`; courses with no events but with
-    /// reviewed edges fall back to the newest `fsrs_last_review` among their moves.
-    pub fn course_last_activity(&self) -> Result<std::collections::HashMap<String, String>, String> {
-        let mut out = std::collections::HashMap::new();
+    /// Last practice time per course (ISO-8601 string): `MAX(review_events.created_at)`,
+    /// attributing each event by its `course_id`, or via `line_id` → chapter → course when
+    /// the drill ran without a selected course. FSRS `last_review` is deliberately not used:
+    /// move edges are shared across courses, so one drill would mark every course containing
+    /// that position as just practiced.
+    pub fn course_last_activity(
+        &self,
+    ) -> Result<std::collections::HashMap<String, String>, String> {
         let mut stmt = self
             .conn
             .prepare(
-                "SELECT course_id, MAX(created_at) FROM review_events
-                 WHERE course_id IS NOT NULL AND course_id <> '' GROUP BY course_id",
+                "SELECT course_id, MAX(ts) FROM (
+                     SELECT course_id, created_at AS ts FROM review_events
+                     WHERE course_id IS NOT NULL AND course_id <> ''
+                     UNION ALL
+                     SELECT cc.course_id, re.created_at FROM review_events re
+                     JOIN course_lines cl ON cl.id = re.line_id
+                     JOIN course_chapters cc ON cc.id = cl.chapter_id
+                     WHERE re.course_id IS NULL OR re.course_id = ''
+                 ) GROUP BY course_id",
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
             .map_err(|e| e.to_string())?;
+        let mut out = std::collections::HashMap::new();
         for row in rows {
             let (cid, ts) = row.map_err(|e| e.to_string())?;
             if let Some(ts) = ts.filter(|t| !t.is_empty()) {
                 out.insert(cid, ts);
-            }
-        }
-        let mut stmt = self
-            .conn
-            .prepare(
-                "SELECT cc.course_id, MAX(m.fsrs_last_review)
-                 FROM course_line_moves clm
-                 JOIN course_lines cl ON cl.id = clm.line_id
-                 JOIN course_chapters cc ON cc.id = cl.chapter_id
-                 JOIN repertoire_moves m ON m.id = clm.move_id
-                 WHERE m.fsrs_last_review IS NOT NULL AND m.fsrs_last_review <> ''
-                 GROUP BY cc.course_id",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = stmt
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)))
-            .map_err(|e| e.to_string())?;
-        for row in rows {
-            let (cid, ts) = row.map_err(|e| e.to_string())?;
-            if let Some(ts) = ts.filter(|t| !t.is_empty()) {
-                out.entry(cid).or_insert(ts);
             }
         }
         Ok(out)
@@ -3568,11 +3560,15 @@ mod tests {
     }
 
     #[test]
-    fn course_last_activity_prefers_events_and_falls_back_to_fsrs() {
+    fn course_last_activity_uses_course_or_line_attributed_events() {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
-        let a = store.ensure_repertoire_node("a w - - 0 1", "White").unwrap();
-        let b = store.ensure_repertoire_node("b b - - 0 1", "White").unwrap();
+        let a = store
+            .ensure_repertoire_node("a w - - 0 1", "White")
+            .unwrap();
+        let b = store
+            .ensure_repertoire_node("b b - - 0 1", "White")
+            .unwrap();
         let (m, _) = store
             .insert_repertoire_move(a, b, "e2e4", "e4", true, "manual")
             .unwrap();
@@ -3581,6 +3577,7 @@ mod tests {
             .set_course_line_moves("line", &[(m, 0, true)])
             .unwrap();
         assert!(store.course_last_activity().unwrap().is_empty());
+        // Shared-edge FSRS reviews don't count as course activity.
         store
             .conn
             .execute(
@@ -3588,28 +3585,45 @@ mod tests {
                 [m],
             )
             .unwrap();
+        assert!(store.course_last_activity().unwrap().is_empty());
+        let event = |id: &str, ts: &str, course: Option<&str>| ReviewEventRecord {
+            id: id.to_string(),
+            user_id: "u".to_string(),
+            target_type: "move".to_string(),
+            target_id: m.to_string(),
+            rating: 3,
+            source: "drill".to_string(),
+            course_id: course.map(str::to_string),
+            line_id: Some("line".to_string()),
+            move_id: Some(m),
+            created_at: ts.to_string(),
+        };
+        // A drill with no selected course is attributed through its line.
+        store
+            .insert_review_event(&event("e0", "2026-02-15T00:00:00Z", None))
+            .unwrap();
         assert_eq!(
-            store.course_last_activity().unwrap().get("course").map(String::as_str),
-            Some("2026-01-02T03:04:05Z")
-        );
-        for (id, ts) in [("e1", "2026-03-01T00:00:00Z"), ("e2", "2026-02-01T00:00:00Z")] {
             store
-                .insert_review_event(&ReviewEventRecord {
-                    id: id.to_string(),
-                    user_id: "u".to_string(),
-                    target_type: "move".to_string(),
-                    target_id: m.to_string(),
-                    rating: 3,
-                    source: "drill".to_string(),
-                    course_id: Some("course".to_string()),
-                    line_id: Some("line".to_string()),
-                    move_id: Some(m),
-                    created_at: ts.to_string(),
-                })
+                .course_last_activity()
+                .unwrap()
+                .get("course")
+                .map(String::as_str),
+            Some("2026-02-15T00:00:00Z")
+        );
+        for (id, ts) in [
+            ("e1", "2026-03-01T00:00:00Z"),
+            ("e2", "2026-02-01T00:00:00Z"),
+        ] {
+            store
+                .insert_review_event(&event(id, ts, Some("course")))
                 .unwrap();
         }
         assert_eq!(
-            store.course_last_activity().unwrap().get("course").map(String::as_str),
+            store
+                .course_last_activity()
+                .unwrap()
+                .get("course")
+                .map(String::as_str),
             Some("2026-03-01T00:00:00Z")
         );
     }
@@ -3618,9 +3632,15 @@ mod tests {
     fn course_line_moves_for_course_returns_ordered_sans() {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
-        let a = store.ensure_repertoire_node("a w - - 0 1", "White").unwrap();
-        let b = store.ensure_repertoire_node("b b - - 0 1", "White").unwrap();
-        let c = store.ensure_repertoire_node("c w - - 0 1", "White").unwrap();
+        let a = store
+            .ensure_repertoire_node("a w - - 0 1", "White")
+            .unwrap();
+        let b = store
+            .ensure_repertoire_node("b b - - 0 1", "White")
+            .unwrap();
+        let c = store
+            .ensure_repertoire_node("c w - - 0 1", "White")
+            .unwrap();
         let (m1, _) = store
             .insert_repertoire_move(a, b, "e2e4", "e4", true, "manual")
             .unwrap();
@@ -3637,9 +3657,14 @@ mod tests {
         let sans: Vec<&str> = lines[0].moves.iter().map(|m| m.san.as_str()).collect();
         assert_eq!(sans, ["e4", "e5"]);
         assert_eq!(lines[0].moves[1].child_fen, "c w - - 0 1");
-        let capped = store.course_line_moves_for_course("course", Some(1)).unwrap();
+        let capped = store
+            .course_line_moves_for_course("course", Some(1))
+            .unwrap();
         assert_eq!(capped[0].moves.len(), 1);
-        assert!(store.course_line_moves_for_course("nope", None).unwrap().is_empty());
+        assert!(store
+            .course_line_moves_for_course("nope", None)
+            .unwrap()
+            .is_empty());
     }
 
     #[test]

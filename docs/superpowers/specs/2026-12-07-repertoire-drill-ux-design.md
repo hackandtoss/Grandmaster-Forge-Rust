@@ -16,7 +16,7 @@ Branch: feat/repertoire-drill-ux
 Repertoire browser
 - Course list grouped into Continue (most recently worked course, pinned), In progress (started), and Not started (A–Z).
 - Started courses sort Newest first by default. Options: Newest, Oldest, A–Z, Most Due. Stored as `course_sort`; last opened course as `last_course_id`.
-- "Last activity" comes from `review_events`, falling back to the newest FSRS review on the course's moves.
+- "Last activity" is the newest drill `review_event` for the course, attributed by `course_id` or, when no course was selected, through the event's `line_id`. FSRS review times are not used because move edges are shared across courses.
 - Course cards: image, title, side chip, progress bar, one meta line (lines · due · last activity).
 - Card image: auto-matched bot avatar (from bot personas' preferred courses/openings), else a mini-board of the signature position (longest shared move prefix, capped at 10 plies). Per-course override via "Change icon" (`course_avatar:<course_id>`; "Auto" reverts).
 - Line names: display-only naming from an offline opening-name table (`forge_core::opening_names`, ~275 names, longest SAN prefix). Duplicates are split by last moves. Database titles are not rewritten.
@@ -46,7 +46,7 @@ Last activity is read from the existing `review_events` table. No schema change 
 ## Non-goals
 
 - No rewriting of course, line, or chapter titles in the database. Naming is display-only.
-- The opening-name table is offline and partial. Lines outside it keep their stored titles or the move-suffix fallback.
+- The opening-name table is offline and partial. Lines outside it keep their stored titles or the move-suffix fallback. Generated names drop an opening family the course title already names ("Alapin Variation" in an "Alapin Sicilian" course).
 - No new evaluation depth or engine changes beyond refining the estimate in the background.
 - No change to FSRS scheduling rules.
 
@@ -55,7 +55,7 @@ Last activity is read from the existing `review_events` table. No schema change 
 Unit tests:
 - `opening_names`: legality of table entries and longest-prefix matching.
 - `course_catalog`: group ordering (Continue, In progress, Not started), sort modes, labels, generated line naming, and duplicate splitting by last moves.
-- `db_manager`: `course_last_activity` returns the `review_events` value and falls back to the newest FSRS review.
+- `db_manager`: `course_last_activity` attributes review events by `course_id` or `line_id`; shared-edge FSRS reviews are ignored.
 - Drill: next-line advancement and capture/material calculation.
 
 Manual UI check:

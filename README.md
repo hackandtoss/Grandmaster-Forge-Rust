@@ -30,7 +30,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - "Suggest from Last PGN" extracts the first 15 opening moves from the most recently imported game (SAN→UCI via shakmaty) and pre-loads them for editing
 - Course list is grouped: **Continue** (the course you worked on most recently, pinned on top), **In progress** (started courses), **Not started** (A–Z)
 - Started courses sort Newest first by default; change it with the sort control on the Repertoire screen or Settings → Gameplay → Repertoire Order (Newest / Oldest / A–Z / Most Due). Persisted as `course_sort`; the last opened course is stored as `last_course_id`
-- "Last activity" comes from `review_events`, falling back to the newest FSRS review on the course's moves
+- "Last activity" is the newest drill `review_event` for the course, attributed by `course_id` or, when no course was selected, through the event's `line_id`. FSRS review times are not used because move edges are shared across courses
 - Course cards show an image, title, side chip, progress bar, and one line of meta (lines · due · last activity)
 - Card image: a bot avatar matched automatically from the bot personas' preferred courses/openings, otherwise a mini-board of the course's signature position (longest shared move prefix of its lines, capped at 10 plies). Change it per course with "Change icon" in the course header (stored as `course_avatar:<course_id>`; "Auto" reverts)
 - Line rows show a #number badge, title, move preview, and a colored status chip

@@ -470,6 +470,42 @@ pub fn move_preview(root_fen: &str, sans: &[String]) -> String {
     s
 }
 
+/// Drop the opening family ("Sicilian Defense: ") when the course title already names it,
+/// so rows read "Alapin Variation" inside an "Alapin Sicilian" course instead of repeating it.
+pub fn short_opening_name(name: &str, course_title: &str) -> String {
+    const GENERIC: &[&str] = &[
+        "game",
+        "games",
+        "defense",
+        "defence",
+        "opening",
+        "attack",
+        "variation",
+        "gambit",
+        "system",
+        "line",
+        "lines",
+        "counter",
+        "the",
+        "with",
+        "and",
+        "accepted",
+        "declined",
+    ];
+    let Some((family, rest)) = name.split_once(": ") else {
+        return name.to_string();
+    };
+    let course = norm(course_title);
+    let shares_word = norm(family)
+        .split_whitespace()
+        .any(|w| w.len() >= 4 && !GENERIC.contains(&w) && course.contains(&format!(" {w} ")));
+    if shares_word && !rest.trim().is_empty() {
+        rest.to_string()
+    } else {
+        name.to_string()
+    }
+}
+
 pub struct LineDisplay {
     pub number: i32,
     pub title: String,
@@ -503,14 +539,16 @@ pub fn line_display(
         let refs: Vec<&str> = sans.iter().map(String::as_str).collect();
         // Keep names at least as specific as the course ("Ruy Lopez: Berlin Defense"
         // in a "Ruy Lopez" course); drop ones the course title already says.
-        let named = lookup(&refs).map(|(n, _)| n).filter(|n| {
-            let (a, b) = (norm(n), norm(course_title));
-            a != b && !b.contains(&a)
-        });
+        let named = lookup(&refs)
+            .map(|(n, _)| short_opening_name(n, course_title))
+            .filter(|n| {
+                let (a, b) = (norm(n), norm(course_title));
+                a != b && !b.contains(&a)
+            });
         match named {
             Some(n) => {
                 generated = true;
-                n.to_string()
+                n
             }
             None if sans.is_empty() => format!("Line {label_n}"),
             None => format!("Line {label_n} · {tail}"),
@@ -769,7 +807,23 @@ mod tests {
         let deeper = |_: &[&str]| Some(("Ruy Lopez: Morphy Defense", 6usize));
         assert_eq!(
             line_display("Line 1: Unnamed Line", 0, "Ruy Lopez", Some(&l), &deeper).title,
-            "Ruy Lopez: Morphy Defense"
+            "Morphy Defense"
+        );
+        // family already named by the course is trimmed
+        assert_eq!(
+            short_opening_name("Sicilian Defense: Alapin Variation", "Alapin Sicilian"),
+            "Alapin Variation"
+        );
+        assert_eq!(
+            short_opening_name(
+                "King's Gambit Accepted: Kieseritzky Gambit",
+                "King's Gambit"
+            ),
+            "Kieseritzky Gambit"
+        );
+        assert_eq!(
+            short_opening_name("Italian Game: Two Knights Defense", "Traxler Counterattack"),
+            "Italian Game: Two Knights Defense"
         );
         let same = |_: &[&str]| Some(("Italian Game", 5usize));
         assert!(
