@@ -177,7 +177,7 @@ export component RepertoirePage inherits HorizontalLayout {
             height: 34px;
             ActionButton {
                 icon: @image-url("icons/retry.svg");
-                label: "Review Due";
+                label: root.selected-course-review-due > 0 ? "Review Due (" + root.selected-course-review-due + ")" : "Review Due";
                 variant: "secondary";
                 clicked => { root.start-smart-session("review_due"); }
             }
@@ -430,7 +430,8 @@ export component RepertoirePage inherits HorizontalLayout {
                     spacing: 8px;
                     Text {
                         text: "Lessons " + root.selected-course-lessons-done + "/" + root.selected-course-line-total
-                            + " · Practiced " + root.selected-course-practiced + "/" + root.selected-course-line-total;
+                            + " · Practiced " + root.selected-course-practiced + "/" + root.selected-course-line-total
+                            + (root.selected-course-review-due > 0 ? " · " + root.selected-course-review-due + " due" : "");
                         color: #e4e4e7;
                         font-size: 11px;
                         font-weight: 600;
@@ -648,14 +649,48 @@ export component RepertoirePage inherits HorizontalLayout {
                 font-size: 11px;
                 overflow: elide;
             }
-            if (root.drill-mode == "drill" && root.selected-course-drillable > 0 && root.drill-queue-label == "" && root.selected-course-id != "") : HorizontalLayout {
+            if (root.drill-mode == "drill" && root.selected-course-drillable > 0 && root.selected-course-id != "") : HorizontalLayout {
+                height: 28px;
+                spacing: 10px;
                 alignment: start;
-                ActionButton {
+                if (root.drill-queue-label == "") : ActionButton {
                     icon: @image-url("icons/play.svg");
                     label: "Start Drill";
                     variant: "primary";
                     button-height: 28px;
                     clicked => { root.start-course-drill(); }
+                }
+                // Order switch: Shuffle | Weak spots (N)
+                Rectangle {
+                    width: 236px;
+                    height: 28px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: #3f3f46;
+                    background: #27272a;
+                    clip: true;
+                    HorizontalLayout {
+                        for o in ["shuffle", "weak"] : Rectangle {
+                            private property <bool> sel: root.drill-order == o;
+                            private property <bool> ok: o == "shuffle" || root.selected-course-weak > 0;
+                            horizontal-stretch: 1;
+                            background: self.sel ? #6d28d9 : (order-area.has-hover && self.ok) ? #323238 : #27272a;
+                            opacity: self.ok ? 1.0 : 0.4;
+                            order-area := TouchArea {
+                                enabled: parent.ok;
+                                mouse-cursor: parent.ok ? MouseCursor.pointer : MouseCursor.default;
+                                clicked => { root.drill-order = o; }
+                            }
+                            Text {
+                                text: o == "shuffle" ? "Shuffle" : "Weak spots (" + root.selected-course-weak + ")";
+                                color: #ffffff;
+                                font-size: 12px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -820,6 +855,12 @@ export component RepertoirePage inherits HorizontalLayout {
                             font-size: 14px;
                             font-weight: 700;
                             wrap: word-wrap;
+                            overflow: elide;
+                        }
+                        if (root.drill-next-review != "") : Text {
+                            text: root.drill-next-review;
+                            color: #d4d4d8;
+                            font-size: 11px;
                             overflow: elide;
                         }
                         if (root.drill-complete-kind == "drill-done") : Text {
@@ -1065,6 +1106,15 @@ export component RepertoirePage inherits HorizontalLayout {
                 variant: "primary";
                 clicked => { root.start-drill(); }
             }
+        }
+
+        Text {
+            max-width: root.board-col-max-width;
+            height: 14px;
+            text: "Space start/next · H hint · R restart · N next · F flip · 1 2 3 modes";
+            color: #71717a;
+            font-size: 10.5px;
+            overflow: elide;
         }
     }
 }
