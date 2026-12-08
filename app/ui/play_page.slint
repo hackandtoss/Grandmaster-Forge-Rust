@@ -1,6 +1,6 @@
-import { Button, ScrollView, LineEdit, Slider } from "std-widgets.slint";
+import { ScrollView, LineEdit, Slider } from "std-widgets.slint";
 import { ChessBoard } from "board.slint";
-import { IconButton, CoachAvatar, CapturedPiecesStrip } from "widgets.slint";
+import { ActionButton, CoachAvatar, CapturedPiecesStrip } from "widgets.slint";
 import { CourseTargetEntry, BotPersonaEntry } from "structs.slint";
 
 // PlayPage: Character Persona Picker + Custom Engine (Focused Prep, Human Elo, Spar Weak)
@@ -1242,42 +1242,47 @@ export component PlayPage inherits HorizontalLayout {
             // Action Buttons
             HorizontalLayout {
                 spacing: 8px;
-                Button {
-                    text: "New Game";
-                    primary: true;
+                ActionButton {
+                    has-icon: false;
+                    label: "New Game";
+                    variant: "primary";
                     horizontal-stretch: 2;
                     clicked => {
                         root.play-new-game(root.play-color, root.play-elo);
                     }
                 }
-                IconButton {
+                ActionButton {
                     icon: @image-url("icons/flip.svg");
                     label: "Flip";
+                    variant: "ghost";
                     clicked => { root.play-board-flipped = !root.play-board-flipped; }
                 }
             }
             if (root.play-active) : HorizontalLayout {
                 spacing: 8px;
-                if (root.hints-enabled) : IconButton {
+                if (root.hints-enabled) : ActionButton {
                     horizontal-stretch: 1;
                     icon: @image-url("icons/hint.svg");
-                    accent: true;
                     label: root.play-hint-level == 0 ? "Hint 1/2"
                         : root.play-hint-level == 1 ? "Hint 2/2"
                         : "Shown";
+                    variant: "primary";
                     enabled: !root.play-thinking;
                     clicked => { root.play-request-hint(); }
                 }
-                IconButton {
+                ActionButton {
                     horizontal-stretch: 1;
                     icon: @image-url("icons/retry.svg");
                     label: "Takeback";
+                    variant: "secondary";
                     enabled: root.play-can-takeback && !root.play-thinking;
                     clicked => { root.play-takeback(); }
                 }
             }
-            if (root.play-active) : Button {
-                text: "Resign";
+            if (root.play-active) : ActionButton {
+                icon: @image-url("icons/close.svg");
+                label: "Resign";
+                variant: "warning";
                 clicked => { root.play-resign(); }
             }
             if (root.play-coach-note != "") : Rectangle {
@@ -1331,8 +1336,10 @@ export component PlayPage inherits HorizontalLayout {
                 font-size: 12px;
                 wrap: word-wrap;
             }
-            if (!root.play-active && root.play-can-review) : Button {
-                text: "Review This Game";
+            if (!root.play-active && root.play-can-review) : ActionButton {
+                has-icon: false;
+                label: "Review This Game";
+                variant: "primary";
                 clicked => { root.play-review-game(); }
             }
         }

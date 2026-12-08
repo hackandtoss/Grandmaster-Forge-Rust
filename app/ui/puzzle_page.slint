@@ -1,6 +1,6 @@
-import { Button, ScrollView } from "std-widgets.slint";
+import { ScrollView } from "std-widgets.slint";
 import { ChessBoard } from "board.slint";
-import { IconButton } from "widgets.slint";
+import { ActionButton } from "widgets.slint";
 
 // PuzzlePage: extracted from the original single-file UI.
 export component PuzzlePage inherits HorizontalLayout {
@@ -78,25 +78,32 @@ export component PuzzlePage inherits HorizontalLayout {
                 font-size: 12px;
                 wrap: word-wrap;
             }
-            Button {
-                text: root.puzzle-active ? "Skip / New Puzzle" : "New Puzzle";
+            ActionButton {
+                icon: @image-url("icons/retry.svg");
+                label: root.puzzle-active ? "Skip / New Puzzle" : "New Puzzle";
+                variant: "primary";
                 clicked => { root.load-puzzle(); }
             }
-            IconButton {
+            ActionButton {
                 icon: @image-url("icons/flip.svg");
                 label: "Flip Board";
+                variant: "ghost";
                 clicked => { root.puzzle-board-flipped = !root.puzzle-board-flipped; }
             }
             Text { text: root.puzzle-meta; color: #a78bfa; font-size: 13px; wrap: word-wrap; }
             Text { text: root.puzzle-progress; color: #a1a1aa; font-size: 12px; }
             Text { text: root.puzzle-status; color: #e4e4e7; font-size: 13px; wrap: word-wrap; }
-            if (root.puzzle-active) : Button {
-                text: "Show Solution";
+            if (root.puzzle-active) : ActionButton {
+                icon: @image-url("icons/key_move.svg");
+                label: "Show Solution";
+                variant: "secondary";
                 clicked => { root.puzzle-show-solution(); }
             }
             Text { text: root.puzzle-solution-text; color: #fbbf24; font-size: 13px; wrap: word-wrap; }
-            Button {
-                text: "Fetch Puzzles from Lichess";
+            ActionButton {
+                has-icon: false;
+                label: "Fetch Puzzles from Lichess";
+                variant: "secondary";
                 clicked => { root.fetch-lichess-puzzles(); }
             }
             Text { text: root.puzzle-fetch-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
