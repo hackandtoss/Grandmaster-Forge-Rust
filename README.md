@@ -255,6 +255,10 @@ powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 
 Builds the release app and installs it for the current user in `%LOCALAPPDATA%\Programs\Grandmaster Forge`. The installer copies `.env` (so `FORGE_DB` keeps pointing at your database) and the `engines/` folder (Lc0 + Maia; use `-EnginesFrom <dir>` if they live elsewhere), then adds **Grandmaster Forge** to the Start menu and the desktop. Run it again after pulling updates; `-NoBuild` reuses the last build, and `-Uninstall` removes the app and shortcuts but leaves the database alone. The app icon lives in `app/assets/` (`forge.ico` is embedded in the .exe, `app_icon.png` is the window icon).
 
+**Updates.** The exe records the commit and source folder it was built from. Settings → **Updates** shows the version and checks GitHub's `main` (also quietly shortly after startup; a sidebar chip appears when there is something new). **Update now** opens a window that waits for the app to close, fast-forwards `main` in the source folder, rebuilds, reinstalls and relaunches; it refuses to pull if the folder is on another branch or has uncommitted changes, and leaves the installed app untouched if anything fails. The Start menu entry **Update Grandmaster Forge** does the same, and `scripts\update.ps1 -NoPull` reinstalls whatever is checked out.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for what to build next.
+
 ---
 
 ## Environment
