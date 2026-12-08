@@ -128,6 +128,25 @@ impl Drop for BusyGuard {
     }
 }
 
+/// Pre-move snapshot kept while the drill shows an off-repertoire move, so "Try Again" can
+/// put the piece back. Held in a module static (not `AppState`) so the drill extras stay
+/// inside this controller's files.
+pub(crate) struct DrillWrongRestore {
+    pub(crate) chess: Chess,
+    pub(crate) last_from: i32,
+    pub(crate) last_to: i32,
+}
+
+pub(crate) static DRILL_WRONG_RESTORE: Mutex<Option<DrillWrongRestore>> = Mutex::new(None);
+
+/// Generation counter for background drill evals; stale results are dropped.
+pub(crate) static DRILL_EVAL_GEN: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
+/// Lazily started Stockfish used only for the drill eval bar.
+pub(crate) static DRILL_EVAL_ENGINE: Mutex<Option<engine_controller::StockfishEngine>> =
+    Mutex::new(None);
+
 pub(crate) struct GameAnalysisGuard {
     pub(crate) set: Arc<Mutex<std::collections::HashSet<String>>>,
     pub(crate) game_id: String,
