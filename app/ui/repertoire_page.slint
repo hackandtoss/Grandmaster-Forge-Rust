@@ -903,29 +903,35 @@ export component RepertoirePage inherits HorizontalLayout {
             }
         }
 
-        // Progress strip (width = board): one segment per ply. Space is always reserved.
-        HorizontalLayout {
+        // Progress strip: one segment per ply, drawn exactly over the board's
+        // width (the board shrinks when the window is short). The row has a
+        // fixed height; the bar is positioned from the board, not laid out,
+        // so reading the board's size here can't feed back into the layout.
+        Rectangle {
             max-width: root.board-col-max-width;
-            padding-left: root.show-eval-bar ? 26px : 0px;
-            VerticalLayout {
-                max-width: max(280px, root.board-max-size);
-                horizontal-stretch: 1;
-                spacing: 3px;
-                HorizontalLayout {
-                    height: 8px;
-                    spacing: 2px;
-                    for mark in root.drill-ply-marks: Rectangle {
-                        horizontal-stretch: 1;
-                        border-radius: 2px;
-                        background: mark == 1 ? #22c55e : mark == 2 ? #f59e0b : mark == 3 ? #52525b : mark == 4 ? #8b5cf6 : #3f3f46;
+            height: 25px;
+            Rectangle {
+                x: drill-board.x + drill-board.board-x;
+                width: drill-board.rendered-size;
+                height: parent.height;
+                VerticalLayout {
+                    spacing: 3px;
+                    HorizontalLayout {
+                        height: 8px;
+                        spacing: 2px;
+                        for mark in root.drill-ply-marks: Rectangle {
+                            horizontal-stretch: 1;
+                            border-radius: 2px;
+                            background: mark == 1 ? #22c55e : mark == 2 ? #f59e0b : mark == 3 ? #52525b : mark == 4 ? #8b5cf6 : #3f3f46;
+                        }
                     }
-                }
-                Text {
-                    height: 14px;
-                    text: root.line-loaded ? root.drill-progress-label : "";
-                    color: #a1a1aa;
-                    font-size: 11px;
-                    overflow: elide;
+                    Text {
+                        height: 14px;
+                        text: root.line-loaded ? root.drill-progress-label : "";
+                        color: #a1a1aa;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
                 }
             }
         }

@@ -40,6 +40,8 @@ export component ChessBoard inherits Rectangle {
     in property <length> max-board-size: 480px;
     in property <bool> align-left: false;
     out property <length> rendered-size: root.board-size;
+    // Left edge of the drawn board inside this element (it centres unless align-left).
+    out property <length> board-x: root.align-left ? 0px : (root.width - root.board-size) / 2;
     callback square-clicked(int);
     callback promotion-selected(string);
 
