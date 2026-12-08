@@ -504,3 +504,74 @@ export component CapturedPiecesStrip inherits HorizontalLayout {
         }
     }
 }
+
+// Reusable action button: icon + label with primary / secondary / warning / ghost variants.
+export component ActionButton inherits Rectangle {
+    in property <image> icon;
+    in property <bool> has-icon: true;
+    in property <string> label: "";
+    in property <string> variant: "secondary"; // primary | secondary | warning | ghost
+    in property <bool> enabled: true;
+    in property <length> button-height: 34px;
+    callback clicked;
+
+    private property <bool> is-primary: root.variant == "primary";
+    private property <bool> is-warning: root.variant == "warning";
+    private property <bool> is-ghost: root.variant == "ghost";
+    private property <color> fg: root.is-primary ? #ffffff
+        : root.is-warning ? #fbbf24
+        : root.is-ghost ? (area.has-hover ? #e4e4e7 : #a1a1aa)
+        : #e4e4e7;
+
+    height: root.button-height;
+    horizontal-stretch: 0;
+    min-width: root.label == "" ? root.button-height : 44px;
+    preferred-width: lay.preferred-width;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.is-primary ? (area.has-hover ? #a78bfa : #8b5cf6)
+        : root.is-warning ? (area.has-hover ? #fbbf24 : #f59e0bcc)
+        : root.is-ghost ? (area.has-hover ? #3f3f46 : #00000000)
+        : (area.has-hover ? #52525b : #3f3f46);
+    background: root.is-primary ? (area.pressed ? #5b21b6 : area.has-hover ? #7c3aed : #6d28d9)
+        : root.is-warning ? (area.pressed ? #f59e0b55 : area.has-hover ? #f59e0b33 : #f59e0b22)
+        : root.is-ghost ? (area.pressed ? #3f3f46 : area.has-hover ? #27272a : #00000000)
+        : (area.pressed ? #3f3f46 : area.has-hover ? #323238 : #27272a);
+    opacity: root.enabled ? 1.0 : 0.4;
+    animate background { duration: 100ms; }
+    animate border-color { duration: 100ms; }
+
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+
+    lay := HorizontalLayout {
+        padding-left: root.label == "" ? 0px : 12px;
+        padding-right: root.label == "" ? 0px : 14px;
+        spacing: 7px;
+        alignment: center;
+
+        if (root.has-icon) : VerticalLayout {
+            width: 16px;
+            alignment: center;
+            Image {
+                width: 16px;
+                height: 16px;
+                source: root.icon;
+                image-fit: contain;
+                colorize: root.fg;
+            }
+        }
+
+        if (root.label != "") : Text {
+            text: root.label;
+            color: root.fg;
+            font-size: 12px;
+            font-weight: 700;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
