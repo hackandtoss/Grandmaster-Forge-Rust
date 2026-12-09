@@ -2,8 +2,8 @@ pub mod own_puzzles;
 pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
 pub mod drills;
 pub use drills::{DrillBest, DrillRun};
-mod line_extras;
 pub mod curation;
+mod line_extras;
 
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
