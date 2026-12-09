@@ -689,26 +689,6 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
 
-            if (root.show-review-arrows && root.review-arrow-caption != "") : HorizontalLayout {
-                spacing: 6px;
-                alignment: start;
-                Rectangle {
-                    width: 10px;
-                    height: 10px;
-                    y: 3px;
-                    border-radius: 2px;
-                    background: #22c55e;
-                }
-                Text {
-                    text: root.review-arrow-caption;
-                    color: #86efac;
-                    font-size: 11px;
-                    font-weight: 600;
-                    wrap: word-wrap;
-                    horizontal-stretch: 1;
-                }
-            }
-
             // Continuous Chess.com-Style Evaluation Area & Line Graph (full-width, key-move icons + hover tooltip)
             if (root.selected-game-eval-area != "") : graph-wrap := Rectangle {
                 height: 54px;
@@ -1079,6 +1059,39 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
 
+            // Everything that changes from move to move (arrow caption, retry status,
+            // coach notes, hints, live lines) scrolls in this panel. Its size never
+            // depends on what is in it, so the board keeps its size as you step
+            // through the game; only resizing the window changes it.
+            review-details := ScrollView {
+                min-height: 140px;
+                preferred-height: 240px;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    width: review-details.visible-width;
+                    spacing: 8px;
+                    alignment: start;
+
+            if (root.show-review-arrows && root.review-arrow-caption != "") : HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    y: 3px;
+                    border-radius: 2px;
+                    background: #22c55e;
+                }
+                Text {
+                    text: root.review-arrow-caption;
+                    color: #86efac;
+                    font-size: 11px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+
             if (root.retry-mistake-status != "") : Rectangle {
                 background: root.retry-mistake-wrong-attempt ? #2c1a1d : #27272a;
                 border-radius: 6px;
@@ -1398,6 +1411,8 @@ export component ReviewPage inherits HorizontalLayout {
                 enabled <=> root.review-explore-enabled;
                 toggled(on) => { root.review-explore-toggled(on); }
                 line-clicked(uci) => { root.live-line-clicked(uci); }
+            }
+                }
             }
         }
 

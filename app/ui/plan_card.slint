@@ -1,3 +1,4 @@
+import { Spinner } from "std-widgets.slint";
 import { ActionButton } from "widgets.slint";
 
 // Dashboard "Today's plan" card. plan_ctrl.rs fills PlanBridge and handles Start.
@@ -18,6 +19,8 @@ export global PlanBridge {
     in property <string> summary: "";
     in property <bool> all-done: false;
     in-out property <int> minutes: 20;
+    // True while the plan is being rebuilt on a worker thread.
+    in property <bool> busy: false;
     callback refresh();
     callback start(string, string);
     callback set-minutes(int);
@@ -74,7 +77,20 @@ export component PlanCard inherits Rectangle {
         HorizontalLayout {
             spacing: 8px;
             Text { text: "TODAY'S PLAN"; color: #38bdf8; font-size: 10px; font-weight: 800; vertical-alignment: center; }
-            Text { text: PlanBridge.header; color: #94a3b8; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            if (PlanBridge.busy) : Spinner {
+                indeterminate: true;
+                width: 14px;
+                height: 14px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                text: PlanBridge.busy ? "Updating your plan…" : PlanBridge.header;
+                color: PlanBridge.busy ? #facc15 : #94a3b8;
+                font-size: 11px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
             LengthChip { label: "10m"; active: PlanBridge.minutes == 10; clicked => { PlanBridge.set-minutes(10); } }
             LengthChip { label: "20m"; active: PlanBridge.minutes == 20; clicked => { PlanBridge.set-minutes(20); } }
             LengthChip { label: "40m"; active: PlanBridge.minutes == 40; clicked => { PlanBridge.set-minutes(40); } }
@@ -90,6 +106,8 @@ export component PlanCard inherits Rectangle {
 
         for step in PlanBridge.steps: Rectangle {
             height: 30px;
+            opacity: PlanBridge.busy ? 0.4 : 1.0;
+            animate opacity { duration: 150ms; }
             HorizontalLayout {
                 spacing: 10px;
                 Rectangle {

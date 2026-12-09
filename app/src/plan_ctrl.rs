@@ -20,15 +20,47 @@ pub(crate) struct PlanView {
     pub minutes: u32,
 }
 
+/// Due-line count and stored puzzle themes: the slow inputs (they scan the whole
+/// repertoire and puzzle tables).
+type SlowInputs = (u32, Vec<(String, u32)>);
+
+/// The slow inputs, kept for the rest of the day so changing the plan length is
+/// instant. The plan itself is built once a day, so day-old counts are what it uses.
+static SLOW_INPUTS: std::sync::Mutex<Option<(String, SlowInputs)>> = std::sync::Mutex::new(None);
+
+fn slow_inputs(db: &SqliteStore, today: &str) -> SlowInputs {
+    let compute = || {
+        let due_lines = db
+            .count_review_due_lines(None, today, 50)
+            .map(|n| n as u32)
+            .unwrap_or(0);
+        let stored = db
+            .puzzle_theme_groups()
+            .map(|g| {
+                forge_core::puzzle_themes::theme_counts_weighted(
+                    g.iter().map(|(t, n)| (t.as_str(), *n)),
+                )
+            })
+            .unwrap_or_default();
+        (due_lines, stored)
+    };
+    if cfg!(test) {
+        return compute();
+    }
+    let day = today.get(..10).unwrap_or(today).to_string();
+    let mut cache = SLOW_INPUTS.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((d, v)) = cache.as_ref() {
+        if *d == day {
+            return v.clone();
+        }
+    }
+    let v = compute();
+    *cache = Some((day, v.clone()));
+    v
+}
+
 fn gather_inputs(db: &SqliteStore, today: &str, minutes: u32, motif: Option<&str>) -> PlanInputs {
-    let due_lines = db
-        .get_smart_session_lines(None, "review_due", today, 50)
-        .map(|v| v.len() as u32)
-        .unwrap_or(0);
-    let stored = db
-        .get_all_puzzles()
-        .map(|all| forge_core::puzzle_themes::theme_counts(all.iter().map(|p| p.theme.as_str())))
-        .unwrap_or_default();
+    let (due_lines, stored) = slow_inputs(db, today);
     let attempts = db.puzzle_attempt_themes().unwrap_or_default();
     let weak_theme = plan::weakest_theme(&attempts, &stored, motif);
     let drills: Vec<(String, String)> = forge_core::endgame::builtin_endgame_drills()
@@ -174,16 +206,36 @@ fn apply(app: &AppWindow, v: &PlanView) {
     b.set_minutes(v.minutes as i32);
 }
 
+/// Bumped by every refresh; only the newest one updates the card.
+static REFRESH_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Rebuild the card on a worker thread (saving a new plan length first, if given).
+/// The card shows a busy state until the newest refresh lands.
 fn spawn_refresh(
     app: &AppWindow,
     ctx_state: &std::sync::Arc<std::sync::Mutex<AppState>>,
     db_path: &str,
+    new_minutes: Option<u32>,
 ) {
-    let motif = lock_state(ctx_state).top_weakness_motif.clone();
+    use std::sync::atomic::Ordering;
+    let gen = REFRESH_GEN.fetch_add(1, Ordering::SeqCst) + 1;
+    app.global::<PlanBridge>().set_busy(true);
+    // Don't block the UI thread on the shared state: if another task holds it,
+    // reuse the motif from the last refresh.
+    static LAST_MOTIF: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+    let mut last = LAST_MOTIF.lock().unwrap_or_else(|e| e.into_inner());
+    if let Ok(st) = ctx_state.try_lock() {
+        *last = st.top_weakness_motif.clone();
+    }
+    let motif = last.clone();
+    drop(last);
     let weak = app.as_weak();
     let db_path = db_path.to_string();
     std::thread::spawn(move || {
         let res = crate::util::open_thread_db(&db_path).and_then(|mut db| {
+            if let Some(m) = new_minutes {
+                db.set_setting(plan::SETTING_PLAN_MINUTES, &m.to_string())?;
+            }
             evaluate(
                 &mut db,
                 &forge_core::tree::local_now_str(),
@@ -195,6 +247,10 @@ fn spawn_refresh(
             let Some(app) = weak.upgrade() else {
                 return;
             };
+            if REFRESH_GEN.load(Ordering::SeqCst) != gen {
+                return; // a newer refresh is on its way
+            }
+            app.global::<PlanBridge>().set_busy(false);
             match res {
                 Ok(v) => apply(&app, &v),
                 Err(e) => eprintln!("plan: {e}"),
@@ -211,7 +267,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         let db_path = ctx.db_path.clone();
         bridge.on_refresh(move || {
             if let Some(app) = weak.upgrade() {
-                spawn_refresh(&app, &state, &db_path);
+                spawn_refresh(&app, &state, &db_path, None);
             }
         });
     }
@@ -224,13 +280,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             let m = plan::normalize_minutes(m.max(0) as u32);
-            if let Err(e) = lock_state(&state)
-                .db
-                .set_setting(plan::SETTING_PLAN_MINUTES, &m.to_string())
-            {
-                eprintln!("plan: could not save length: {e}");
-            }
-            spawn_refresh(&app, &state, &db_path);
+            // Highlight the chosen length at once; the plan follows when rebuilt.
+            app.global::<PlanBridge>().set_minutes(m as i32);
+            spawn_refresh(&app, &state, &db_path, Some(m));
         });
     }
     {

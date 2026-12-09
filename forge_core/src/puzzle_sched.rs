@@ -6,7 +6,7 @@
 //! historical puzzle events, so old and new history replay together).
 
 use crate::fsrs::{self, CardState, Rating};
-use crate::puzzle_themes::{has_theme, level_target, rated_update, theme_counts};
+use crate::puzzle_themes::{has_theme, level_target, rated_update};
 use crate::service::{
     side_to_move_label, uuid_now, ForgeService, PuzzleAttemptResult, PuzzleSchedulingStats,
     PuzzleView, ScheduledPuzzle,
@@ -364,8 +364,10 @@ impl ForgeService {
 
     /// Stored puzzles per theme key, most common first.
     pub fn puzzle_theme_counts(&self) -> Result<Vec<(String, u32)>, String> {
-        let all = self.db.get_all_puzzles()?;
-        Ok(theme_counts(all.iter().map(|p| p.theme.as_str())))
+        let groups = self.db.puzzle_theme_groups()?;
+        Ok(crate::puzzle_themes::theme_counts_weighted(
+            groups.iter().map(|(t, n)| (t.as_str(), *n)),
+        ))
     }
 
     pub fn puzzle_stats(&self) -> Result<PuzzleSchedulingStats, String> {

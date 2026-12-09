@@ -3522,6 +3522,73 @@ impl SqliteStore {
         Ok(out)
     }
 
+    /// How many lines `get_smart_session_lines(course_id, "review_due", today, limit)`
+    /// returns. Classifies lines in SQL, so it never loads the whole repertoire
+    /// (hundreds of thousands of rows with long line ids) into memory.
+    pub fn count_review_due_lines(
+        &self,
+        course_id: Option<&str>,
+        today: &str,
+        limit: usize,
+    ) -> Result<usize, String> {
+        let weak: Vec<String> = self
+            .weak_move_ids()?
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect();
+        let weak_list = if weak.is_empty() {
+            "NULL".to_string()
+        } else {
+            weak.join(",")
+        };
+        let sql = format!(
+            "SELECT line_id FROM (
+                SELECT clm.line_id,
+                       SUM(rq) AS required,
+                       SUM(rq AND (reps > 0 OR due <> '')) AS attempted,
+                       SUM(rq AND reps > 0) AS passed,
+                       MAX(rq AND (due = '' OR due <= ?1)) AS is_due,
+                       MAX(rq AND mid IN ({weak_list})) AS weak
+                FROM (
+                    SELECT clm.line_id, m.id AS mid,
+                           (clm.is_required = 1 AND m.is_my_move = 1) AS rq,
+                           COALESCE(m.srs_reps, 0) AS reps,
+                           COALESCE(m.srs_due_date, '') AS due
+                    FROM course_line_moves clm
+                    JOIN repertoire_moves m ON m.id = clm.move_id
+                    JOIN course_lines cl ON cl.id = clm.line_id
+                    JOIN course_chapters cc ON cc.id = cl.chapter_id
+                    WHERE ?2 IS NULL OR cc.course_id = ?2
+                ) clm
+                GROUP BY clm.line_id
+             )
+             WHERE required > 0 AND attempted > 0
+               AND (weak OR (passed >= required AND is_due))"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut ids: std::collections::HashSet<String> = stmt
+            .query_map(rusqlite::params![today, course_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
+        ids.extend(self.due_review_line_ids(course_id, today)?);
+        Ok(ids.len().min(limit))
+    }
+
+    /// Stored puzzles grouped by their theme string: (themes csv, count).
+    pub fn puzzle_theme_groups(&self) -> Result<Vec<(String, u32)>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT theme, COUNT(*) FROM puzzles GROUP BY theme")
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
+    }
+
     pub fn insert_review_event(&mut self, event: &ReviewEventRecord) -> Result<(), String> {
         self.conn
             .execute(
@@ -4326,6 +4393,15 @@ mod tests {
                 .get_smart_session_lines(Some("course"), "review_due", "2026-01-05", 5)
                 .unwrap()[0],
             "line"
+        );
+        assert_eq!(
+            store
+                .count_review_due_lines(Some("course"), "2026-01-05", 5)
+                .unwrap(),
+            store
+                .get_smart_session_lines(Some("course"), "review_due", "2026-01-05", 5)
+                .unwrap()
+                .len()
         );
         let p = store
             .schedule_line_review("line", true, "2026-01-05")
@@ -5346,6 +5422,20 @@ mod tests {
             .get_smart_session_lines(Some("c_open"), "review_due", "2026-07-10", 10)
             .unwrap();
         assert_eq!(review, vec!["l_weak".to_string(), "l_due".to_string()]);
+        for limit in [1, 10] {
+            assert_eq!(
+                store
+                    .count_review_due_lines(Some("c_open"), "2026-07-10", limit)
+                    .unwrap(),
+                limit.min(2)
+            );
+        }
+        assert_eq!(
+            store
+                .count_review_due_lines(None, "2026-07-10", 10)
+                .unwrap(),
+            2
+        );
 
         let learn = store
             .get_smart_session_lines(Some("c_open"), "learn_new", "2026-07-10", 10)

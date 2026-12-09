@@ -192,15 +192,22 @@ pub fn lichess_difficulty(level_key: &str) -> &'static str {
 
 /// Count of stored puzzles per theme key, most common first (ties by name).
 pub fn theme_counts<'a>(themes: impl IntoIterator<Item = &'a str>) -> Vec<(String, u32)> {
+    theme_counts_weighted(themes.into_iter().map(|t| (t, 1)))
+}
+
+/// [`theme_counts`] over (themes csv, how many puzzles have exactly that csv).
+pub fn theme_counts_weighted<'a>(
+    themes: impl IntoIterator<Item = (&'a str, u32)>,
+) -> Vec<(String, u32)> {
     let mut counts: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
-    for csv in themes {
+    for (csv, n) in themes {
         for t in csv.split(',').map(str::trim).filter(|t| !t.is_empty()) {
             // Fold case variants onto the catalogue key.
             let key = THEMES
                 .iter()
                 .find(|(k, _, _)| k.eq_ignore_ascii_case(t))
                 .map_or_else(|| t.to_string(), |(k, _, _)| (*k).to_string());
-            *counts.entry(key).or_default() += 1;
+            *counts.entry(key).or_default() += n;
         }
     }
     let mut out: Vec<(String, u32)> = counts.into_iter().collect();
