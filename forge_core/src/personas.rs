@@ -94,20 +94,34 @@ impl BotPersona {
 
 const TOBY_WAYWARD_LINES: &[&[&str]] = &[
     // White (5): Wayward Queen mainline, Wayward vs g6, Scholar's Mate, Napoleon Attack, basic Italian
-    &["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6",
+    ],
     &["e2e4", "e7e5", "d1h5", "g7g6", "h5e5", "d8e7", "e5h8"],
-    &["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g7g6", "h5f3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g7g6", "h5f3", "g8f6",
+    ],
     &["e2e4", "e7e5", "d1f3", "b8c6", "f1c4", "g8f6", "g1e2"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "g8f6",
+    ],
     // Black (3): Early queen sortie 2...Qf6, Damiano-style beginner slip, symmetrical d4 reply
-    &["e2e4", "e7e5", "g1f3", "d8f6", "f1c4", "f8c5", "b1c3", "g8e7"],
-    &["e2e4", "e7e5", "g1f3", "f7f6", "f3e5", "d8e7", "e5f3", "d7d5"],
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "g1f3", "f8e7"],
+    &[
+        "e2e4", "e7e5", "g1f3", "d8f6", "f1c4", "f8c5", "b1c3", "g8e7",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "f7f6", "f3e5", "d8e7", "e5f3", "d7d5",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "g1f3", "f8e7",
+    ],
 ];
 
 const PIP_LINES: &[&[&str]] = &[
     // White (5): Wayward Queen, Scholar's Mate / early Qf3, Napoleon Attack, Fried Liver, basic London
-    &["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6",
+    ],
     &["e2e4", "e7e5", "f1c4", "g8f6", "d1f3", "b8c6", "g1e2"],
     &["e2e4", "e7e5", "d1f3", "b8c6", "f1c4", "g8f6", "c2c3"],
     &[
@@ -116,26 +130,46 @@ const PIP_LINES: &[&[&str]] = &[
     ],
     &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3"],
     // Black (4): Damiano-style mistake, copycat Italian, Englund Gambit, passive d4 reply
-    &["e2e4", "e7e5", "g1f3", "f7f6", "f3e5", "d8e7", "e5f3", "d7d5"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "d7d6"],
-    &["d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4"],
-    &["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "f7f6", "f3e5", "d8e7", "e5f3", "d7d5",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "d7d6",
+    ],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6",
+    ],
 ];
 
 const GRETA_SCHOLAR_LINES: &[&[&str]] = &[
     // White (5): Scholar's Mate vs Bc5, Scholar's Mate vs Nc6, Wayward Queen, Fried Liver, Early Qf3
-    &["e2e4", "e7e5", "f1c4", "f8c5", "d1h5", "d8e7", "g1f3", "g8f6"],
-    &["e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g7g6", "h5f3", "g8f6"],
-    &["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "f1c4", "f8c5", "d1h5", "d8e7", "g1f3", "g8f6",
+    ],
+    &[
+        "e2e4", "e7e5", "f1c4", "b8c6", "d1h5", "g7g6", "h5f3", "g8f6",
+    ],
+    &[
+        "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6",
+    ],
     &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5", "g5f7",
         "e8f7", "d1f3",
     ],
     &["e2e4", "e7e5", "f1c4", "g8f6", "d1f3", "f8c5", "b1c3"],
     // Black (3): Early Queen raid 2...Qf6, Two Knights counter, London c5 counter
-    &["e2e4", "e7e5", "g1f3", "d8f6", "b1c3", "c7c6", "f1c4", "f8c5"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3", "f8c5"],
-    &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3", "b8c6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "d8f6", "b1c3", "c7c6", "f1c4", "f8c5",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3", "f8c5",
+    ],
+    &[
+        "d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3", "b8c6",
+    ],
 ];
 
 const BARNABY_LINES: &[&[&str]] = &[
@@ -144,7 +178,9 @@ const BARNABY_LINES: &[&[&str]] = &[
     &["b2b3", "e7e5", "c1b2", "b8c6", "e2e3", "g8f6", "f1b5"],
     &["f2f4", "d7d5", "g1f3", "g8f6", "e2e3", "g7g6"],
     &["b1c3", "d7d5", "e2e4", "d5d4", "c3e2", "e7e5"],
-    &["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6",
+    ],
     &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5", "g5f7",
     ],
@@ -153,7 +189,9 @@ const BARNABY_LINES: &[&[&str]] = &[
     &["e2e4", "a7a6", "d2d4", "b7b5", "g1f3", "c8b7"],
     &["e2e4", "g8f6", "e4e5", "f6d5", "d2d4", "d7d6"],
     &["d2d4", "b7b5", "e2e4", "c8b7", "f1d3", "g8f6"],
-    &["d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4"],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4",
+    ],
 ];
 
 const ZARA_ENGLUND_LINES: &[&[&str]] = &[
@@ -162,42 +200,84 @@ const ZARA_ENGLUND_LINES: &[&[&str]] = &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5", "g5f7",
         "e8f7", "d1f3",
     ],
-    &["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f1c4", "f8c5", "c2c3"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6", "d2d4"],
+    &[
+        "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f1c4", "f8c5", "c2c3",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6", "d2d4",
+    ],
     // Black (4): Englund Gambit main trap, Englund Charlick, Englund vs 3.Nc3, Blackburne-Shilling
-    &["d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4", "f4d2", "b4b2"],
-    &["d2d4", "e7e5", "d4e5", "d7d6", "e5d6", "f8d6", "g1f3", "g8f6"],
-    &["d2d4", "e7e5", "d4e5", "b8c6", "b1c3", "c6e5", "e2e4", "f8b4"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "c6d4", "f3e5", "d8g5", "e5f7", "g5g2"],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4", "f4d2", "b4b2",
+    ],
+    &[
+        "d2d4", "e7e5", "d4e5", "d7d6", "e5d6", "f8d6", "g1f3", "g8f6",
+    ],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "b1c3", "c6e5", "e2e4", "f8b4",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "c6d4", "f3e5", "d8g5", "e5f7", "g5g2",
+    ],
 ];
 
 const OTTO_ROOKIE_LINES: &[&[&str]] = &[
     // White (4): Italian Game, London System, Four Knights, rare Napoleon early Queen
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "g8f6", "e1g1"],
-    &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "e7e6", "g1f3", "f8d6", "f4g3"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1c4", "f8c5"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "g8f6", "e1g1",
+    ],
+    &[
+        "d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "e7e6", "g1f3", "f8d6", "f4g3",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1c4", "f8c5",
+    ],
     &["e2e4", "e7e5", "d1f3", "b8c6", "f1c4", "g8f6", "g1e2"],
     // Black (3): Solid Italian Defense, QGD Rookie Defense, London Mirror
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6"],
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "g1f3", "f8e7"],
-    &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c8f5", "g1f3", "e7e6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "g1f3", "f8e7",
+    ],
+    &[
+        "d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c8f5", "g1f3", "e7e6",
+    ],
 ];
 
 const CLARA_LINES: &[&[&str]] = &[
     // White (5): Italian Game, London System, Scotch Game, Fried Liver, rare Wayward Queen
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6", "d2d3"],
-    &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "e7e6", "g1f3", "f8d6"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "g8f6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6", "d2d3",
+    ],
+    &[
+        "d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "e7e6", "g1f3", "f8d6",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "g8f6",
+    ],
     &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "c6a5", "c4b5",
     ],
-    &["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g7g6", "h5f3", "g8f6",
+    ],
     // Black (4): Classical e5, QGD, London counter, Englund Gambit surprise
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6"],
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7"],
-    &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3", "b8c6"],
-    &["d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5a4", "g8f6",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7",
+    ],
+    &[
+        "d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3", "b8c6",
+    ],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4",
+    ],
 ];
 
 const VIKTOR_DANISH_LINES: &[&[&str]] = &[
@@ -211,16 +291,26 @@ const VIKTOR_DANISH_LINES: &[&[&str]] = &[
     &[
         "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "c2c3", "d4c3", "b1c3", "f8b4", "f1c4",
     ],
-    &["e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "g7g5", "f1c4", "f8g7", "d2d4"],
+    &[
+        "e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "g7g5", "f1c4", "f8g7", "d2d4",
+    ],
     // Black (2): Icelandic Gambit vs e4, Albin Countergambit vs d4
-    &["e2e4", "d7d5", "e4d5", "g8f6", "c2c4", "e7e6", "d5e6", "c8e6", "g1f3"],
-    &["d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "g1f3", "b8c6"],
+    &[
+        "e2e4", "d7d5", "e4d5", "g8f6", "c2c4", "e7e6", "d5e6", "c8e6", "g1f3",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "g1f3", "b8c6",
+    ],
 ];
 
 const ARIA_STAFFORD_LINES: &[&[&str]] = &[
     // White (2): Vienna Gambit, sharp Trompowsky
-    &["e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "e5f4", "e4e5", "f6g8", "g1f3"],
-    &["d2d4", "g8f6", "c1g5", "f6e4", "g5f4", "c7c5", "f2f3", "d8a5", "c2c3"],
+    &[
+        "e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "e5f4", "e4e5", "f6g8", "g1f3",
+    ],
+    &[
+        "d2d4", "g8f6", "c1g5", "f6e4", "g5f4", "c7c5", "f2f3", "d8a5", "c2c3",
+    ],
     // Black (4): Stafford Gambit mainline, Stafford vs 5.Nc3, Rousseau Gambit, Englund Gambit
     &[
         "e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "b8c6", "e5c6", "d7c6", "d2d3", "f8c5", "f1e2",
@@ -230,8 +320,12 @@ const ARIA_STAFFORD_LINES: &[&[&str]] = &[
         "e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "b8c6", "e5c6", "d7c6", "b1c3", "f8c5", "f1c4",
         "f6g4",
     ],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f7f5", "d2d3", "g8f6", "e1g1", "f8c5"],
-    &["d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4", "f4d2", "b4b2"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f7f5", "d2d3", "g8f6", "e1g1", "f8c5",
+    ],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4", "f4d2", "b4b2",
+    ],
 ];
 
 const BRAM_BLACKMAR_LINES: &[&[&str]] = &[
@@ -245,16 +339,26 @@ const BRAM_BLACKMAR_LINES: &[&[&str]] = &[
     &[
         "e2e4", "c7c5", "d2d4", "c5d4", "c2c3", "d4c3", "b1c3", "b8c6", "g1f3", "d7d6", "f1c4",
     ],
-    &["d2d4", "d7d5", "e2e4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7", "e4e5"],
+    &[
+        "d2d4", "d7d5", "e2e4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7", "e4e5",
+    ],
     // Black (2): Albin Countergambit vs d4, Sicilian Sveshnikov/Kalashnikov counter vs e4
-    &["d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "g1f3", "b8c6", "a2a3", "c8g4"],
-    &["e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "e7e5", "d4b5", "d7d6"],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "g1f3", "b8c6", "a2a3", "c8g4",
+    ],
+    &[
+        "e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "e7e5", "d4b5", "d7d6",
+    ],
 ];
 
 const NADIA_BENKO_LINES: &[&[&str]] = &[
     // White (2): English Wing Attack, Queen's Gambit dynamic
-    &["c2c4", "e7e5", "b1c3", "g8f6", "g2g3", "d7d5", "c4d5", "f6d5", "f1g2", "d5b6"],
-    &["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6", "e2e3"],
+    &[
+        "c2c4", "e7e5", "b1c3", "g8f6", "g2g3", "d7d5", "c4d5", "f6d5", "f1g2", "d5b6",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6", "e2e3",
+    ],
     // Black (4): Benko Gambit Accepted, Benko Half-Accepted, Crazy Budapest Gambit, Sicilian Kan
     &[
         "d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "b7b5", "c4b5", "a7a6", "b5a6", "c8a6", "b1c3",
@@ -282,17 +386,29 @@ const MARCO_LONDON_LINES: &[&[&str]] = &[
     &[
         "d2d4", "g8f6", "c1f4", "g7g6", "e2e3", "f8g7", "g1f3", "e8g8", "f1e2", "d7d6", "h2h3",
     ],
-    &["d2d4", "d7d5", "b1c3", "g8f6", "c1f4", "c7c5", "e2e3", "b8c6", "c3b5"],
-    &["d2d4", "d7d5", "b1c3", "c8f5", "c1f4", "e7e6", "f2f3", "g8f6", "g2g4"],
+    &[
+        "d2d4", "d7d5", "b1c3", "g8f6", "c1f4", "c7c5", "e2e3", "b8c6", "c3b5",
+    ],
+    &[
+        "d2d4", "d7d5", "b1c3", "c8f5", "c1f4", "e7e6", "f2f3", "g8f6", "g2g4",
+    ],
     // Black (2): Queen's Gambit Declined, Caro-Kann Classical
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7", "e2e3", "e8g8"],
-    &["e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5", "e4g3", "f5g6"],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c1g5", "f8e7", "e2e3", "e8g8",
+    ],
+    &[
+        "e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5", "e4g3", "f5g6",
+    ],
 ];
 
 const ELENA_KID_LINES: &[&[&str]] = &[
     // White (2): Grand Prix Attack vs Sicilian, King's Indian Attack
-    &["e2e4", "c7c5", "b1c3", "b8c6", "f2f4", "g7g6", "g1f3", "f8g7", "f1b5", "c6d4"],
-    &["g1f3", "d7d5", "g2g3", "g8f6", "f1g2", "e7e6", "e1g1", "f8e7", "d2d3", "e8g8"],
+    &[
+        "e2e4", "c7c5", "b1c3", "b8c6", "f2f4", "g7g6", "g1f3", "f8g7", "f1b5", "c6d4",
+    ],
+    &[
+        "g1f3", "d7d5", "g2g3", "g8f6", "f1g2", "e7e6", "e1g1", "f8e7", "d2d3", "e8g8",
+    ],
     // Black (4): KID Mar del Plata, KID vs Saemisch, The Notorious Benoni, Accelerated Dragon
     &[
         "d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6", "g1f3", "e8g8", "f1e2",
@@ -306,29 +422,55 @@ const ELENA_KID_LINES: &[&[&str]] = &[
         "d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "e7e6", "b1c3", "e6d5", "c4d5", "d7d6", "e2e4",
         "g7g6",
     ],
-    &["e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "g7g6", "b1c3", "f8g7"],
+    &[
+        "e2e4", "c7c5", "g1f3", "b8c6", "d2d4", "c5d4", "f3d4", "g7g6", "b1c3", "f8g7",
+    ],
 ];
 
 const BARON_VIENNA_LINES: &[&[&str]] = &[
     // White (4): Vienna Gambit Accepted, Vienna 3...d5, Vienna Bc4, Grand Prix vs Sicilian
-    &["e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "e5f4", "e4e5", "f6g8", "g1f3"],
-    &["e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "d7d5", "f4e5", "f6e4", "g1f3"],
-    &["e2e4", "e7e5", "b1c3", "b8c6", "f1c4", "g8f6", "d2d3", "f8c5", "f2f4"],
-    &["e2e4", "c7c5", "b1c3", "b8c6", "f2f4", "g7g6", "g1f3", "f8g7"],
+    &[
+        "e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "e5f4", "e4e5", "f6g8", "g1f3",
+    ],
+    &[
+        "e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "d7d5", "f4e5", "f6e4", "g1f3",
+    ],
+    &[
+        "e2e4", "e7e5", "b1c3", "b8c6", "f1c4", "g8f6", "d2d3", "f8c5", "f2f4",
+    ],
+    &[
+        "e2e4", "c7c5", "b1c3", "b8c6", "f2f4", "g7g6", "g1f3", "f8g7",
+    ],
     // Black (2): Vienna Counter 3...d5, King's Indian vs d4
-    &["e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "d7d5", "f4e5", "f6e4", "d1f3", "b8c6"],
-    &["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6"],
+    &[
+        "e2e4", "e7e5", "b1c3", "g8f6", "f2f4", "d7d5", "f4e5", "f6e4", "d1f3", "b8c6",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "f8g7", "e2e4", "d7d6",
+    ],
 ];
 
 const INSPECTOR_CARO_LINES: &[&[&str]] = &[
     // White (2): Solid QGD/Slav setup, Alapin Sicilian
-    &["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6"],
-    &["e2e4", "c7c5", "c2c3", "g8f6", "e4e5", "f6d5", "d2d4", "c5d4"],
+    &[
+        "d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "b1c3", "e7e6",
+    ],
+    &[
+        "e2e4", "c7c5", "c2c3", "g8f6", "e4e5", "f6d5", "d2d4", "c5d4",
+    ],
     // Black (4): Caro-Kann Advance, Classical, Tartakower, Exchange + Slav vs d4
-    &["e2e4", "c7c6", "d2d4", "d7d5", "e4e5", "c8f5", "g1f3", "e7e6", "f1e2", "c6c5"],
-    &["e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5", "e4g3", "f5g6"],
-    &["e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "g8f6", "e4f6", "e7f6"],
-    &["d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "e2e3", "c8f5"],
+    &[
+        "e2e4", "c7c6", "d2d4", "d7d5", "e4e5", "c8f5", "g1f3", "e7e6", "f1e2", "c6c5",
+    ],
+    &[
+        "e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5", "e4g3", "f5g6",
+    ],
+    &[
+        "e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "g8f6", "e4f6", "e7f6",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "c7c6", "g1f3", "g8f6", "e2e3", "c8f5",
+    ],
 ];
 
 const CHEF_FRIED_LIVER_LINES: &[&[&str]] = &[
@@ -341,49 +483,95 @@ const CHEF_FRIED_LIVER_LINES: &[&[&str]] = &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "c6a5", "c4b5",
         "c7c6",
     ],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f1c4", "f8c5", "c2c3"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f1c4", "f8c5", "c2c3",
+    ],
     // Black (3): Traxler Counterattack, Two Knights, Albin vs d4
     &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "f8c5", "g5f7", "c5f2", "e1f2",
         "f6e4",
     ],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3", "f8c5"],
-    &["d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "g1f3", "b8c6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3", "f8c5",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "g1f3", "b8c6",
+    ],
 ];
 
 const VALKYRIE_SCANDI_LINES: &[&[&str]] = &[
     // White (2): Center Game, aggressive Italian
-    &["e2e4", "e7e5", "d2d4", "e5d4", "d1d4", "b8c6", "d4e3", "g8f6"],
-    &["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6", "g1f3"],
+    &[
+        "e2e4", "e7e5", "d2d4", "e5d4", "d1d4", "b8c6", "d4e3", "g8f6",
+    ],
+    &[
+        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6", "g1f3",
+    ],
     // Black (4): Scandinavian Qa5, Scandinavian Qd6, Modern Nf6, c5 counter vs London/d4
-    &["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6", "g1f3", "c8f5"],
-    &["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5d6", "d2d4", "g8f6", "g1f3", "c7c6"],
-    &["e2e4", "d7d5", "e4d5", "g8f6", "d2d4", "f6d5", "g1f3", "c8g4"],
-    &["d2d4", "d7d5", "c1f4", "c7c5", "e2e3", "b8c6", "c2c3", "g8f6"],
+    &[
+        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6", "g1f3", "c8f5",
+    ],
+    &[
+        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5d6", "d2d4", "g8f6", "g1f3", "c7c6",
+    ],
+    &[
+        "e2e4", "d7d5", "e4d5", "g8f6", "d2d4", "f6d5", "g1f3", "c8g4",
+    ],
+    &[
+        "d2d4", "d7d5", "c1f4", "c7c5", "e2e3", "b8c6", "c2c3", "g8f6",
+    ],
 ];
 
 const DR_TROMPOWSKY_LINES: &[&[&str]] = &[
     // White (4): Trompowsky 2...Ne4, 2...e6, 2...d5, Jobava London
-    &["d2d4", "g8f6", "c1g5", "f6e4", "g5f4", "d7d5", "f2f3", "e4f6", "b1c3"],
-    &["d2d4", "g8f6", "c1g5", "e7e6", "e2e4", "h7h6", "g5f6", "d8f6", "g1f3"],
-    &["d2d4", "g8f6", "c1g5", "d7d5", "e2e3", "c7c5", "g5f6", "g7f6"],
-    &["d2d4", "d7d5", "b1c3", "g8f6", "c1f4", "c7c5", "e2e3", "b8c6", "c3b5"],
+    &[
+        "d2d4", "g8f6", "c1g5", "f6e4", "g5f4", "d7d5", "f2f3", "e4f6", "b1c3",
+    ],
+    &[
+        "d2d4", "g8f6", "c1g5", "e7e6", "e2e4", "h7h6", "g5f6", "d8f6", "g1f3",
+    ],
+    &[
+        "d2d4", "g8f6", "c1g5", "d7d5", "e2e3", "c7c5", "g5f6", "g7f6",
+    ],
+    &[
+        "d2d4", "d7d5", "b1c3", "g8f6", "c1f4", "c7c5", "e2e3", "b8c6", "c3b5",
+    ],
     // Black (2): French Winawer, Grunfeld
-    &["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "f8b4", "e4e5", "c7c5"],
-    &["d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "d7d5", "c4d5", "f6d5"],
+    &[
+        "e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "f8b4", "e4e5", "c7c5",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "g7g6", "b1c3", "d7d5", "c4d5", "f6d5",
+    ],
 ];
 
 const MERRY_AND_PIPPIN_LINES: &[&[&str]] = &[
     // White (4): Evans Gambit, King's Gambit, Fried Liver, Smith-Morra Gambit
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4", "c2c3", "b4a5", "d2d4"],
-    &["e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "g7g5", "f1c4", "g5g4", "e1g1"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5", "g5f7"],
-    &["e2e4", "c7c5", "d2d4", "c5d4", "c2c3", "d4c3", "b1c3", "b8c6", "g1f3"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "b2b4", "c5b4", "c2c3", "b4a5", "d2d4",
+    ],
+    &[
+        "e2e4", "e7e5", "f2f4", "e5f4", "g1f3", "g7g5", "f1c4", "g5g4", "e1g1",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "d7d5", "e4d5", "f6d5", "g5f7",
+    ],
+    &[
+        "e2e4", "c7c5", "d2d4", "c5d4", "c2c3", "d4c3", "b1c3", "b8c6", "g1f3",
+    ],
     // Black (4): Englund Gambit, Stafford Gambit, Budapest Gambit, Traxler Counterattack
-    &["d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4", "f4d2", "b4b2"],
-    &["e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "b8c6", "e5c6", "d7c6", "d2d3", "f8c5"],
-    &["d2d4", "g8f6", "c2c4", "e7e5", "d4e5", "f6g4", "c1f4", "b8c6", "g1f3", "f8b4"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "f8c5", "g5f7", "c5f2"],
+    &[
+        "d2d4", "e7e5", "d4e5", "b8c6", "g1f3", "d8e7", "c1f4", "e7b4", "f4d2", "b4b2",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "b8c6", "e5c6", "d7c6", "d2d3", "f8c5",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "e7e5", "d4e5", "f6g4", "c1f4", "b8c6", "g1f3", "f8b4",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5", "f8c5", "g5f7", "c5f2",
+    ],
 ];
 
 const ZORP_ALIEN_LINES: &[&[&str]] = &[
@@ -396,14 +584,22 @@ const ZORP_ALIEN_LINES: &[&[&str]] = &[
         "e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "g8f6", "e4g5", "c8f5", "f1c4",
         "e7e6",
     ],
-    &["e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "b8d7", "e4g5", "g8f6", "f1d3"],
-    &["e2e4", "c7c5", "b2b4", "c5b4", "a2a3", "d7d5", "e4d5", "d8d5"],
+    &[
+        "e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "b8d7", "e4g5", "g8f6", "f1d3",
+    ],
+    &[
+        "e2e4", "c7c5", "b2b4", "c5b4", "a2a3", "d7d5", "e4d5", "d8d5",
+    ],
     &[
         "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c4f7", "e8f7", "f3e5", "c6e5", "d1h5",
     ],
     // Black (2): Icelandic/Portuguese Gambit vs e4, Benko Gambit vs d4
-    &["e2e4", "d7d5", "e4d5", "g8f6", "c2c4", "e7e6", "d5e6", "c8e6"],
-    &["d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "b7b5", "c4b5", "a7a6"],
+    &[
+        "e2e4", "d7d5", "e4d5", "g8f6", "c2c4", "e7e6", "d5e6", "c8e6",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "b7b5", "c4b5", "a7a6",
+    ],
 ];
 
 const SGT_ICBM_LINES: &[&[&str]] = &[
@@ -416,12 +612,22 @@ const SGT_ICBM_LINES: &[&[&str]] = &[
         "e2e4", "d7d5", "g1f3", "d5e4", "f3g5", "g8f6", "d2d3", "e4d3", "f1d3", "h7h6", "g5f7",
         "e8f7", "d3g6", "f7g6", "d1d8",
     ],
-    &["g1f3", "d7d5", "e2e4", "d5e4", "f3g5", "c8f5", "b1c3", "g8f6", "d1e2", "d8d4", "e2b5"],
-    &["g1f3", "d7d5", "e2e4", "d5e4", "f3g5", "d8d5", "d2d3", "e4d3", "b1c3", "d5e5", "c1e3"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "c2c3", "d4c3", "f1c4"],
+    &[
+        "g1f3", "d7d5", "e2e4", "d5e4", "f3g5", "c8f5", "b1c3", "g8f6", "d1e2", "d8d4", "e2b5",
+    ],
+    &[
+        "g1f3", "d7d5", "e2e4", "d5e4", "f3g5", "d8d5", "d2d3", "e4d3", "b1c3", "d5e5", "c1e3",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "c2c3", "d4c3", "f1c4",
+    ],
     // Black (2): Blackburne-Shilling trap vs e4, Albin Lasker Trap vs d4
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "c6d4", "f3e5", "d8g5", "e5f7", "g5g2"],
-    &["d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "e2e3", "f8b4", "c1d2", "d4e3"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "c6d4", "f3e5", "d8g5", "e5f7", "g5g2",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e5", "d4e5", "d5d4", "e2e3", "f8b4", "c1d2", "d4e3",
+    ],
 ];
 
 const HEADLESS_HORSEMAN_LINES: &[&[&str]] = &[
@@ -438,49 +644,85 @@ const HEADLESS_HORSEMAN_LINES: &[&[&str]] = &[
         "e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f3e5", "c6e5", "d2d4", "d7d6", "d4e5",
         "d6e5", "d1d8",
     ],
-    &["e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f7", "e8f7", "d2d4"],
+    &[
+        "e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f7", "e8f7", "d2d4",
+    ],
     // Black (2): Latvian Gambit vs e4, Budapest Fajarowicz vs d4
-    &["e2e4", "e7e5", "g1f3", "f7f5", "f3e5", "d8f6", "d2d4", "d7d6"],
-    &["d2d4", "g8f6", "c2c4", "e7e5", "d4e5", "f6e4", "g1f3", "b8c6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "f7f5", "f3e5", "d8f6", "d2d4", "d7d6",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "e7e5", "d4e5", "f6e4", "g1f3", "b8c6",
+    ],
 ];
 
 const WARDEN_ROOK_LINES: &[&[&str]] = &[
     // White (2): QGD Exchange, Catalan
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c4d5", "e6d5", "c1g5", "c7c6"],
-    &["d2d4", "g8f6", "c2c4", "e7e6", "g2g3", "d7d5", "f1g2", "f8e7", "g1f3"],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c4d5", "e6d5", "c1g5", "c7c6",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "e7e6", "g2g3", "d7d5", "f1g2", "f8e7", "g1f3",
+    ],
     // Black (2): Petroff simplifying, QGD
-    &["e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f3", "f6e4", "d2d4", "d6d5"],
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "g1f3", "f8e7", "c1f4"],
+    &[
+        "e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f3", "f6e4", "d2d4", "d6d5",
+    ],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "g1f3", "f8e7", "c1f4",
+    ],
 ];
 
 const DUCHESS_PAWNS_LINES: &[&[&str]] = &[
     // White (2): English Positional, Exchange French
-    &["c2c4", "e7e5", "b1c3", "g8f6", "g1f3", "b8c6", "g2g3", "d7d5", "c4d5", "f6d5"],
-    &["e2e4", "e7e6", "d2d4", "d7d5", "e4d5", "e6d5", "g1f3", "g8f6", "f1d3", "f8d6"],
+    &[
+        "c2c4", "e7e5", "b1c3", "g8f6", "g1f3", "b8c6", "g2g3", "d7d5", "c4d5", "f6d5",
+    ],
+    &[
+        "e2e4", "e7e6", "d2d4", "d7d5", "e4d5", "e6d5", "g1f3", "g8f6", "f1d3", "f8d6",
+    ],
     // Black (2): Caro-Kann Classical, QGA Solid
     &[
         "e2e4", "c7c6", "d2d4", "d7d5", "b1c3", "d5e4", "c3e4", "c8f5", "e4g3", "f5g6", "h2h4",
         "h7h6",
     ],
-    &["d2d4", "d7d5", "c2c4", "d5c4", "g1f3", "g8f6", "e2e3", "e7e6", "f1c4", "c7c5"],
+    &[
+        "d2d4", "d7d5", "c2c4", "d5c4", "g1f3", "g8f6", "e2e3", "e7e6", "f1c4", "c7c5",
+    ],
 ];
 
 const SIR_KNIGHTS_LINES: &[&[&str]] = &[
     // White (2): Four Knights Spanish, Closed Sicilian
-    &["e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1b5", "f8b4", "e1g1", "e8g8"],
-    &["e2e4", "c7c5", "b1c3", "b8c6", "g2g3", "g7g6", "f1g2", "f8g7", "d2d3", "d7d6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1b5", "f8b4", "e1g1", "e8g8",
+    ],
+    &[
+        "e2e4", "c7c5", "b1c3", "b8c6", "g2g3", "g7g6", "f1g2", "f8g7", "d2d3", "d7d6",
+    ],
     // Black (2): Sicilian Four Knights, Nimzo-Indian
-    &["e2e4", "c7c5", "g1f3", "e7e6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "b8c6"],
-    &["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8", "g1e2"],
+    &[
+        "e2e4", "c7c5", "g1f3", "e7e6", "d2d4", "c5d4", "f3d4", "g8f6", "b1c3", "b8c6",
+    ],
+    &[
+        "d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8", "g1e2",
+    ],
 ];
 
 const SENTINEL_BACKRANK_LINES: &[&[&str]] = &[
     // White (2): Alapin Sicilian, Moscow Sicilian
-    &["e2e4", "c7c5", "c2c3", "d7d5", "e4d5", "d8d5", "d2d4", "g8f6", "g1f3", "e7e6"],
-    &["e2e4", "c7c5", "g1f3", "d7d6", "f1b5", "c8d7", "b5d7", "d8d7", "e1g1", "b8c6"],
+    &[
+        "e2e4", "c7c5", "c2c3", "d7d5", "e4d5", "d8d5", "d2d4", "g8f6", "g1f3", "e7e6",
+    ],
+    &[
+        "e2e4", "c7c5", "g1f3", "d7d6", "f1b5", "c8d7", "b5d7", "d8d7", "e1g1", "b8c6",
+    ],
     // Black (2): Tarrasch Defense, Scotch Classical
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "c7c5", "c4d5", "e6d5", "g1f3", "b8c6"],
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "f8c5", "c1e3", "d8f6"],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "c7c5", "c4d5", "e6d5", "g1f3", "b8c6",
+    ],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "f8c5", "c1e3", "d8f6",
+    ],
 ];
 
 const GM_TAL_LINES: &[&[&str]] = &[
@@ -498,7 +740,9 @@ const GM_TAL_LINES: &[&[&str]] = &[
         "d2d4", "g8f6", "c2c4", "c7c5", "d4d5", "e7e6", "b1c3", "e6d5", "c4d5", "d7d6", "e2e4",
         "g7g6",
     ],
-    &["e2e4", "c7c5", "g1f3", "e7e6", "d2d4", "c5d4", "f3d4", "a7a6", "b1c3", "d8c7"],
+    &[
+        "e2e4", "c7c5", "g1f3", "e7e6", "d2d4", "c5d4", "f3d4", "a7a6", "b1c3", "d8c7",
+    ],
 ];
 
 const GM_FISCHER_LINES: &[&[&str]] = &[
@@ -631,57 +875,89 @@ fn white_line_count(persona_id: &str) -> usize {
 
 const TOMAS_LADDER_LINES: &[&[&str]] = &[
     // White: Exchange Ruy Lopez (early trades toward rook endgames)
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5c6", "d7c6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6", "b5c6", "d7c6",
+    ],
     // White: Scotch Exchange (quick trades toward heavy-piece endings)
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "c6d4", "d1d4"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "c6d4", "d1d4",
+    ],
     // Black: Exchange French (symmetrical open e-file for rooks)
     &["e2e4", "e7e6", "d2d4", "d7d5", "e4d5", "e6d5"],
     // Black: Petroff Symmetrical (open e-file toward rook checkmates)
-    &["e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f3", "f6e4"],
+    &[
+        "e2e4", "e7e5", "g1f3", "g8f6", "f3e5", "d7d6", "e5f3", "f6e4",
+    ],
 ];
 
 const IVY_OPPOSITION_LINES: &[&[&str]] = &[
     // White: Scotch Classical (clear center toward pawn endgames)
-    &["e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "f8c5"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "d2d4", "e5d4", "f3d4", "f8c5",
+    ],
     // White: Four Knights Symmetrical (clean simplifications for king activity)
-    &["e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1b5", "f8b4"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "b1c3", "g8f6", "f1b5", "f8b4",
+    ],
     // Black: Caro-Kann Exchange (symmetrical pawn structure)
     &["e2e4", "c7c6", "d2d4", "d7d5", "e4d5", "c6d5"],
     // Black: QGD Exchange (structured pawn endgame transitions)
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c4d5", "e6d5"],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c4d5", "e6d5",
+    ],
 ];
 
 const GARETH_SKEWER_LINES: &[&[&str]] = &[
     // White: QGD Exchange (half-open c-file rook activity)
-    &["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c4d5", "e6d5"],
+    &[
+        "d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6", "c4d5", "e6d5",
+    ],
     // White: London Setup (solid structure transitioning into rook files)
-    &["d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3", "b8c6"],
+    &[
+        "d2d4", "d7d5", "c1f4", "g8f6", "e2e3", "c7c5", "c2c3", "b8c6",
+    ],
     // Black: Slav Exchange (open c-file skewers)
     &["d2d4", "d7d5", "c2c4", "c7c6", "c4d5", "c6d5"],
     // Black: Scandinavian Open Files (early central clearance for rooks)
-    &["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6"],
+    &[
+        "e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5", "d2d4", "g8f6",
+    ],
 ];
 
 const LYRA_BISHOP_LINES: &[&[&str]] = &[
     // White: Giuoco Pianissimo (preserving bishop pair on open diagonals)
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "c2c3", "g8f6",
+    ],
     // White: Catalan Long Diagonal (fianchetto bishop endgame pressure)
-    &["d2d4", "g8f6", "c2c4", "e7e6", "g2g3", "d7d5", "f1g2", "f8e7"],
+    &[
+        "d2d4", "g8f6", "c2c4", "e7e6", "g2g3", "d7d5", "f1g2", "f8e7",
+    ],
     // Black: French Steinitz (color-complex bishop maneuvering)
-    &["e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "g8f6", "e4e5", "f6d7"],
+    &[
+        "e2e4", "e7e6", "d2d4", "d7d5", "b1c3", "g8f6", "e4e5", "f6d7",
+    ],
     // Black: Nimzo-Indian (structural dark-square bishop imbalances)
-    &["d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8"],
+    &[
+        "d2d4", "g8f6", "c2c4", "e7e6", "b1c3", "f8b4", "e2e3", "e8g8",
+    ],
 ];
 
 const CEDRIC_FORK_LINES: &[&[&str]] = &[
     // White: Open Sicilian (central knight outposts)
-    &["e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6"],
+    &[
+        "e2e4", "c7c5", "g1f3", "d7d6", "d2d4", "c5d4", "f3d4", "g8f6",
+    ],
     // White: Two Knights Game (knight tactics and outpost control)
-    &["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "b1c3", "f8c5"],
+    &[
+        "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "b1c3", "f8c5",
+    ],
     // Black: Berlin Defence (queenless knight endings)
     &["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "g8f6"],
     // Black: Alekhine Defence (nimble knight jumps toward fork endings)
-    &["e2e4", "g8f6", "e4e5", "f6d5", "d2d4", "d7d6", "g1f3", "c8g4"],
+    &[
+        "e2e4", "g8f6", "e4e5", "f6d5", "d2d4", "d7d6", "g1f3", "c8g4",
+    ],
 ];
 
 const PERSONAS: &[BotPersona] = &[
@@ -1414,9 +1690,7 @@ pub fn find_persona(id: &str) -> Option<&'static BotPersona> {
     if needle.is_empty() {
         return None;
     }
-    PERSONAS
-        .iter()
-        .find(|p| p.id.eq_ignore_ascii_case(needle))
+    PERSONAS.iter().find(|p| p.id.eq_ignore_ascii_case(needle))
 }
 
 /// Normalize a `Chess` position to its 4-field FEN key (board, turn, castling, ep).
@@ -1779,22 +2053,34 @@ mod tests {
         // Viktor Danish: 1.e4 e5 2.d4 exd4 -> 3.c3 (Danish Gambit)
         let viktor = find_persona("viktor_danish").expect("viktor_danish");
         let (pos, hist) = replay_moves(&["e2e4", "e7e5", "d2d4", "e5d4"]);
-        assert_eq!(persona_book_move(viktor, &pos, &hist, 1).as_deref(), Some("c2c3"));
+        assert_eq!(
+            persona_book_move(viktor, &pos, &hist, 1).as_deref(),
+            Some("c2c3")
+        );
 
         // Aria Stafford: 1.e4 e5 2.Nf3 Nf6 3.Nxe5 -> 3...Nc6 (Stafford Gambit)
         let aria = find_persona("aria_stafford").expect("aria_stafford");
         let (pos, hist) = replay_moves(&["e2e4", "e7e5", "g1f3", "g8f6", "f3e5"]);
-        assert_eq!(persona_book_move(aria, &pos, &hist, 1).as_deref(), Some("b8c6"));
+        assert_eq!(
+            persona_book_move(aria, &pos, &hist, 1).as_deref(),
+            Some("b8c6")
+        );
 
         // Bram Blackmar: 1.d4 d5 2.e4 dxe4 3.Nc3 Nf6 -> 4.f3 (Blackmar-Diemer Gambit)
         let bram = find_persona("bram_blackmar").expect("bram_blackmar");
         let (pos, hist) = replay_moves(&["d2d4", "d7d5", "e2e4", "d5e4", "b1c3", "g8f6"]);
-        assert_eq!(persona_book_move(bram, &pos, &hist, 1).as_deref(), Some("f2f3"));
+        assert_eq!(
+            persona_book_move(bram, &pos, &hist, 1).as_deref(),
+            Some("f2f3")
+        );
 
         // Nadia Benko: 1.d4 Nf6 2.c4 c5 3.d5 -> 3...b5 (Benko Gambit)
         let nadia = find_persona("nadia_benko").expect("nadia_benko");
         let (pos, hist) = replay_moves(&["d2d4", "g8f6", "c2c4", "c7c5", "d4d5"]);
-        assert_eq!(persona_book_move(nadia, &pos, &hist, 1).as_deref(), Some("b7b5"));
+        assert_eq!(
+            persona_book_move(nadia, &pos, &hist, 1).as_deref(),
+            Some("b7b5")
+        );
 
         // Marco London: 1.d4 d5 -> 2.Bf4 or 2.Nc3 (London / Jobava London)
         let marco = find_persona("marco_london").expect("marco_london");
@@ -1805,12 +2091,18 @@ mod tests {
         // Elena KID: 1.d4 Nf6 2.c4 g6 3.Nc3 -> 3...Bg7 (King's Indian Defense)
         let elena = find_persona("elena_kid").expect("elena_kid");
         let (pos, hist) = replay_moves(&["d2d4", "g8f6", "c2c4", "g7g6", "b1c3"]);
-        assert_eq!(persona_book_move(elena, &pos, &hist, 1).as_deref(), Some("f8g7"));
+        assert_eq!(
+            persona_book_move(elena, &pos, &hist, 1).as_deref(),
+            Some("f8g7")
+        );
 
         // Zara Englund: 1.d4 -> 1...e5 (Englund Gambit)
         let zara = find_persona("zara_englund").expect("zara_englund");
         let (pos, hist) = replay_moves(&["d2d4"]);
-        assert_eq!(persona_book_move(zara, &pos, &hist, 1).as_deref(), Some("e7e5"));
+        assert_eq!(
+            persona_book_move(zara, &pos, &hist, 1).as_deref(),
+            Some("e7e5")
+        );
     }
 
     #[test]
@@ -1879,8 +2171,8 @@ mod tests {
 
         // Follow-up: 6...Kxf7 7.Bg6+ Kxg6 -> 8.Qxd8!
         let (pos2, hist2) = replay_moves(&[
-            "g1f3", "d7d5", "e2e4", "d5e4", "f3g5", "g8f6", "d2d3", "e4d3", "f1d3", "h7h6",
-            "g5f7", "e8f7", "d3g6", "f7g6",
+            "g1f3", "d7d5", "e2e4", "d5e4", "f3g5", "g8f6", "d2d3", "e4d3", "f1d3", "h7h6", "g5f7",
+            "e8f7", "d3g6", "f7g6",
         ]);
         let mv2 = persona_book_move(icbm, &pos2, &hist2, 11).expect("ICBM queen capture");
         assert_eq!(mv2, "d1d8");

@@ -27,7 +27,9 @@ pub(crate) fn explorer_entries(report: &ExplorerReport) -> Vec<ExplorerMoveEntry
             uci: slint::SharedString::from(m.uci.as_str()),
             san: slint::SharedString::from(m.san.as_str()),
             games: m.master_games.clamp(0, i32::MAX as i64) as i32,
-            games_text: slint::SharedString::from(crate::board_ui::games_count_text(m.master_games)),
+            games_text: slint::SharedString::from(crate::board_ui::games_count_text(
+                m.master_games,
+            )),
             white_pct: m.white_pct,
             draw_pct: m.draw_pct,
             black_pct: m.black_pct,
@@ -48,7 +50,10 @@ pub(crate) fn explorer_status_text(report: &ExplorerReport) -> String {
 }
 
 pub(crate) fn adopt_status_text(r: &AdoptMoveResult) -> String {
-    let mut s = format!("Added {} to repertoire ({} new move(s))", r.san, r.new_edges);
+    let mut s = format!(
+        "Added {} to repertoire ({} new move(s))",
+        r.san, r.new_edges
+    );
     if r.course_line_id.is_some() {
         s.push_str(", saved as a course line");
     }
@@ -66,13 +71,19 @@ fn apply_result(app: &AppWindow, result_gen: u64, result: Result<ExplorerReport,
             report.opening_name.clone().unwrap_or_default(),
             explorer_status_text(&report),
         ),
-        Err(e) => (Vec::new(), String::new(), format!("Explorer unavailable: {e}")),
+        Err(e) => (
+            Vec::new(),
+            String::new(),
+            format!("Explorer unavailable: {e}"),
+        ),
     };
     let status = match note {
         Some(n) => format!("{n} · {status}"),
         None => status,
     };
-    app.set_explorer_moves(slint::ModelRc::from(Rc::new(slint::VecModel::from(entries))));
+    app.set_explorer_moves(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+        entries,
+    ))));
     app.set_explorer_opening_name(slint::SharedString::from(name));
     app.set_explorer_status(slint::SharedString::from(status));
 }
@@ -83,12 +94,7 @@ fn open_service(db_path: &str) -> Result<ForgeService, String> {
 }
 
 /// Query the explorer for `fen` on a background thread (own DB connection).
-pub(crate) fn refresh(
-    db_path: Arc<str>,
-    weak: slint::Weak<AppWindow>,
-    fen: String,
-    color: String,
-) {
+pub(crate) fn refresh(db_path: Arc<str>, weak: slint::Weak<AppWindow>, fen: String, color: String) {
     let generation = GEN.with(|g| {
         g.set(g.get() + 1);
         g.get()
@@ -102,8 +108,7 @@ pub(crate) fn refresh(
         app.set_explorer_status(slint::SharedString::from("Loading explorer…"));
     }
     std::thread::spawn(move || {
-        let result = open_service(&db_path)
-            .and_then(|svc| svc.explore_position(&fen, &color));
+        let result = open_service(&db_path).and_then(|svc| svc.explore_position(&fen, &color));
         let _ = weak.upgrade_in_event_loop(move |app| apply_result(&app, generation, result));
     });
 }
@@ -142,9 +147,8 @@ pub(crate) fn adopt_move(
     );
     std::thread::spawn(move || {
         let _guard = guard;
-        let result = open_service(&db_path).and_then(|mut svc| {
-            svc.adopt_explorer_move(&path, &uci, &side, chapter.as_deref())
-        });
+        let result = open_service(&db_path)
+            .and_then(|mut svc| svc.adopt_explorer_move(&path, &uci, &side, chapter.as_deref()));
         let weak2 = weak.clone();
         let _ = weak.upgrade_in_event_loop(move |app| {
             let (note, ok) = match &result {
@@ -206,7 +210,14 @@ mod tests {
 
     #[test]
     fn status_counts_master_and_repertoire_moves() {
-        let r = report(true, vec![mv("e2e4", 1200, true), mv("d2d4", 900, false), mv("a2a3", 0, true)]);
+        let r = report(
+            true,
+            vec![
+                mv("e2e4", 1200, true),
+                mv("d2d4", 900, false),
+                mv("a2a3", 0, true),
+            ],
+        );
         assert_eq!(explorer_status_text(&r), "2 master moves · 2 in repertoire");
         let r = report(false, vec![mv("a2a3", 0, true)]);
         assert_eq!(explorer_status_text(&r), "0 master moves · 1 in repertoire");

@@ -70,10 +70,10 @@ pub(crate) fn update_review_arrows(app: &AppWindow) {
         .get_selected_game_before_fens()
         .row_data(idx_u)
         .unwrap_or_default();
-    let before_chess = before_fen
-        .parse::<shakmaty::fen::Fen>()
-        .ok()
-        .and_then(|f| f.into_position::<shakmaty::Chess>(shakmaty::CastlingMode::Standard).ok());
+    let before_chess = before_fen.parse::<shakmaty::fen::Fen>().ok().and_then(|f| {
+        f.into_position::<shakmaty::Chess>(shakmaty::CastlingMode::Standard)
+            .ok()
+    });
 
     let best_cmd = if !best_uci.is_empty() {
         match &before_chess {
@@ -117,7 +117,11 @@ pub(crate) fn adapt_coach_note_perspective(
         return note.to_string();
     }
     let actor = opponent_label.trim();
-    let actor = if actor.is_empty() { "Your opponent" } else { actor };
+    let actor = if actor.is_empty() {
+        "Your opponent"
+    } else {
+        actor
+    };
     let mut out = note.to_string();
     let replacements = [
         ("You played ", format!("{actor} played ")),
@@ -438,9 +442,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                         black_san: slint::SharedString::default(),
                         black_class: slint::SharedString::default(),
                     });
-                } else if let Some(last) =
-                    move_pairs.last_mut().filter(|row| row.black_ply < 0)
-                {
+                } else if let Some(last) = move_pairs.last_mut().filter(|row| row.black_ply < 0) {
                     last.black_ply = i as i32;
                     last.black_san = moves[i].clone();
                     last.black_class = classes[i].clone();
@@ -457,11 +459,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 }
             }
 
-            let (w_acc, w_elo, b_acc, b_elo) =
-                forge_core::accuracy::compute_side_accuracy_and_elo(
-                    &eval_pairs_white_pov,
-                    &white_side_flags,
-                );
+            let (w_acc, w_elo, b_acc, b_elo) = forge_core::accuracy::compute_side_accuracy_and_elo(
+                &eval_pairs_white_pov,
+                &white_side_flags,
+            );
             let white_name = game
                 .as_ref()
                 .map(|g| g.white.clone())
@@ -492,9 +493,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .map(|e| e.to_string())
                     .unwrap_or_else(|| "—".to_string()),
             ));
-            app.set_selected_game_move_pairs(slint::ModelRc::from(Rc::new(
-                slint::VecModel::from(move_pairs),
-            )));
+            app.set_selected_game_move_pairs(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+                move_pairs,
+            ))));
             app.set_review_followup_active(false);
             app.set_review_followup_available(false);
             app.set_review_followup_title(slint::SharedString::default());
@@ -866,9 +867,8 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 ) {
                     app.set_selected_move_eval(slint::SharedString::from(eval_summary));
                 } else if !class.is_empty() {
-                    let has_loss = class.as_str() != "Book"
-                        && !loss.is_empty()
-                        && loss.as_str() != "0";
+                    let has_loss =
+                        class.as_str() != "Book" && !loss.is_empty() && loss.as_str() != "0";
                     let eval_text = match (eval_summary.is_empty(), has_loss) {
                         (false, true) => format!("{eval_summary} · {loss} centipawn loss"),
                         (false, false) => eval_summary,
@@ -951,16 +951,16 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                                 .row_data(i)
                                 .unwrap_or_default()
                                 .to_string();
-                            let pos = fen
-                                .as_str()
-                                .parse::<shakmaty::fen::Fen>()
-                                .ok()
-                                .and_then(|f| {
-                                    f.into_position::<shakmaty::Chess>(
-                                        shakmaty::CastlingMode::Standard,
-                                    )
+                            let pos =
+                                fen.as_str()
+                                    .parse::<shakmaty::fen::Fen>()
                                     .ok()
-                                });
+                                    .and_then(|f| {
+                                        f.into_position::<shakmaty::Chess>(
+                                            shakmaty::CastlingMode::Standard,
+                                        )
+                                        .ok()
+                                    });
                             (pos, best)
                         } else {
                             (None, String::new())
@@ -1035,7 +1035,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let (pos_opt, best_uci, next_level) = {
                 let mut st = lock_state(&state);
                 let (pos_opt, best_uci) = if app.get_retry_mistake_active() {
-                    (Some(st.review_retry_chess.clone()), st.review_retry_best_uci.clone())
+                    (
+                        Some(st.review_retry_chess.clone()),
+                        st.review_retry_best_uci.clone(),
+                    )
                 } else {
                     let idx = app.get_selected_move_index();
                     if idx < 0 {
@@ -1120,7 +1123,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 let role_msg = piece_hint
                     .map(|(r, cap)| {
                         if cap {
-                            format!("Move the highlighted {r} — look for a strong capture or threat.")
+                            format!(
+                                "Move the highlighted {r} — look for a strong capture or threat."
+                            )
                         } else {
                             format!("Move the highlighted {r} to seize the initiative.")
                         }
@@ -1225,8 +1230,8 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 let Ok(parsed_start) = start_fen.parse::<shakmaty::fen::Fen>() else {
                     return;
                 };
-                let Ok(mut sim_pos) = parsed_start
-                    .into_position::<shakmaty::Chess>(shakmaty::CastlingMode::Standard)
+                let Ok(mut sim_pos) =
+                    parsed_start.into_position::<shakmaty::Chess>(shakmaty::CastlingMode::Standard)
                 else {
                     return;
                 };
@@ -1241,8 +1246,8 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 if show_best_branch {
                     if let Ok(uci) = best_uci.parse::<shakmaty::uci::Uci>() {
                         if let Ok(mv) = uci.to_move(&sim_pos) {
-                            let san = shakmaty::san::SanPlus::from_move(sim_pos.clone(), &mv)
-                                .to_string();
+                            let san =
+                                shakmaty::san::SanPlus::from_move(sim_pos.clone(), &mv).to_string();
                             sim_pos.play_unchecked(&mv);
                             query_fen = shakmaty::fen::Fen::from_position(
                                 sim_pos.clone(),
@@ -1268,13 +1273,12 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                         ) {
                             if let Some(top) = res.variations.first() {
                                 let stm_cp = top.score.to_cp_side_to_move();
-                                let pv_eval_white = Some(
-                                    if sim_pos.turn() == shakmaty::Color::White {
+                                let pv_eval_white =
+                                    Some(if sim_pos.turn() == shakmaty::Color::White {
                                         stm_cp
                                     } else {
                                         stm_cp.saturating_neg()
-                                    },
-                                );
+                                    });
                                 if let Some(first_slot) = seq_evals.first_mut() {
                                     *first_slot = pv_eval_white;
                                 }
@@ -1640,7 +1644,10 @@ mod tests {
     fn adapt_coach_note_perspective_rewrites_opponent_moves_only() {
         let raw = "Blunder (-4.2): Your move placed the queen on h5 en prise. You played Qh5. Stronger was Nf3.";
         // User's own move stays unchanged
-        assert_eq!(adapt_coach_note_perspective(raw, false, "Baron von Vienna"), raw);
+        assert_eq!(
+            adapt_coach_note_perspective(raw, false, "Baron von Vienna"),
+            raw
+        );
         // Opponent's move refers to opponent, never "You" / "Your"
         let adapted = adapt_coach_note_perspective(raw, true, "Baron von Vienna");
         assert!(adapted.contains("Baron von Vienna's move placed the queen"));

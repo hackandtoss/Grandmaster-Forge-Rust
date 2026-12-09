@@ -1,6 +1,7 @@
 import { ScrollView, TextEdit } from "std-widgets.slint";
 import { CourseTargetEntry } from "structs.slint";
 import { ActionButton, CourseTargetPicker, EngineSection } from "widgets.slint";
+import { StudyImportCard } from "study_import.slint";
 
 // ImportPage: extracted from the original single-file UI.
 export component ImportPage inherits ScrollView {
@@ -70,6 +71,7 @@ export component ImportPage inherits ScrollView {
         }
     }
     Text { text: root.import-status; color: #a78bfa; font-size: 13px; }
+    StudyImportCard { width: 520px; side: root.import-side; }
 
     EngineSection {
         width: 520px;

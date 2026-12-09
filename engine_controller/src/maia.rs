@@ -290,6 +290,18 @@ impl MaiaEngine {
 
     /// Ask lc0 for the Maia policy's one-node choice after the supplied UCI moves.
     pub fn best_move_from(&mut self, moves_uci: &[String]) -> Result<String, String> {
+        self.best_move_from_start(None, moves_uci)
+    }
+
+    /// Like [`Self::best_move_from`] for a game that began at `start_fen`.
+    pub fn best_move_from_start(
+        &mut self,
+        start_fen: Option<&str>,
+        moves_uci: &[String],
+    ) -> Result<String, String> {
+        if start_fen.is_some_and(|f| f.contains(['\n', '\r'])) {
+            return Err("invalid FEN containing newline".to_string());
+        }
         if moves_uci
             .iter()
             .any(|move_text| !is_valid_uci_move(move_text))
@@ -297,7 +309,10 @@ impl MaiaEngine {
             return Err("invalid UCI move in position history".to_string());
         }
 
-        let mut position = String::from("position startpos");
+        let mut position = match start_fen {
+            Some(fen) => format!("position fen {fen}"),
+            None => String::from("position startpos"),
+        };
         if !moves_uci.is_empty() {
             position.push_str(" moves");
             for move_text in moves_uci {

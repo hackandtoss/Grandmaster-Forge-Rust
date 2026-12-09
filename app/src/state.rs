@@ -40,10 +40,10 @@ pub(crate) struct AppState {
     pub(crate) run_mistakes: u32,
     pub(crate) run_hints: u32,
     pub(crate) run_was_review: bool, // Practice run of a line whose review was due
-    pub(crate) run_marks: Vec<u8>, // per ply: 0 pending, 1 correct, 2 missed, 3 opponent
-    pub(crate) ply_wrong: u32,     // wrong attempts on the current ply
-    pub(crate) guided_ply: bool,   // Practice: lesson-style guidance for the current ply
-    pub(crate) run_dirty: bool,    // a run was recorded; UI data needs a refresh
+    pub(crate) run_marks: Vec<u8>,   // per ply: 0 pending, 1 correct, 2 missed, 3 opponent
+    pub(crate) ply_wrong: u32,       // wrong attempts on the current ply
+    pub(crate) guided_ply: bool,     // Practice: lesson-style guidance for the current ply
+    pub(crate) run_dirty: bool,      // a run was recorded; UI data needs a refresh
     pub(crate) drill_queue: Vec<String>, // Drill: lines still to play (after the current one)
     pub(crate) drill_round_total: usize,
     pub(crate) drill_round_index: usize,

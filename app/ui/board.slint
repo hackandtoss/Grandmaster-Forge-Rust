@@ -39,6 +39,8 @@ export component ChessBoard inherits Rectangle {
     in property <string> piece-set: "classic";
     in property <length> max-board-size: 480px;
     in property <bool> align-left: false;
+    // Rank/file letters on the edge squares; the Drills coordinate trainer turns them off.
+    in property <bool> show-coordinates: true;
     out property <length> rendered-size: root.board-size;
     // Left edge of the drawn board inside this element (it centres unless align-left).
     out property <length> board-x: root.align-left ? 0px : (root.width - root.board-size) / 2;
@@ -263,7 +265,7 @@ export component ChessBoard inherits Rectangle {
                 border-radius: 6px;
             }
 
-            if (mod(self.view-index, 8) == 0) : Text {
+            if (root.show-coordinates && mod(self.view-index, 8) == 0) : Text {
                 x: 3px;
                 y: 2px;
                 text: 8 - floor(index / 8);
@@ -272,7 +274,7 @@ export component ChessBoard inherits Rectangle {
                 color: parent.light ? root.coord-on-light() : root.coord-on-dark();
             }
 
-            if (floor(self.view-index / 8) == 7) : Text {
+            if (root.show-coordinates && floor(self.view-index / 8) == 7) : Text {
                 x: parent.width - self.width - 3px;
                 y: parent.height - self.height - 1px;
                 text: root.file-label(mod(index, 8));

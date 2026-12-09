@@ -1,4 +1,8 @@
 mod puzzle_sources;
+pub mod drills;
+pub use drills::{DrillBest, DrillRun};
+mod line_extras;
+pub mod curation;
 
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
@@ -1102,7 +1106,8 @@ impl SqliteStore {
         let rows = stmt
             .query_map([course_id], |r| r.get::<_, String>(0))
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     /// Forget Learn/Practice progress for one line. Shared move FSRS data is untouched.
@@ -1125,7 +1130,10 @@ impl SqliteStore {
             )
             .map_err(|e| e.to_string())?;
         self.conn
-            .execute("DELETE FROM drill_records WHERE course_id = ?1", [course_id])
+            .execute(
+                "DELETE FROM drill_records WHERE course_id = ?1",
+                [course_id],
+            )
             .map_err(|e| e.to_string())?;
         Ok(())
     }
@@ -1247,9 +1255,12 @@ impl SqliteStore {
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map(rusqlite::params![today, course_id], |r| r.get::<_, String>(0))
+            .query_map(rusqlite::params![today, course_id], |r| {
+                r.get::<_, String>(0)
+            })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     /// Number of practiced lines due for review on or before `today`, per course id.
@@ -1269,7 +1280,9 @@ impl SqliteStore {
             )
             .map_err(|e| e.to_string())?;
         let rows = stmt
-            .query_map([today], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?)))
+            .query_map([today], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, u32>(1)?))
+            })
             .map_err(|e| e.to_string())?;
         rows.collect::<Result<std::collections::HashMap<_, _>, _>>()
             .map_err(|e| e.to_string())
@@ -1293,7 +1306,8 @@ impl SqliteStore {
         let rows = stmt
             .query_map([course_id], |r| r.get::<_, String>(0))
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     /// The course line touched most recently in Learn/Practice/Drill, for "Continue".
@@ -1369,7 +1383,8 @@ impl SqliteStore {
                 })
             })
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
+        rows.collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())
     }
 
     /// Writes a consistent copy of the whole database to `dest` (which must not exist yet).
@@ -3599,8 +3614,10 @@ impl TrainingStore for SqliteStore {
                 }
             }
         }
+        self.ensure_drill_tables()?;
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
+        self.init_line_extras()?;
         Ok(())
     }
 
@@ -4215,8 +4232,14 @@ mod tests {
     #[test]
     fn line_review_schedule_mistakes_weak_lines_log_and_backup() {
         assert_eq!(day_number("1970-01-01"), Some(0));
-        assert_eq!(civil_from_days(day_number("2026-12-31").unwrap() + 1), "2027-01-01");
-        assert_eq!(civil_from_days(day_number("2028-02-28").unwrap() + 1), "2028-02-29");
+        assert_eq!(
+            civil_from_days(day_number("2026-12-31").unwrap() + 1),
+            "2027-01-01"
+        );
+        assert_eq!(
+            civil_from_days(day_number("2028-02-28").unwrap() + 1),
+            "2028-02-29"
+        );
         assert_eq!(next_review_interval(0), 1);
         assert_eq!(next_review_interval(1), 3);
         assert_eq!(next_review_interval(120), 120);
@@ -4225,55 +4248,94 @@ mod tests {
 
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
-        let a = store.ensure_repertoire_node("a w - - 0 1", "White").unwrap();
+        let a = store
+            .ensure_repertoire_node("a w - - 0 1", "White")
+            .unwrap();
         add_test_course(&mut store, a);
 
         // Not practiced yet: scheduling is a no-op.
-        store.record_line_run("line", LineRunKind::Lesson, true, "2026-01-01T00:00:00Z").unwrap();
-        let p = store.schedule_line_review("line", true, "2026-01-01").unwrap();
+        store
+            .record_line_run("line", LineRunKind::Lesson, true, "2026-01-01T00:00:00Z")
+            .unwrap();
+        let p = store
+            .schedule_line_review("line", true, "2026-01-01")
+            .unwrap();
         assert!(p.review_due_at.is_none());
 
         // First clean practice schedules 1 day out.
-        store.record_line_run("line", LineRunKind::Practice, true, "2026-01-02T00:00:00Z").unwrap();
-        let p = store.schedule_line_review("line", true, "2026-01-02").unwrap();
+        store
+            .record_line_run("line", LineRunKind::Practice, true, "2026-01-02T00:00:00Z")
+            .unwrap();
+        let p = store
+            .schedule_line_review("line", true, "2026-01-02")
+            .unwrap();
         assert_eq!(p.review_due_at.as_deref(), Some("2026-01-03"));
         assert_eq!((p.review_interval_days, p.review_passes), (1, 0));
         assert_eq!(line_status_label_on(Some(&p), "2026-01-02"), "Practiced");
         assert_eq!(line_review_text(Some(&p), "2026-01-02"), "Review tomorrow");
-        assert!(store.due_review_line_ids(None, "2026-01-02").unwrap().is_empty());
+        assert!(store
+            .due_review_line_ids(None, "2026-01-02")
+            .unwrap()
+            .is_empty());
 
         // Early clean practice keeps the schedule.
-        let p = store.schedule_line_review("line", true, "2026-01-02").unwrap();
+        let p = store
+            .schedule_line_review("line", true, "2026-01-02")
+            .unwrap();
         assert_eq!(p.review_due_at.as_deref(), Some("2026-01-03"));
 
         // Due: shows up everywhere, then an on-time clean review moves up the ladder.
         assert_eq!(line_status_label_on(Some(&p), "2026-01-05"), "Review due");
-        assert_eq!(store.due_review_line_ids(Some("course"), "2026-01-05").unwrap(), vec!["line"]);
-        assert_eq!(store.course_review_due_counts("2026-01-05").unwrap()["course"], 1);
         assert_eq!(
-            store.get_smart_session_lines(Some("course"), "review_due", "2026-01-05", 5).unwrap()[0],
+            store
+                .due_review_line_ids(Some("course"), "2026-01-05")
+                .unwrap(),
+            vec!["line"]
+        );
+        assert_eq!(
+            store.course_review_due_counts("2026-01-05").unwrap()["course"],
+            1
+        );
+        assert_eq!(
+            store
+                .get_smart_session_lines(Some("course"), "review_due", "2026-01-05", 5)
+                .unwrap()[0],
             "line"
         );
-        let p = store.schedule_line_review("line", true, "2026-01-05").unwrap();
+        let p = store
+            .schedule_line_review("line", true, "2026-01-05")
+            .unwrap();
         assert_eq!((p.review_interval_days, p.review_passes), (3, 1));
         assert_eq!(p.review_due_at.as_deref(), Some("2026-01-08"));
         assert_eq!(line_review_text(Some(&p), "2026-01-05"), "Review in 3 days");
 
         // A missed review drops back to 1 day.
-        let p = store.schedule_line_review("line", false, "2026-01-06").unwrap();
-        assert_eq!((p.review_interval_days, p.review_due_at.as_deref()), (1, Some("2026-01-07")));
+        let p = store
+            .schedule_line_review("line", false, "2026-01-06")
+            .unwrap();
+        assert_eq!(
+            (p.review_interval_days, p.review_due_at.as_deref()),
+            (1, Some("2026-01-07"))
+        );
 
         // Mistakes feed weak lines.
         assert!(store.weak_line_ids("course").unwrap().is_empty());
-        let p = store.record_line_mistakes("line", 2, "2026-01-06T10:00:00Z").unwrap();
+        let p = store
+            .record_line_mistakes("line", 2, "2026-01-06T10:00:00Z")
+            .unwrap();
         assert_eq!((p.mistakes_total, p.last_mistakes), (2, 2));
-        let p = store.record_line_mistakes("line", 0, "2026-01-06T11:00:00Z").unwrap();
+        let p = store
+            .record_line_mistakes("line", 0, "2026-01-06T11:00:00Z")
+            .unwrap();
         assert_eq!((p.mistakes_total, p.last_mistakes), (2, 0));
         assert_eq!(store.weak_line_ids("course").unwrap(), vec!["line"]);
 
         // Continue + readable log.
         let last = store.last_active_line().unwrap().unwrap();
-        assert_eq!((last.course_id.as_str(), last.line_id.as_str()), ("course", "line"));
+        assert_eq!(
+            (last.course_id.as_str(), last.line_id.as_str()),
+            ("course", "line")
+        );
         for (kind, target, created) in [
             ("repertoire_drill", "d4 d2d4", "2026-01-06T12:00:00Z"),
             (LINE_RUN_EVENT, "line", "2026-01-06T12:00:01Z"),
@@ -4322,7 +4384,9 @@ mod tests {
         assert!(store.drillable_line_ids("course").unwrap().is_empty());
         assert_eq!(line_status_label(None), "New");
 
-        store.touch_line_progress("line", "2026-01-01T00:00:00Z").unwrap();
+        store
+            .touch_line_progress("line", "2026-01-01T00:00:00Z")
+            .unwrap();
         let s = store.course_learning_summaries().unwrap();
         assert_eq!(s["course"].touched, 1);
         assert_eq!(s["course"].lessons_done, 0);
@@ -4350,7 +4414,10 @@ mod tests {
         assert_eq!(p.status_label(), "Practiced");
         let s = store.course_learning_summaries().unwrap();
         assert_eq!((s["course"].lessons_done, s["course"].practiced), (1, 1));
-        assert_eq!(s["course"].last_activity.as_deref(), Some("2026-01-05T00:00:00Z"));
+        assert_eq!(
+            s["course"].last_activity.as_deref(),
+            Some("2026-01-05T00:00:00Z")
+        );
         assert_eq!(store.line_progress_for_course("course").unwrap().len(), 1);
 
         assert_eq!(store.drill_best_streak("course").unwrap(), 0);

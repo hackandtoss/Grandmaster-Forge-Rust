@@ -204,14 +204,22 @@ pub fn theme_counts<'a>(themes: impl IntoIterator<Item = &'a str>) -> Vec<(Strin
         }
     }
     let mut out: Vec<(String, u32)> = counts.into_iter().collect();
-    out.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| theme_name(&a.0).cmp(&theme_name(&b.0))));
+    out.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| theme_name(&a.0).cmp(&theme_name(&b.0)))
+    });
     out
 }
 
 /// Elo-style puzzle rating update: solving a hard puzzle gains more, failing an
 /// easy one costs more. K is 32 for the first 30 rated attempts, then 16.
 /// Returns (new rating, change).
-pub fn rated_update(rating: i32, puzzle_rating: i32, solved: bool, prior_attempts: usize) -> (i32, i32) {
+pub fn rated_update(
+    rating: i32,
+    puzzle_rating: i32,
+    solved: bool,
+    prior_attempts: usize,
+) -> (i32, i32) {
     let k = if prior_attempts < 30 { 32.0 } else { 16.0 };
     let expected = 1.0 / (1.0 + 10f64.powf(f64::from(puzzle_rating - rating) / 400.0));
     let score = if solved { 1.0 } else { 0.0 };
@@ -229,19 +237,29 @@ mod tests {
         assert_eq!(theme_name("smotheredMate"), "Smothered mate");
         assert_eq!(theme_name("SMOTHEREDMATE"), "Smothered mate");
         assert_eq!(theme_name("someNewTheme"), "Some new theme");
-        assert_eq!(themes_display("smotheredMate, mateIn1,"), "Smothered mate, Mate in 1");
+        assert_eq!(
+            themes_display("smotheredMate, mateIn1,"),
+            "Smothered mate, Mate in 1"
+        );
     }
 
     #[test]
     fn primary_theme_prefers_named_mates_then_tactics() {
         assert_eq!(
-            primary_theme("veryLong,middlegame,attraction,sacrifice,mateIn4,anastasiaMate").as_deref(),
+            primary_theme("veryLong,middlegame,attraction,sacrifice,mateIn4,anastasiaMate")
+                .as_deref(),
             Some("Anastasia's mate")
         );
-        assert_eq!(primary_theme("short,advantage,fork,opening").as_deref(), Some("Fork"));
+        assert_eq!(
+            primary_theme("short,advantage,fork,opening").as_deref(),
+            Some("Fork")
+        );
         assert_eq!(primary_theme("mate,mateIn1").as_deref(), Some("Mate in 1"));
         assert_eq!(primary_theme("mate").as_deref(), Some("Checkmate"));
-        assert_eq!(primary_theme("endgame,rookEndgame,long").as_deref(), Some("Rook endgame"));
+        assert_eq!(
+            primary_theme("endgame,rookEndgame,long").as_deref(),
+            Some("Rook endgame")
+        );
         assert_eq!(primary_theme("crushing,long").as_deref(), Some("Crushing"));
         assert_eq!(primary_theme(""), None);
     }
