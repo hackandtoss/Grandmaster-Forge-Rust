@@ -1,3 +1,5 @@
+pub mod curation;
+
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
 PRAGMA foreign_keys = ON;

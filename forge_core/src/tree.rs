@@ -214,6 +214,43 @@ pub fn import_uci_line_as_course_line(
     )
 }
 
+/// Attach a legal UCI path (from any start FEN) to a course line with a
+/// description and its own PGN text (comments kept). Re-importing the same path
+/// updates the line in place. Returns the line id.
+#[allow(clippy::too_many_arguments)]
+pub fn import_course_line_detailed(
+    db: &mut SqliteStore,
+    start_fen: &str,
+    moves: &[String],
+    side: &str,
+    source: &str,
+    chapter_id: &str,
+    title: &str,
+    description: &str,
+    sort_order: i32,
+    pgn: Option<String>,
+) -> Result<String, String> {
+    let line_id = insert_uci_course_line(
+        db,
+        start_fen,
+        moves,
+        side,
+        source,
+        chapter_id,
+        title,
+        &format!("{sort_order}-{title}"),
+        sort_order,
+        pgn,
+    )?;
+    db.conn
+        .execute(
+            "UPDATE course_lines SET description = ?1 WHERE id = ?2",
+            rusqlite::params![description, line_id],
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(line_id)
+}
+
 fn pgn_line_title(parsed: &pgn_processor::ParsedGame, index: usize) -> String {
     for header in ["ChapterName", "Event", "Opening"] {
         if let Some(value) = parsed
