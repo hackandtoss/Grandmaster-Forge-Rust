@@ -71,13 +71,19 @@ fn render_gaps(app: &AppWindow) {
 pub(crate) fn deviation_text(g: &insights::GameRow) -> String {
     let at = g.deviation_label.clone().unwrap_or_default();
     match g.deviator {
-        Deviator::You => format!("You left the repertoire at {at} (after {} plies)", g.matched_plies),
+        Deviator::You => format!(
+            "You left the repertoire at {at} (after {} plies)",
+            g.matched_plies
+        ),
         Deviator::Opponent => format!(
             "Opponent left the repertoire at {at} (after {} plies)",
             g.matched_plies
         ),
         Deviator::BookEnd => format!("Repertoire ended at {at} (after {} plies)", g.matched_plies),
-        Deviator::GameEnded => format!("Game ended inside the repertoire ({} plies)", g.matched_plies),
+        Deviator::GameEnded => format!(
+            "Game ended inside the repertoire ({} plies)",
+            g.matched_plies
+        ),
     }
 }
 
@@ -173,9 +179,18 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         }
         COURSE_IDS.with(|c| *c.borrow_mut() = ids);
         bridge.set_course_names(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-            names.into_iter().map(slint::SharedString::from).collect::<Vec<_>>(),
+            names
+                .into_iter()
+                .map(slint::SharedString::from)
+                .collect::<Vec<_>>(),
         ))));
-        let get = |k: &str| st.db.get_setting(k).ok().flatten().filter(|v| !v.trim().is_empty());
+        let get = |k: &str| {
+            st.db
+                .get_setting(k)
+                .ok()
+                .flatten()
+                .filter(|v| !v.trim().is_empty())
+        };
         if let Some(v) = get(net::SETTING_MIN_PCT) {
             bridge.set_min_pct(ss(v));
         }
@@ -313,12 +328,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         let db_path = db_path.clone();
         let state = ctx.state.clone();
         bridge.on_engine_move(move |idx| {
-            let Some(gap) = GAPS.with(|g| g.borrow().get(idx as usize).map(|e| e.gap.clone())) else {
+            let Some(gap) = GAPS.with(|g| g.borrow().get(idx as usize).map(|e| e.gap.clone()))
+            else {
                 return;
             };
             let sf = lock_state(&state).stockfish_path.clone();
             if let Some(app) = weak.upgrade() {
-                app.global::<InsightsBridge>().set_status(ss("Asking Stockfish..."));
+                app.global::<InsightsBridge>()
+                    .set_status(ss("Asking Stockfish..."));
             }
             let (weak, db_path) = (weak.clone(), db_path.clone());
             std::thread::spawn(move || {
@@ -359,7 +376,8 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             };
             let sf = lock_state(&state).stockfish_path.clone();
             if let Some(app) = weak.upgrade() {
-                app.global::<InsightsBridge>().set_status(ss("Adding to repertoire..."));
+                app.global::<InsightsBridge>()
+                    .set_status(ss("Adding to repertoire..."));
             }
             let (weak, db_path, refresh) = (weak.clone(), db_path.clone(), refresh.clone());
             std::thread::spawn(move || {
@@ -391,7 +409,11 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                             b.set_status(ss(format!(
                                 "Added {} new move(s) to the repertoire{}",
                                 n,
-                                if answer.is_none() { " (no engine answer available)" } else { "" }
+                                if answer.is_none() {
+                                    " (no engine answer available)"
+                                } else {
+                                    ""
+                                }
                             )));
                         }
                         Err(e) => b.set_status(ss(format!("Add failed: {e}"))),
@@ -464,7 +486,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             };
             if let Some(app) = weak.upgrade() {
                 let b = app.global::<InsightsBridge>();
-                b.set_master_title(ss(format!("Masters games: {} › {}", line.course_title, line.line_title)));
+                b.set_master_title(ss(format!(
+                    "Masters games: {} › {}",
+                    line.course_title, line.line_title
+                )));
                 b.set_status(ss("Loading masters games..."));
             }
             let (weak, db_path) = (weak.clone(), db_path.clone());
@@ -478,9 +503,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                             b.set_status(ss(if rows.is_empty() {
                                 "No masters games at this position".to_string()
                             } else {
-                                format!("{} masters games. Click one to open it in Game Review.", rows.len())
+                                format!(
+                                    "{} masters games. Click one to open it in Game Review.",
+                                    rows.len()
+                                )
                             }));
-                            b.set_master_games(slint::ModelRc::from(Rc::new(slint::VecModel::from(master_rows(&rows)))));
+                            b.set_master_games(slint::ModelRc::from(Rc::new(
+                                slint::VecModel::from(master_rows(&rows)),
+                            )));
                         }
                         Err(e) => b.set_status(ss(format!("Masters lookup failed: {e}"))),
                     }
@@ -494,10 +524,15 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         let refresh = ctx.refresh_data.clone();
         bridge.on_open_master(move |id| {
             if let Some(app) = weak.upgrade() {
-                app.global::<InsightsBridge>().set_status(ss("Importing game..."));
+                app.global::<InsightsBridge>()
+                    .set_status(ss("Importing game..."));
             }
-            let (weak, db_path, refresh, id) =
-                (weak.clone(), db_path.clone(), refresh.clone(), id.to_string());
+            let (weak, db_path, refresh, id) = (
+                weak.clone(),
+                db_path.clone(),
+                refresh.clone(),
+                id.to_string(),
+            );
             std::thread::spawn(move || {
                 let res = ForgeService::open_existing(&db_path, Some(""))
                     .and_then(|mut svc| net::import_master_game(&mut svc, &token(), &id, &CANCEL));

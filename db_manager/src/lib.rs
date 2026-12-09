@@ -1,8 +1,8 @@
-pub mod insights;
 pub mod drills;
+pub mod insights;
 pub use drills::{DrillBest, DrillRun};
-mod line_extras;
 pub mod curation;
+mod line_extras;
 
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"

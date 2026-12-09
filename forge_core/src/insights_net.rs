@@ -227,7 +227,9 @@ struct LiveSource<'a> {
 impl GapSource for LiveSource<'_> {
     fn repertoire_uci(&mut self, fen: &str) -> Result<Vec<String>, String> {
         let moves = match &self.course_id {
-            Some(c) => self.db.get_repertoire_moves_for_course(fen, &self.side, c)?,
+            Some(c) => self
+                .db
+                .get_repertoire_moves_for_course(fen, &self.side, c)?,
             None => self.db.get_repertoire_moves_from(fen, &self.side)?,
         };
         let mut out: Vec<String> = moves
@@ -241,9 +243,9 @@ impl GapSource for LiveSource<'_> {
     }
 
     fn explorer(&mut self, fen: &str) -> Result<Option<ExplorerStats>, String> {
-        if let Some(json) = self
-            .db
-            .explorer_cache_get(fen, &self.params, EXPLORER_CACHE_MAX_AGE_SECS)?
+        if let Some(json) =
+            self.db
+                .explorer_cache_get(fen, &self.params, EXPLORER_CACHE_MAX_AGE_SECS)?
         {
             if let Ok(stats) = serde_json::from_str::<ExplorerStats>(&json) {
                 return Ok(Some(stats));
@@ -370,11 +372,7 @@ fn fen_after(fen: &str, uci: &str) -> Result<String, String> {
 }
 
 /// Stockfish's answer for the user after the opponent's gap move.
-pub fn engine_reply(
-    svc: &ForgeService,
-    gap: &Gap,
-    depth: u32,
-) -> Result<EngineSuggestion, String> {
+pub fn engine_reply(svc: &ForgeService, gap: &Gap, depth: u32) -> Result<EngineSuggestion, String> {
     let after = fen_after(&gap.fen, &gap.uci)?;
     let rep = svc.evaluate_fen(&after, depth, 1)?;
     let uci = rep.bestmove_uci.clone();
@@ -413,11 +411,11 @@ pub fn add_gap_to_repertoire(
     answer_uci: Option<&str>,
 ) -> Result<u32, String> {
     let r = svc.adopt_explorer_move(&gap.path_uci, &gap.uci, side, None)?;
-    let mut new_edges = r.new_edges as u32;
+    let mut new_edges = r.new_edges;
     if let Some(a) = answer_uci {
         let mut path = gap.path_uci.clone();
         path.push(gap.uci.clone());
-        new_edges += svc.adopt_explorer_move(&path, a, side, None)?.new_edges as u32;
+        new_edges += svc.adopt_explorer_move(&path, a, side, None)?.new_edges;
     }
     Ok(new_edges)
 }

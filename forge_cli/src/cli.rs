@@ -1080,9 +1080,9 @@ fn print_help() {
                                                            Next puzzle by FSRS schedule (reason/due/stability/reps)\n\
            puzzles check <PUZZLE_ID> <UCI_MOVES...> [--elapsed SECS]\n\
                                                            Check & record an FSRS attempt (>30s = Hard)\n\
-           gaps [--side White|Black] [--course ID] [--min-pct 5] [--max-requests 200] [--rating N] [--top 10]
-\n                                                           Opening Insights: unprepared frequent opponent moves (Lichess explorer)
-\n           explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
+           gaps [--side White|Black] [--course ID] [--min-pct 5] [--max-requests 200] [--rating N] [--top 10]\n\
+                                                           Opening Insights: unprepared frequent opponent moves (Lichess explorer)\n\
+           explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
            adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]\n\
                                                            Adopt an explored move; UCI_PATH = moves from the start\n\
                                                            position to the explored position (omit for start)\n\

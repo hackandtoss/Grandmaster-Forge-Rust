@@ -133,8 +133,10 @@ impl LichessClient {
         speeds: &[&str],
         moves: u32,
     ) -> Result<ExplorerResponse, String> {
-        let url = Self::build_lichess_explorer_url(fen, ratings, speeds)
-            .replace("&moves=12", &format!("&moves={moves}&topGames=0&recentGames=0"));
+        let url = Self::build_lichess_explorer_url(fen, ratings, speeds).replace(
+            "&moves=12",
+            &format!("&moves={moves}&topGames=0&recentGames=0"),
+        );
         let resp = self
             .get(&url)
             .timeout(std::time::Duration::from_secs(20))
@@ -206,10 +208,7 @@ impl LichessClient {
         if !resp.status().is_success() {
             return Err(Self::format_http_error("Lichess user API error", &resp));
         }
-        let v: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("parse error: {e}"))?;
+        let v: serde_json::Value = resp.json().await.map_err(|e| format!("parse error: {e}"))?;
         Ok(parse_user_ratings(&v))
     }
 }

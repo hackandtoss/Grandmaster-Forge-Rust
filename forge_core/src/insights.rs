@@ -170,7 +170,7 @@ impl Gap {
 /// `5...a6` for a black move at 0-based `ply`, `6.Nf3` for white.
 pub fn move_label(ply: usize, san: &str) -> String {
     let n = ply / 2 + 1;
-    if ply % 2 == 0 {
+    if ply.is_multiple_of(2) {
         format!("{n}.{san}")
     } else {
         format!("{n}...{san}")
@@ -684,11 +684,7 @@ mod tests {
         tree::position_key(&pos)
     }
 
-    fn mock(
-        rep: &[(&[&str], &[&str])],
-        stats: &[(&[&str], ExplorerStats)],
-        budget: u32,
-    ) -> Mock {
+    fn mock(rep: &[(&[&str], &[&str])], stats: &[(&[&str], ExplorerStats)], budget: u32) -> Mock {
         Mock {
             rep: rep
                 .iter()
@@ -720,7 +716,10 @@ mod tests {
                 ),
                 (
                     &["e2e4", "c7c5", "g1f3"],
-                    st(600, &[("d7d6", 300), ("b8c6", 200), ("e7e6", 70), ("a7a6", 30)]),
+                    st(
+                        600,
+                        &[("d7d6", 300), ("b8c6", 200), ("e7e6", 70), ("a7a6", 30)],
+                    ),
                 ),
             ],
             budget,
@@ -819,7 +818,9 @@ mod tests {
 
     #[test]
     fn castling_alias_is_canonicalised() {
-        let line = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "e1g1", "f8c5", "d2d3"];
+        let line = [
+            "e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "e1g1", "f8c5", "d2d3",
+        ];
         let pos = line
             .iter()
             .fold(Chess::default(), |p, u| play_canon(&p, u).expect("legal"));
