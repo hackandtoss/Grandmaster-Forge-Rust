@@ -188,8 +188,14 @@ mod tests {
             let wav = wav_bytes(sound);
             let ms = (wav.len() - WAV_HEADER_LEN) / 2 * 1000 / SAMPLE_RATE as usize;
             assert!((30..=120).contains(&ms), "{sound:?} lasts {ms} ms");
-            assert!(wav[WAV_HEADER_LEN..].iter().any(|b| *b != 0), "{sound:?} is silent");
-            assert!(!seen.contains(&wav.to_vec()), "{sound:?} duplicates another sound");
+            assert!(
+                wav[WAV_HEADER_LEN..].iter().any(|b| *b != 0),
+                "{sound:?} is silent"
+            );
+            assert!(
+                !seen.contains(&wav.to_vec()),
+                "{sound:?} duplicates another sound"
+            );
             seen.push(wav.to_vec());
         }
     }

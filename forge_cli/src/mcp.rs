@@ -35,7 +35,8 @@ pub(crate) fn engine_report(service: &ForgeService) -> Value {
         .iter()
         .map(|p| json!({ "path": p.to_string_lossy(), "exists": p.is_file() }))
         .collect();
-    let discovered = engine_controller::discover_stockfish().map(|p| p.to_string_lossy().to_string());
+    let discovered =
+        engine_controller::discover_stockfish().map(|p| p.to_string_lossy().to_string());
     json!({
         "configured_path": configured,
         "configured_exists": std::path::Path::new(&configured).is_file(),
@@ -81,8 +82,14 @@ pub(crate) fn check_puzzle_value(
     let card = forge_core::fsrs::replay_reviews(&history);
     if let Some(obj) = value.as_object_mut() {
         obj.insert("fsrs_rating".into(), json!(fsrs_rating));
-        obj.insert("next_due_date".into(), json!(card.as_ref().map(|c| c.due_date.clone())));
-        obj.insert("stability".into(), json!(card.as_ref().map(|c| c.stability)));
+        obj.insert(
+            "next_due_date".into(),
+            json!(card.as_ref().map(|c| c.due_date.clone())),
+        );
+        obj.insert(
+            "stability".into(),
+            json!(card.as_ref().map(|c| c.stability)),
+        );
         obj.insert("reps".into(), json!(card.as_ref().map(|c| c.reps)));
     }
     Ok(value)
@@ -175,7 +182,10 @@ pub fn handle_request(service: &mut ForgeService, req: &Value) -> Option<Value> 
                 .get("name")
                 .and_then(Value::as_str)
                 .unwrap_or_default();
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             match dispatch_tool(service, name, &args) {
                 Ok(payload) => {
                     let text = serde_json::to_string_pretty(&payload)
@@ -292,8 +302,9 @@ fn read_resource(service: &ForgeService, uri: &str) -> Result<Value, String> {
         "forge://puzzles/stats" => {
             serde_json::to_value(service.puzzle_stats()?).map_err(|e| e.to_string())
         }
-        "forge://deviations" => serde_json::to_value(service.opening_deviation_report(50)?)
-            .map_err(|e| e.to_string()),
+        "forge://deviations" => {
+            serde_json::to_value(service.opening_deviation_report(50)?).map_err(|e| e.to_string())
+        }
         _ => Err(format!("Unknown resource URI: {uri}")),
     }
 }
@@ -773,10 +784,8 @@ fn dispatch_tool(service: &mut ForgeService, name: &str, args: &Value) -> Result
             let source = opt_str(args, "source").unwrap_or("mcp_drill");
             let course_id = opt_str(args, "course_id");
             let line_id = opt_str(args, "line_id");
-            serde_json::to_value(
-                service.grade_move(move_id, rating, source, course_id, line_id)?,
-            )
-            .map_err(|e| e.to_string())
+            serde_json::to_value(service.grade_move(move_id, rating, source, course_id, line_id)?)
+                .map_err(|e| e.to_string())
         }
         "forge_import_repertoire_pgn" => {
             let pgn = req_str(args, "pgn")?;
@@ -871,13 +880,13 @@ fn dispatch_tool(service: &mut ForgeService, name: &str, args: &Value) -> Result
             if moves.is_empty() {
                 return Err("'moves_uci' must contain at least one UCI move".to_string());
             }
-            let elapsed = match args.get("elapsed_secs") {
-                None | Some(Value::Null) => None,
-                Some(v) => Some(
-                    v.as_u64()
-                        .ok_or_else(|| "'elapsed_secs' must be a non-negative integer".to_string())?,
-                ),
-            };
+            let elapsed =
+                match args.get("elapsed_secs") {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.as_u64().ok_or_else(|| {
+                        "'elapsed_secs' must be a non-negative integer".to_string()
+                    })?),
+                };
             check_puzzle_value(service, puzzle_id, &moves, elapsed)
         }
         "forge_puzzle_stats" => {
@@ -950,7 +959,10 @@ mod tests {
         // Notification produced NO response, so 5 responses total.
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0]["result"]["protocolVersion"], "2025-03-26");
-        assert_eq!(lines[0]["result"]["serverInfo"]["name"], "grandmaster-forge");
+        assert_eq!(
+            lines[0]["result"]["serverInfo"]["name"],
+            "grandmaster-forge"
+        );
         assert!(lines[1]["result"]["tools"].as_array().unwrap().len() >= 22);
         assert_eq!(lines[2]["result"]["isError"], false);
         assert_eq!(
@@ -1161,7 +1173,9 @@ mod tests {
         let course = svc
             .create_course("Ruy Lopez", "White", "Mainline", "e4")
             .unwrap();
-        let chapter_id = svc.db.get_course_chapters(&course.id).unwrap()[0].id.clone();
+        let chapter_id = svc.db.get_course_chapters(&course.id).unwrap()[0]
+            .id
+            .clone();
         svc.import_repertoire_pgn(
             "[Event \"Ruy Main\"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bb5 *",
             "White",
@@ -1295,9 +1309,18 @@ mod tests {
             assert!(t["inputSchema"]["properties"].is_object(), "{name}");
             assert_eq!(t["inputSchema"]["additionalProperties"], false, "{name}");
         }
-        let check = tools.iter().find(|t| t["name"] == "forge_check_puzzle").unwrap();
-        assert_eq!(check["inputSchema"]["properties"]["elapsed_secs"]["type"], "integer");
-        let adopt = tools.iter().find(|t| t["name"] == "forge_adopt_explorer_move").unwrap();
+        let check = tools
+            .iter()
+            .find(|t| t["name"] == "forge_check_puzzle")
+            .unwrap();
+        assert_eq!(
+            check["inputSchema"]["properties"]["elapsed_secs"]["type"],
+            "integer"
+        );
+        let adopt = tools
+            .iter()
+            .find(|t| t["name"] == "forge_adopt_explorer_move")
+            .unwrap();
         assert_eq!(adopt["inputSchema"]["required"], json!(["uci", "side"]));
         // every tool name is unique
         let mut names: Vec<&str> = tools.iter().filter_map(|t| t["name"].as_str()).collect();
@@ -1374,25 +1397,47 @@ mod tests {
     #[test]
     fn mcp_explore_empty_tree_and_adopt() {
         let mut svc = test_service();
-        let r = call(&mut svc, 1, "forge_explore_position", json!({"fen":"startpos","side":"White"}));
+        let r = call(
+            &mut svc,
+            1,
+            "forge_explore_position",
+            json!({"fen":"startpos","side":"White"}),
+        );
         assert_eq!(r["result"]["isError"], false, "{r}");
         let sc = &r["result"]["structuredContent"];
         assert_eq!(sc["tree_available"], false);
         assert_eq!(sc["moves"], json!([]));
 
-        let r = call(&mut svc, 2, "forge_adopt_explorer_move", json!({"uci":"e2e4","side":"White"}));
+        let r = call(
+            &mut svc,
+            2,
+            "forge_adopt_explorer_move",
+            json!({"uci":"e2e4","side":"White"}),
+        );
         assert_eq!(r["result"]["isError"], false, "{r}");
         assert_eq!(r["result"]["structuredContent"]["san"], "e4");
 
         let r = call(&mut svc, 3, "forge_explore_position", json!({}));
-        let moves = r["result"]["structuredContent"]["moves"].as_array().unwrap();
+        let moves = r["result"]["structuredContent"]["moves"]
+            .as_array()
+            .unwrap();
         assert_eq!(moves.len(), 1);
         assert_eq!(moves[0]["uci"], "e2e4");
         assert_eq!(moves[0]["in_repertoire"], true);
 
-        let r = call(&mut svc, 4, "forge_adopt_explorer_move", json!({"uci":"e2e5","side":"White"}));
+        let r = call(
+            &mut svc,
+            4,
+            "forge_adopt_explorer_move",
+            json!({"uci":"e2e5","side":"White"}),
+        );
         assert_eq!(r["result"]["isError"], true);
-        let r = call(&mut svc, 5, "forge_explore_position", json!({"side":"Green"}));
+        let r = call(
+            &mut svc,
+            5,
+            "forge_explore_position",
+            json!({"side":"Green"}),
+        );
         assert_eq!(r["result"]["isError"], true);
     }
 

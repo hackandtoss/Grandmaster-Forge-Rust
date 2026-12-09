@@ -18,11 +18,7 @@ pub(crate) fn clear_review_hints(st: &mut AppState, app: &AppWindow) {
     app.set_review_hint_text(slint::SharedString::default());
 }
 
-fn resolve_retry_target_side(
-    st: &AppState,
-    app: &AppWindow,
-    for_opponent: bool,
-) -> Option<String> {
+fn resolve_retry_target_side(st: &AppState, app: &AppWindow, for_opponent: bool) -> Option<String> {
     let gid = app.get_selected_game_id().to_string();
     if gid.is_empty() {
         return None;
@@ -204,9 +200,11 @@ pub(crate) fn handle_review_retry_move(st: &mut AppState, app: &AppWindow, uci_t
             app.set_review_last_move_from(from_idx);
             app.set_review_last_move_to(to_idx);
             let flipped = app.get_review_board_flipped();
-            app.set_review_best_arrow(slint::SharedString::from(
-                board_ui::piece_shaped_arrow_svg(&before_pos, &played_uci, flipped),
-            ));
+            app.set_review_best_arrow(slint::SharedString::from(board_ui::piece_shaped_arrow_svg(
+                &before_pos,
+                &played_uci,
+                flipped,
+            )));
         }
         if let Some(spec) = anim_spec {
             start_review_anim(app, spec);

@@ -28,7 +28,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let typed = username.to_string();
             let username = if !typed.trim().is_empty() {
                 let clean = typed.trim().to_string();
-                let _ = lock_state(&state).db.set_setting("lichess_username", &clean);
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("lichess_username", &clean);
                 clean
             } else {
                 lock_state(&state)
@@ -105,9 +107,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                                         skipped += 1;
                                         continue;
                                     }
-                                    let date = g.created_at.and_then(|ms| {
-                                        format_unix_secs_local((ms / 1_000) as i64)
-                                    });
+                                    let date = g
+                                        .created_at
+                                        .and_then(|ms| format_unix_secs_local((ms / 1_000) as i64));
                                     match ingest_pgn_game(
                                         &mut db,
                                         &format!("lichess_{}", g.id),
@@ -172,7 +174,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let typed = username_arg.to_string();
             let resolved_username = if !typed.trim().is_empty() {
                 let clean = typed.trim().to_string();
-                let _ = lock_state(&state).db.set_setting("chesscom_username", &clean);
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("chesscom_username", &clean);
                 clean
             } else {
                 lock_state(&state)
@@ -252,9 +256,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                                 skipped += 1;
                                 continue;
                             }
-                            let date = g.end_time.and_then(|secs| {
-                                format_unix_secs_local(secs as i64)
-                            });
+                            let date = g
+                                .end_time
+                                .and_then(|secs| format_unix_secs_local(secs as i64));
                             match ingest_pgn_game(
                                 &mut db,
                                 &format!("chesscom_{ext_id}"),

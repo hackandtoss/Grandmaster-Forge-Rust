@@ -204,7 +204,10 @@ fn strip_leading_headers(text: &str) -> &str {
         let Some(rest) = text.get(offset..) else {
             break;
         };
-        let line_end = rest.find('\n').map(|i| offset + i + 1).unwrap_or(bytes.len());
+        let line_end = rest
+            .find('\n')
+            .map(|i| offset + i + 1)
+            .unwrap_or(bytes.len());
         let trimmed = text.get(offset..line_end).unwrap_or("").trim();
         if trimmed.is_empty()
             || trimmed.starts_with(';')
@@ -607,8 +610,14 @@ mod tests {
     fn parse_pgn_handles_bom_clk_comments_nags_unspaced_and_zero_castling() {
         let pgn = "\u{feff}[Event \"Open (Group A\"]\n\n1.e4! { [%clk 0:05:00]\n[%eval 0.2] } $1 ... e5?? ; line comment\n2.Nf3{no space}Nc6 3.Bc4 Bc5 4.0-0 1-0";
         let game = parse_pgn(pgn);
-        assert_eq!(game.headers.get("Event"), Some(&"Open (Group A".to_string()));
-        assert_eq!(game.moves, vec!["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O"]);
+        assert_eq!(
+            game.headers.get("Event"),
+            Some(&"Open (Group A".to_string())
+        );
+        assert_eq!(
+            game.moves,
+            vec!["e4", "e5", "Nf3", "Nc6", "Bc4", "Bc5", "O-O"]
+        );
         assert_eq!(game.result, Some("1-0".to_string()));
 
         let walked = walk_pgn_variations(pgn).unwrap();
@@ -624,7 +633,9 @@ mod tests {
         let walked = walk_pgn_variations(pgn).unwrap();
         assert_eq!(walked.len(), 1);
         assert_eq!(walked[0].uci, "d1d8");
-        let fens = game_to_fen_and_uci_from_fen(&game.moves, game.headers.get("FEN").map(String::as_str)).unwrap();
+        let fens =
+            game_to_fen_and_uci_from_fen(&game.moves, game.headers.get("FEN").map(String::as_str))
+                .unwrap();
         assert_eq!(fens[0].1, "d1d8");
     }
 

@@ -143,7 +143,10 @@ pub fn compute_side_accuracy_and_elo(
         let (best_stm, played_stm) = if played_by_white {
             (best_cp_white, played_cp_white)
         } else {
-            (best_cp_white.saturating_neg(), played_cp_white.saturating_neg())
+            (
+                best_cp_white.saturating_neg(),
+                played_cp_white.saturating_neg(),
+            )
         };
         let score = move_accuracy_from_evals(best_stm, played_stm);
         if played_by_white {
@@ -325,8 +328,13 @@ mod tests {
 
     #[test]
     fn estimated_elo_curve_is_monotonic_and_realistic() {
-        let samples = [0.0, 35.0, 50.0, 60.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0];
-        let elos: Vec<i32> = samples.iter().map(|&a| estimated_elo_from_accuracy(a)).collect();
+        let samples = [
+            0.0, 35.0, 50.0, 60.0, 70.0, 75.0, 80.0, 85.0, 90.0, 95.0, 100.0,
+        ];
+        let elos: Vec<i32> = samples
+            .iter()
+            .map(|&a| estimated_elo_from_accuracy(a))
+            .collect();
         for pair in elos.windows(2) {
             if let [a, b] = *pair {
                 assert!(a <= b, "elo curve must be non-decreasing: {a} <= {b}");
