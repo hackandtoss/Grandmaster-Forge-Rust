@@ -6,11 +6,11 @@
 //! historical puzzle events, so old and new history replay together).
 
 use crate::fsrs::{self, CardState, Rating};
+use crate::puzzle_themes::{has_theme, level_target, rated_update, theme_counts};
 use crate::service::{
     side_to_move_label, uuid_now, ForgeService, PuzzleAttemptResult, PuzzleSchedulingStats,
     PuzzleView, ScheduledPuzzle,
 };
-use crate::puzzle_themes::{has_theme, level_target, rated_update, theme_counts};
 use crate::tree;
 use db_manager::{
     PuzzleRecord, ReviewEventRecord, SqliteStore, TrainingEventRecord, TrainingStore,
@@ -565,7 +565,10 @@ mod tests {
         assert_eq!(pick("normal", None).puzzle.id, "mid");
         assert_eq!(pick("easiest", None).puzzle.id, "easy");
         let hardest = pick("hardest", None);
-        assert_eq!((hardest.puzzle.id.as_str(), hardest.target_rating), ("hard", 2100));
+        assert_eq!(
+            (hardest.puzzle.id.as_str(), hardest.target_rating),
+            ("hard", 2100)
+        );
         assert_eq!(pick("hardest", Some("fork")).puzzle.id, "mid");
         let none = svc.next_filtered_puzzle(
             &PuzzleFilter {

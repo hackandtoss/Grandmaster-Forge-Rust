@@ -72,14 +72,18 @@ pub fn puzzle_batch_url(angle: &str, difficulty: Option<&str>, nb: u32) -> Strin
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
         .collect();
-    let angle = if angle.is_empty() { "mix".to_string() } else { angle };
+    let angle = if angle.is_empty() {
+        "mix".to_string()
+    } else {
+        angle
+    };
     let mut url = format!(
         "https://lichess.org/api/puzzle/batch/{angle}?nb={}",
         nb.clamp(1, 50)
     );
-    if let Some(d) = difficulty.filter(|d| {
-        matches!(*d, "easiest" | "easier" | "normal" | "harder" | "hardest")
-    }) {
+    if let Some(d) =
+        difficulty.filter(|d| matches!(*d, "easiest" | "easier" | "normal" | "harder" | "hardest"))
+    {
         url.push_str("&difficulty=");
         url.push_str(d);
     }

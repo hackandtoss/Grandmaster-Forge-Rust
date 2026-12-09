@@ -768,7 +768,11 @@ pub(crate) struct XorShift64(u64);
 
 impl XorShift64 {
     pub(crate) fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        Self(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
     pub(crate) fn from_clock() -> Self {
         let nanos = std::time::SystemTime::now()
@@ -865,7 +869,10 @@ mod tests {
             progress_label("drill", 3, 6, 0, 0, Some((2, 9))),
             "Drill · Line 2 of 9 · Move 4 of 6"
         );
-        assert_eq!(progress_label("learn", 9, 7, 0, 0, None), "Learn · Move 7 of 7");
+        assert_eq!(
+            progress_label("learn", 9, 7, 0, 0, None),
+            "Learn · Move 7 of 7"
+        );
     }
 
     #[test]

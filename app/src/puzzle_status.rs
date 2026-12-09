@@ -45,9 +45,7 @@ pub(crate) fn pick_reason_text(s: &ScheduledPuzzle, today: &str) -> String {
             None => "Due review".to_string(),
         },
         "weakness" => format!("Weakness: {}", themes_display(&s.puzzle.theme)),
-        "new" if s.target_rating > 0
-            && (s.puzzle.difficulty - s.target_rating).abs() > 300 =>
-        {
+        "new" if s.target_rating > 0 && (s.puzzle.difficulty - s.target_rating).abs() > 300 => {
             format!("New · closest to your level ({})", s.target_rating)
         }
         "new" => "New puzzle".to_string(),
@@ -187,12 +185,18 @@ mod tests {
             pick_reason_text(&sched("due", Some("2026-12-20"), "x"), today),
             "Repeat — nothing new left here"
         );
-        assert_eq!(pick_reason_text(&sched("due", None, "x"), today), "Due review");
+        assert_eq!(
+            pick_reason_text(&sched("due", None, "x"), today),
+            "Due review"
+        );
         assert_eq!(
             pick_reason_text(&sched("weakness", None, "backRankMate,mateIn1"), today),
             "Weakness: Back rank mate, Mate in 1"
         );
-        assert_eq!(pick_reason_text(&sched("new", None, "x"), today), "New puzzle");
+        assert_eq!(
+            pick_reason_text(&sched("new", None, "x"), today),
+            "New puzzle"
+        );
         let mut far = sched("new", None, "x");
         far.target_rating = 1500;
         assert_eq!(
@@ -213,11 +217,20 @@ mod tests {
         let counts = vec![("fork".to_string(), 12), ("weirdTheme".to_string(), 1)];
         assert_eq!(theme_button_label("", &counts, 57), "All themes · 57");
         assert_eq!(theme_button_label("fork", &counts, 57), "Fork · 12");
-        assert_eq!(theme_button_label("skewer", &counts, 57), "Skewer · none yet");
+        assert_eq!(
+            theme_button_label("skewer", &counts, 57),
+            "Skewer · none yet"
+        );
         assert_eq!(fetch_label("", "normal"), "Fetch 50 mixed puzzles (Normal)");
-        assert_eq!(fetch_label("fork", "harder"), "Fetch 50 Fork puzzles (Harder)");
+        assert_eq!(
+            fetch_label("fork", "harder"),
+            "Fetch 50 Fork puzzles (Harder)"
+        );
         let rows = theme_rows(&counts, 57);
-        assert_eq!(rows[0], (String::new(), "All themes".to_string(), 57, false));
+        assert_eq!(
+            rows[0],
+            (String::new(), "All themes".to_string(), 57, false)
+        );
         assert_eq!(rows[1], (String::new(), "Tactics".to_string(), 0, true));
         assert!(rows.contains(&("fork".to_string(), "Fork".to_string(), 12, false)));
         assert_eq!(rows.last().unwrap().0, "weirdTheme");

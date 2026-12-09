@@ -138,7 +138,8 @@ fn insert_uci_course_line(
 
     // Validate the entire path in memory first so illegal moves never partially
     // populate the repertoire graph.
-    let mut validated: Vec<(String, String, String, String, bool)> = Vec::with_capacity(moves.len());
+    let mut validated: Vec<(String, String, String, String, bool)> =
+        Vec::with_capacity(moves.len());
     let mut pos = parse_position(start_fen)?;
     for uci_str in moves {
         let uci: Uci = uci_str
@@ -212,6 +213,43 @@ pub fn import_uci_line_as_course_line(
     insert_uci_course_line(
         db, start_fen, moves, side, source, chapter_id, title, title, 0, None,
     )
+}
+
+/// Attach a legal UCI path (from any start FEN) to a course line with a
+/// description and its own PGN text (comments kept). Re-importing the same path
+/// updates the line in place. Returns the line id.
+#[allow(clippy::too_many_arguments)]
+pub fn import_course_line_detailed(
+    db: &mut SqliteStore,
+    start_fen: &str,
+    moves: &[String],
+    side: &str,
+    source: &str,
+    chapter_id: &str,
+    title: &str,
+    description: &str,
+    sort_order: i32,
+    pgn: Option<String>,
+) -> Result<String, String> {
+    let line_id = insert_uci_course_line(
+        db,
+        start_fen,
+        moves,
+        side,
+        source,
+        chapter_id,
+        title,
+        &format!("{sort_order}-{title}"),
+        sort_order,
+        pgn,
+    )?;
+    db.conn
+        .execute(
+            "UPDATE course_lines SET description = ?1 WHERE id = ?2",
+            rusqlite::params![description, line_id],
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(line_id)
 }
 
 fn pgn_line_title(parsed: &pgn_processor::ParsedGame, index: usize) -> String {
@@ -373,7 +411,10 @@ pub fn utc_timestamp_str() -> String {
     let min = (rem % 3600) / 60;
     let sec = rem % 60;
     let (y, m, d) = days_to_ymd(days);
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", y, m, d, hour, min, sec)
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        y, m, d, hour, min, sec
+    )
 }
 
 /// Convert epoch-days into a (year, month, day) triple (proleptic Gregorian from 1970).

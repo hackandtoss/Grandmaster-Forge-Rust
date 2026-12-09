@@ -4,13 +4,16 @@ mod analysis_worker;
 mod backup;
 mod board_ui;
 mod builder_ctrl;
+mod study_import_ctrl;
 mod console_win;
 mod course_catalog;
 mod course_ctrl;
 mod dashboard_ctrl;
+mod drills_ctrl;
 mod endgame_ctrl;
 mod engine_ctrl;
 mod insights_ctrl;
+mod line_extras_ctrl;
 mod live_ctrl;
 mod play_ctrl;
 mod puzzle_ctrl;
@@ -21,8 +24,8 @@ mod review_ctrl;
 mod review_retry;
 mod sound;
 mod state;
-mod updater;
 mod sync_ctrl;
+mod updater;
 mod util;
 
 use db_manager::{SqliteStore, TrainingStore};
@@ -325,9 +328,12 @@ fn main() {
     puzzle_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
     insights_ctrl::wire(&app, &ctx);
+    drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);
+    study_import_ctrl::wire(&app, &ctx);
     play_ctrl::wire(&app, &ctx);
+    line_extras_ctrl::wire(&app, &ctx);
     play_ctrl::init_personas(&app, &state);
     live_ctrl::wire(&app, &ctx);
     engine_ctrl::wire(&app, &ctx);
@@ -339,7 +345,9 @@ fn main() {
         let state = state.clone();
         let app_weak = app.as_weak();
         app.on_set_board_theme(move |theme: slint::SharedString| {
-            let _ = lock_state(&state).db.set_setting("board_theme", theme.as_str());
+            let _ = lock_state(&state)
+                .db
+                .set_setting("board_theme", theme.as_str());
             if let Some(app) = app_weak.upgrade() {
                 app.set_board_theme(theme);
             }
@@ -349,7 +357,9 @@ fn main() {
         let state = state.clone();
         let app_weak = app.as_weak();
         app.on_set_piece_set(move |pset: slint::SharedString| {
-            let _ = lock_state(&state).db.set_setting("piece_set", pset.as_str());
+            let _ = lock_state(&state)
+                .db
+                .set_setting("piece_set", pset.as_str());
             if let Some(app) = app_weak.upgrade() {
                 app.set_piece_set(pset);
             }
@@ -412,10 +422,9 @@ fn main() {
             if let Some(app) = app_weak.upgrade() {
                 let next = !app.get_show_eval_bar();
                 app.set_show_eval_bar(next);
-                let _ = lock_state(&state).db.set_setting(
-                    "show_eval_bar",
-                    if next { "true" } else { "false" },
-                );
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("show_eval_bar", if next { "true" } else { "false" });
             }
         });
     }
@@ -426,10 +435,9 @@ fn main() {
             if let Some(app) = app_weak.upgrade() {
                 let next = !app.get_show_drill_arrows();
                 app.set_show_drill_arrows(next);
-                let _ = lock_state(&state).db.set_setting(
-                    "show_drill_arrows",
-                    if next { "true" } else { "false" },
-                );
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("show_drill_arrows", if next { "true" } else { "false" });
             }
         });
     }
@@ -440,10 +448,9 @@ fn main() {
             if let Some(app) = app_weak.upgrade() {
                 let next = !app.get_show_review_arrows();
                 app.set_show_review_arrows(next);
-                let _ = lock_state(&state).db.set_setting(
-                    "show_review_arrows",
-                    if next { "true" } else { "false" },
-                );
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("show_review_arrows", if next { "true" } else { "false" });
             }
         });
     }
@@ -454,10 +461,9 @@ fn main() {
             if let Some(app) = app_weak.upgrade() {
                 let next = !app.get_hints_enabled();
                 app.set_hints_enabled(next);
-                let _ = lock_state(&state).db.set_setting(
-                    "hints_enabled",
-                    if next { "true" } else { "false" },
-                );
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("hints_enabled", if next { "true" } else { "false" });
             }
         });
     }
@@ -469,10 +475,9 @@ fn main() {
                 let next = !app.get_sound_enabled();
                 app.set_sound_enabled(next);
                 sound::set_enabled(next);
-                let _ = lock_state(&state).db.set_setting(
-                    "sound_enabled",
-                    if next { "true" } else { "false" },
-                );
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting("sound_enabled", if next { "true" } else { "false" });
             }
         });
     }

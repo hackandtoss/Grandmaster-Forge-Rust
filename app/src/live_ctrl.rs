@@ -263,7 +263,12 @@ fn clear_sideline_state(app: &AppWindow) {
 }
 
 fn exit_sideline(app: &AppWindow) {
-    let had = LIVE.with(|l| l.borrow().sideline.as_ref().is_some_and(|s| !s.ucis.is_empty()));
+    let had = LIVE.with(|l| {
+        l.borrow()
+            .sideline
+            .as_ref()
+            .is_some_and(|s| !s.ucis.is_empty())
+    });
     clear_sideline_state(app);
     if had {
         // Restores the game position + highlights and (via the notifier) the analysis.
@@ -589,7 +594,10 @@ mod tests {
 
     #[test]
     fn status_text_notes_mock_engine() {
-        assert_eq!(live_status_text(&snap("Stockfish 17")), "depth 14 · Stockfish 17");
+        assert_eq!(
+            live_status_text(&snap("Stockfish 17")),
+            "depth 14 · Stockfish 17"
+        );
         assert!(live_status_text(&snap("MockStockfish")).contains("placeholder"));
     }
 
