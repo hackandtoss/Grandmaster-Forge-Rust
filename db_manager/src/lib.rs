@@ -606,6 +606,9 @@ pub trait TrainingStore {
     fn insert_training_event(&mut self, event: &TrainingEventRecord) -> Result<(), String>;
 }
 
+mod progress;
+pub use progress::*;
+
 pub struct SqliteStore {
     pub conn: rusqlite::Connection,
 }
@@ -3623,6 +3626,7 @@ impl TrainingStore for SqliteStore {
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
         self.init_own_puzzles()?;
+        self.ensure_progress_tables()?;
         self.init_line_extras()?;
         Ok(())
     }

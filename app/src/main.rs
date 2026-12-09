@@ -16,7 +16,9 @@ mod line_extras_ctrl;
 mod live_ctrl;
 mod own_puzzles_ctrl;
 mod perf_ctrl;
+mod plan_ctrl;
 mod play_ctrl;
+mod progress_ctrl;
 mod puzzle_ctrl;
 mod puzzle_library_ctrl;
 mod puzzle_status;
@@ -335,6 +337,8 @@ fn main() {
     own_puzzles_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
     insights_ctrl::wire(&app, &ctx);
+    progress_ctrl::wire(&app, &ctx);
+    plan_ctrl::wire(&app, &ctx);
     drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);

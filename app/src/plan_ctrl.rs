@@ -1,0 +1,343 @@
+//! Dashboard "Today's plan": builds the day's plan once, ticks steps off from the
+//! events recorded today, and routes each Start button to the right screen.
+
+use crate::state::*;
+use crate::*;
+use db_manager::{PlanRow, SqliteStore};
+use forge_core::plan::{self, Activity, PlanInputs};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use std::rc::Rc;
+
+/// One row of the card: (key, title, detail, estimate, progress, done, target).
+pub(crate) type StepView = (String, String, String, String, String, bool, String);
+
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct PlanView {
+    pub steps: Vec<StepView>,
+    pub header: String,
+    pub summary: String,
+    pub all_done: bool,
+    pub minutes: u32,
+}
+
+fn gather_inputs(db: &SqliteStore, today: &str, minutes: u32, motif: Option<&str>) -> PlanInputs {
+    let due_lines = db
+        .get_smart_session_lines(None, "review_due", today, 50)
+        .map(|v| v.len() as u32)
+        .unwrap_or(0);
+    let stored = db
+        .get_all_puzzles()
+        .map(|all| forge_core::puzzle_themes::theme_counts(all.iter().map(|p| p.theme.as_str())))
+        .unwrap_or_default();
+    let attempts = db.puzzle_attempt_themes().unwrap_or_default();
+    let weak_theme = plan::weakest_theme(&attempts, &stored, motif);
+    let drills: Vec<(String, String)> = forge_core::endgame::builtin_endgame_drills()
+        .iter()
+        .map(|d| (d.id.to_string(), d.title.to_string()))
+        .collect();
+    let endgame = plan::pick_endgame_drill(&drills, &db.endgame_last_passed().unwrap_or_default());
+    let review_game = db
+        .latest_unanalysed_game()
+        .ok()
+        .flatten()
+        .map(|(id, w, b, date)| {
+            let label = if date.is_empty() {
+                format!("{w} vs {b}")
+            } else {
+                format!("{w} vs {b} ({})", date.get(..10).unwrap_or(&date))
+            };
+            (id, label)
+        });
+    PlanInputs {
+        minutes,
+        due_lines,
+        weak_theme,
+        endgame,
+        review_game,
+    }
+}
+
+/// Build (once per day and length) and evaluate today's plan.
+pub(crate) fn evaluate(
+    db: &mut SqliteStore,
+    today: &str,
+    now: &str,
+    motif: Option<&str>,
+) -> Result<PlanView, String> {
+    let minutes = db
+        .get_setting(plan::SETTING_PLAN_MINUTES)?
+        .and_then(|v| v.parse().ok())
+        .map_or(plan::DEFAULT_PLAN_MINUTES, plan::normalize_minutes);
+    let mut rows = db.plan_rows(today)?;
+    if rows.first().is_none_or(|r| r.plan_minutes != minutes) {
+        let steps = plan::build_plan(&gather_inputs(db, today, minutes, motif));
+        rows = steps
+            .into_iter()
+            .map(|s| PlanRow {
+                step: s.key.to_string(),
+                title: s.title,
+                detail: s.detail,
+                target: s.target,
+                goal: s.goal,
+                est_min: s.est_min,
+                plan_minutes: minutes,
+                done_at: None,
+            })
+            .collect();
+        db.replace_plan(today, &rows)?;
+    }
+    let act = db.activity_on(today)?;
+    let mut activity = Activity {
+        line_reviews: act.line_reviews,
+        puzzles: act.puzzles,
+        puzzles_solved: act.puzzles_solved,
+        endgames_passed: act.endgames_passed,
+        game_reviewed: act.games_analysed > 0,
+    };
+    let mut view = PlanView {
+        minutes,
+        ..Default::default()
+    };
+    let mut done_count = 0;
+    let mut total_est = 0;
+    for r in &rows {
+        let step_act = if r.step == plan::STEP_GAME {
+            Activity {
+                game_reviewed: activity.game_reviewed || db.game_is_analysed(&r.target),
+                ..activity
+            }
+        } else {
+            activity
+        };
+        let (done_n, goal, finished) = plan::step_progress(&r.step, r.goal, &step_act);
+        let done = finished || r.done_at.is_some();
+        if finished && r.done_at.is_none() {
+            db.mark_plan_step_done(today, &r.step, now)?;
+        }
+        done_count += usize::from(done);
+        total_est += r.est_min;
+        if r.step == plan::STEP_GAME && done {
+            activity.game_reviewed = true;
+        }
+        view.steps.push((
+            r.step.clone(),
+            r.title.clone(),
+            r.detail.clone(),
+            format!("~{} min", r.est_min),
+            if goal > 1 {
+                format!("{done_n}/{goal}")
+            } else {
+                String::new()
+            },
+            done,
+            r.target.clone(),
+        ));
+    }
+    view.all_done = !rows.is_empty() && done_count == rows.len();
+    view.header = if rows.is_empty() {
+        "Nothing to plan yet".to_string()
+    } else {
+        format!(
+            "{done_count} of {} done - about {total_est} min",
+            rows.len()
+        )
+    };
+    if view.all_done {
+        let minutes_today = forge_core::progress::daily_minutes(&db.training_timestamps()?)
+            .get(today)
+            .copied()
+            .unwrap_or(0.0);
+        view.summary = plan::plan_summary(&activity, minutes_today);
+    }
+    Ok(view)
+}
+
+fn apply(app: &AppWindow, v: &PlanView) {
+    let b = app.global::<PlanBridge>();
+    let items: Vec<PlanStepItem> = v
+        .steps
+        .iter()
+        .map(|(k, t, d, e, p, done, tg)| PlanStepItem {
+            key: k.as_str().into(),
+            title: t.as_str().into(),
+            detail: d.as_str().into(),
+            estimate: e.as_str().into(),
+            progress: p.as_str().into(),
+            done: *done,
+            target: tg.as_str().into(),
+        })
+        .collect();
+    b.set_steps(ModelRc::from(Rc::new(VecModel::from(items))));
+    b.set_header(v.header.as_str().into());
+    b.set_summary(v.summary.as_str().into());
+    b.set_all_done(v.all_done);
+    b.set_minutes(v.minutes as i32);
+}
+
+fn spawn_refresh(
+    app: &AppWindow,
+    ctx_state: &std::sync::Arc<std::sync::Mutex<AppState>>,
+    db_path: &str,
+) {
+    let motif = lock_state(ctx_state).top_weakness_motif.clone();
+    let weak = app.as_weak();
+    let db_path = db_path.to_string();
+    std::thread::spawn(move || {
+        let res = crate::util::open_thread_db(&db_path).and_then(|mut db| {
+            evaluate(
+                &mut db,
+                &forge_core::tree::local_now_str(),
+                &forge_core::tree::utc_timestamp_str(),
+                motif.as_deref(),
+            )
+        });
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            match res {
+                Ok(v) => apply(&app, &v),
+                Err(e) => eprintln!("plan: {e}"),
+            }
+        });
+    });
+}
+
+pub fn wire(app: &AppWindow, ctx: &AppCtx) {
+    let bridge = app.global::<PlanBridge>();
+    {
+        let weak = app.as_weak();
+        let state = ctx.state.clone();
+        let db_path = ctx.db_path.clone();
+        bridge.on_refresh(move || {
+            if let Some(app) = weak.upgrade() {
+                spawn_refresh(&app, &state, &db_path);
+            }
+        });
+    }
+    {
+        let weak = app.as_weak();
+        let state = ctx.state.clone();
+        let db_path = ctx.db_path.clone();
+        bridge.on_set_minutes(move |m| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let m = plan::normalize_minutes(m.max(0) as u32);
+            if let Err(e) = lock_state(&state)
+                .db
+                .set_setting(plan::SETTING_PLAN_MINUTES, &m.to_string())
+            {
+                eprintln!("plan: could not save length: {e}");
+            }
+            spawn_refresh(&app, &state, &db_path);
+        });
+    }
+    {
+        let weak = app.as_weak();
+        bridge.on_start(move |key, target| {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            let target = SharedString::from(target.as_str());
+            match key.as_str() {
+                plan::STEP_REVIEWS => {
+                    app.invoke_select_screen("repertoire".into());
+                    app.invoke_select_course("".into());
+                    app.invoke_start_smart_session("review_due".into());
+                }
+                plan::STEP_PUZZLES => {
+                    app.invoke_select_screen("puzzles".into());
+                    if target.is_empty() {
+                        app.invoke_load_puzzle();
+                    } else {
+                        app.invoke_puzzle_set_theme(target);
+                    }
+                }
+                plan::STEP_ENDGAME => {
+                    app.invoke_select_screen("endgames".into());
+                    app.invoke_endgame_select_drill(target);
+                }
+                plan::STEP_GAME => {
+                    app.invoke_select_screen("review".into());
+                    app.invoke_select_game(target);
+                }
+                _ => {}
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use db_manager::{GameRecord, TrainingEventRecord, TrainingStore};
+
+    fn store() -> SqliteStore {
+        let mut s = SqliteStore::new_in_memory().unwrap();
+        s.bootstrap().unwrap();
+        s.run_migrations().unwrap();
+        s
+    }
+
+    fn event(kind: &str, outcome: &str, n: u32) -> TrainingEventRecord {
+        TrainingEventRecord {
+            id: format!("e{n}"),
+            user_id: "default_user".into(),
+            kind: kind.into(),
+            target_id: "x".into(),
+            outcome: outcome.into(),
+            score_delta: 0.0,
+            created_at: format!("2026-12-08T10:{n:02}:00Z"),
+        }
+    }
+
+    #[test]
+    fn plan_is_stored_once_and_ticks_from_events() {
+        let mut db = store();
+        db.insert_game(&GameRecord {
+            id: "g1".into(),
+            source: "t".into(),
+            white: "You".into(),
+            black: "Bot".into(),
+            result: Some("1-0".into()),
+            eco: None,
+            pgn: "1. e4 e5".into(),
+            played_at: Some("2026-12-07".into()),
+        })
+        .unwrap();
+        let today = "2026-12-08";
+        let v = evaluate(&mut db, today, "2026-12-08T09:00:00Z", None).unwrap();
+        let keys: Vec<&str> = v.steps.iter().map(|s| s.0.as_str()).collect();
+        assert_eq!(keys, ["puzzles", "endgame", "game"]); // no due lines
+        assert!(!v.all_done);
+        assert_eq!(v.steps[2].6, "g1");
+        let goal: u32 = v.steps[0].4.split('/').nth(1).unwrap().parse().unwrap();
+
+        // Finish everything with real events.
+        let mut n = 0;
+        for _ in 0..goal {
+            db.insert_training_event(&event("puzzle", "Correct", n))
+                .unwrap();
+            n += 1;
+        }
+        db.insert_training_event(&event("endgame_drill", "Passed", n))
+            .unwrap();
+        db.insert_training_event(&event("mistake_tree", "worst drop", n + 1))
+            .unwrap();
+        let v = evaluate(&mut db, today, "2026-12-08T11:00:00Z", None).unwrap();
+        assert!(v.all_done, "{v:?}");
+        assert!(v.summary.starts_with("Plan complete in about"));
+        // Stored: still the same plan and ticks persist.
+        assert!(db
+            .plan_rows(today)
+            .unwrap()
+            .iter()
+            .all(|r| r.done_at.is_some()));
+        // Changing the length rebuilds the plan.
+        db.set_setting(plan::SETTING_PLAN_MINUTES, "10").unwrap();
+        let v = evaluate(&mut db, today, "2026-12-08T11:05:00Z", None).unwrap();
+        assert_eq!(v.minutes, 10);
+        assert!(v.steps.iter().all(|s| s.0 != "game"));
+    }
+}
