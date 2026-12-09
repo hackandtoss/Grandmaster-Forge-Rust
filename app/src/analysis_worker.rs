@@ -148,11 +148,12 @@ fn worker_loop(
             continue;
         };
         let name = eng.engine_name().to_string();
-        let result = eng.analyze_streaming(&fen, multipv, Some(MAX_LIVE_DEPTH), &flag, &mut |info| {
-            if !flag.load(Ordering::Relaxed) {
-                on_update(snapshot_from(&fen, &pos, info, &name));
-            }
-        });
+        let result =
+            eng.analyze_streaming(&fen, multipv, Some(MAX_LIVE_DEPTH), &flag, &mut |info| {
+                if !flag.load(Ordering::Relaxed) {
+                    on_update(snapshot_from(&fen, &pos, info, &name));
+                }
+            });
         if let Err(err) = result {
             // Drop the engine so the next position respawns it cleanly.
             engine = None;

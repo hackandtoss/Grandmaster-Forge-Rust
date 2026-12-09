@@ -101,7 +101,9 @@ impl ChesscomClient {
                 } else {
                     ""
                 };
-                return format!("chess.com API error: 429 Too Many Requests (Retry-After: {retry}{suffix})");
+                return format!(
+                    "chess.com API error: 429 Too Many Requests (Retry-After: {retry}{suffix})"
+                );
             }
             return "chess.com API error: 429 Too Many Requests".to_string();
         }

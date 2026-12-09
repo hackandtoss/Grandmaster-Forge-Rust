@@ -49,10 +49,7 @@ pub fn uci_to_indices(uci: &str) -> Option<(i32, i32)> {
         4 => {}
         5 => {
             let promo = bytes.get(4).copied()?;
-            if !matches!(
-                promo,
-                b'q' | b'r' | b'b' | b'n' | b'Q' | b'R' | b'B' | b'N'
-            ) {
+            if !matches!(promo, b'q' | b'r' | b'b' | b'n' | b'Q' | b'R' | b'B' | b'N') {
                 return None;
             }
         }
@@ -127,13 +124,25 @@ pub fn arrow_svg_commands(from_idx: i32, to_idx: i32, flipped: bool) -> String {
     let neck_x = tip_x - ux * ARROW_HEAD_LENGTH;
     let neck_y = tip_y - uy * ARROW_HEAD_LENGTH;
 
-    let tail_left = (start_x + px * ARROW_HALF_SHAFT, start_y + py * ARROW_HALF_SHAFT);
-    let neck_left = (neck_x + px * ARROW_HALF_SHAFT, neck_y + py * ARROW_HALF_SHAFT);
+    let tail_left = (
+        start_x + px * ARROW_HALF_SHAFT,
+        start_y + py * ARROW_HALF_SHAFT,
+    );
+    let neck_left = (
+        neck_x + px * ARROW_HALF_SHAFT,
+        neck_y + py * ARROW_HALF_SHAFT,
+    );
     let barb_left = (neck_x + px * ARROW_HALF_HEAD, neck_y + py * ARROW_HALF_HEAD);
     let tip = (tip_x, tip_y);
     let barb_right = (neck_x - px * ARROW_HALF_HEAD, neck_y - py * ARROW_HALF_HEAD);
-    let neck_right = (neck_x - px * ARROW_HALF_SHAFT, neck_y - py * ARROW_HALF_SHAFT);
-    let tail_right = (start_x - px * ARROW_HALF_SHAFT, start_y - py * ARROW_HALF_SHAFT);
+    let neck_right = (
+        neck_x - px * ARROW_HALF_SHAFT,
+        neck_y - py * ARROW_HALF_SHAFT,
+    );
+    let tail_right = (
+        start_x - px * ARROW_HALF_SHAFT,
+        start_y - py * ARROW_HALF_SHAFT,
+    );
 
     format!(
         "M {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} L {:.1} {:.1} Z",
@@ -839,7 +848,8 @@ mod tests {
         assert_eq!(eval_bar_label(Some(-10_000)), "#");
 
         // Exact checkmate detection directly from a post-move FEN (Scholar's Mate)
-        let scholars_mate_fen = "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4";
+        let scholars_mate_fen =
+            "r1bqkb1r/pppp1Qpp/2n2n2/4p3/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 0 4";
         assert_eq!(
             eval_bar_label_for_fen(Some(9_950), Some(scholars_mate_fen)),
             "#"
@@ -862,7 +872,14 @@ mod tests {
     fn eval_sparkline_heights_series() {
         assert!(eval_sparkline_heights(&[]).is_empty());
 
-        let series = [None, Some(0), Some(250), Some(-300), Some(10_000), Some(-10_000)];
+        let series = [
+            None,
+            Some(0),
+            Some(250),
+            Some(-300),
+            Some(10_000),
+            Some(-10_000),
+        ];
         let heights = eval_sparkline_heights(&series);
         assert_eq!(heights.len(), series.len());
         for (&cp, &h) in series.iter().zip(heights.iter()) {
@@ -931,7 +948,10 @@ mod tests {
         }
 
         // Non-knight offsets fall back to straight arrow; invalid indices return empty.
-        assert_eq!(knight_l_arrow_svg(52, 36, false), arrow_svg_commands(52, 36, false));
+        assert_eq!(
+            knight_l_arrow_svg(52, 36, false),
+            arrow_svg_commands(52, 36, false)
+        );
         assert_eq!(knight_l_arrow_svg(-1, 36, false), "");
         assert_eq!(knight_l_arrow_svg(52, 52, true), "");
     }
@@ -942,8 +962,16 @@ mod tests {
         for uci in ["e1g1", "e1c1"] {
             for flipped in [false, true] {
                 let path = piece_shaped_arrow_svg(&white_castle, uci, flipped);
-                assert_eq!(path.matches("M ").count(), 2, "expected 2 subpaths for {uci}");
-                assert_eq!(path.matches(" Z").count(), 2, "expected 2 closed subpaths for {uci}");
+                assert_eq!(
+                    path.matches("M ").count(),
+                    2,
+                    "expected 2 subpaths for {uci}"
+                );
+                assert_eq!(
+                    path.matches(" Z").count(),
+                    2,
+                    "expected 2 closed subpaths for {uci}"
+                );
                 assert!(path.starts_with("M "));
                 assert!(path.ends_with(" Z"));
                 assert_path_coords_in_bounds(&path);
@@ -954,8 +982,16 @@ mod tests {
         for uci in ["e8g8", "e8c8"] {
             for flipped in [false, true] {
                 let path = piece_shaped_arrow_svg(&black_castle, uci, flipped);
-                assert_eq!(path.matches("M ").count(), 2, "expected 2 subpaths for {uci}");
-                assert_eq!(path.matches(" Z").count(), 2, "expected 2 closed subpaths for {uci}");
+                assert_eq!(
+                    path.matches("M ").count(),
+                    2,
+                    "expected 2 subpaths for {uci}"
+                );
+                assert_eq!(
+                    path.matches(" Z").count(),
+                    2,
+                    "expected 2 closed subpaths for {uci}"
+                );
                 assert!(path.starts_with("M "));
                 assert!(path.ends_with(" Z"));
                 assert_path_coords_in_bounds(&path);
@@ -1077,22 +1113,19 @@ mod tests {
     #[test]
     fn captured_material_tracks_captures_order_advantage_and_promotions() {
         // Starting position (both full FEN and placement-only FEN): no captures, equal material
-        let start = captured_material_from_fen(
-            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
-        );
+        let start =
+            captured_material_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
         assert!(start.by_white.is_empty());
         assert!(start.by_black.is_empty());
         assert_eq!(start.white_adv_text, "");
         assert_eq!(start.black_adv_text, "");
 
-        let start_short =
-            captured_material_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
+        let start_short = captured_material_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
         assert_eq!(start_short, start);
 
         // White captured Black's queen and two pawns; Black captured White's knight -> net +8 White
-        let cap = captured_material_from_fen(
-            "rnb1kbnr/pp1ppp1p/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1",
-        );
+        let cap =
+            captured_material_from_fen("rnb1kbnr/pp1ppp1p/8/8/8/8/PPPPPPPP/R1BQKBNR w KQkq - 0 1");
         assert_eq!(cap.by_white, vec!["q", "p", "p"]);
         assert_eq!(cap.by_black, vec!["N"]);
         assert_eq!(cap.white_adv_text, "+8");

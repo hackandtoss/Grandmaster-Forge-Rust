@@ -173,7 +173,8 @@ fn sync_progress(st: &AppState, app: &AppWindow) {
     let total = st.drill_line_moves.len();
     let marks = ply_marks_view(&st.run_marks, st.drill_line_cursor, app.get_drill_active());
     app.set_drill_ply_marks(slint::ModelRc::from(Rc::new(slint::VecModel::from(marks))));
-    let queue = (st.run_mode == RunMode::Drill).then_some((st.drill_round_index, st.drill_round_total));
+    let queue =
+        (st.run_mode == RunMode::Drill).then_some((st.drill_round_index, st.drill_round_total));
     app.set_drill_progress_label(slint::SharedString::from(progress_label(
         st.run_mode.as_str(),
         st.drill_line_cursor,
@@ -420,7 +421,9 @@ pub(crate) fn start_loaded_drill(st: &mut AppState, app: &AppWindow) {
     if st.run_mode != RunMode::Drill {
         let line_id = app.get_drill_line_id().to_string();
         if !line_id.is_empty() {
-            let _ = st.db.touch_line_progress(&line_id, &tree::utc_timestamp_str());
+            let _ = st
+                .db
+                .touch_line_progress(&line_id, &tree::utc_timestamp_str());
         }
     }
     app.set_drill_active(true);
@@ -443,8 +446,8 @@ pub(crate) fn start_next_smart_session_line(st: &mut AppState, app: &AppWindow) 
             "Smart Session: Line {} of {}",
             st.drill_session_index, st.drill_session_total
         )));
-        let requested = (st.drill_session_mode.as_deref() == Some("learn_new"))
-            .then_some(RunMode::Learn);
+        let requested =
+            (st.drill_session_mode.as_deref() == Some("learn_new")).then_some(RunMode::Learn);
         if load_line(st, app, &next_id, requested, true) {
             return;
         }

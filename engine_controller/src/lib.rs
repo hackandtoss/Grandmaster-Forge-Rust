@@ -1,3 +1,5 @@
+pub mod budget;
+pub mod hw;
 pub mod maia;
 
 use std::collections::BTreeMap;
@@ -112,6 +114,8 @@ pub struct StockfishEngine {
     stdin: ChildStdin,
     lines: Receiver<String>,
     name: String,
+    /// Thread-budget lease; released when the engine is dropped.
+    _lease: Option<budget::ThreadLease>,
 }
 
 /// Read engine stdout on a dedicated thread so callers can wait with timeouts.
@@ -154,7 +158,17 @@ pub(crate) fn configure_hidden_window(cmd: &mut Command) {
 pub(crate) fn configure_hidden_window(_cmd: &mut Command) {}
 
 impl StockfishEngine {
+    /// Start an engine using the role set by [`budget::with_role`] (default: `Quick`).
     pub fn new(binary_path: &str) -> Result<Self, String> {
+        Self::new_with_role(
+            binary_path,
+            budget::role_override().unwrap_or(budget::EngineRole::Quick),
+        )
+    }
+
+    /// The single Stockfish creation point: leases threads from the global budget and
+    /// applies `Threads` and `Hash` for the user's performance profile.
+    pub fn new_with_role(binary_path: &str, role: budget::EngineRole) -> Result<Self, String> {
         let mut cmd = Command::new(binary_path);
         configure_hidden_window(&mut cmd);
         let mut child = cmd
@@ -178,16 +192,17 @@ impl StockfishEngine {
             stdin,
             lines: spawn_reader(stdout),
             name: file_stem_of(binary_path),
+            _lease: None,
         };
 
         engine.send_command("uci")?;
         engine.wait_for_line_exact("uciok")?;
         if !is_mock_name(&engine.name) {
-            let threads = std::thread::available_parallelism()
-                .map(|n| (n.get() / 2).clamp(1, 4))
-                .unwrap_or(2);
+            let (lease, hash_mb) = budget::lease_for(role);
+            let threads = lease.threads();
             let _ = engine.send_command(&format!("setoption name Threads value {threads}"));
-            let _ = engine.send_command("setoption name Hash value 128");
+            let _ = engine.send_command(&format!("setoption name Hash value {hash_mb}"));
+            engine._lease = Some(lease);
         }
         engine.send_command("isready")?;
         engine.wait_for_line_exact("readyok")?;
@@ -903,11 +918,9 @@ pub fn classify_move_rich(ctx: MoveClassificationContext) -> MoveClass {
     let cp_gap_over_second = second_cp
         .map(|s| ctx.best_cp_stm.saturating_sub(s))
         .unwrap_or(0);
-    let sharp_unique_sacrifice =
-        second_cp.is_some_and(|s| s < 650) && uniqueness_win >= 8.0;
-    let decisive_top_sacrifice = ctx.played_is_best
-        && second_cp.is_some_and(|s| s < 1_200)
-        && cp_gap_over_second >= 120;
+    let sharp_unique_sacrifice = second_cp.is_some_and(|s| s < 650) && uniqueness_win >= 8.0;
+    let decisive_top_sacrifice =
+        ctx.played_is_best && second_cp.is_some_and(|s| s < 1_200) && cp_gap_over_second >= 120;
 
     if !ctx.is_only_legal_move
         && !ctx.is_checkmate

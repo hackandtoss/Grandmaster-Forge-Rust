@@ -176,9 +176,9 @@ fn has_immediate_back_rank_mate(pos: &Chess, attacker: Color) -> Option<String> 
         return None;
     }
     for m in pos.legal_moves() {
-        let lands_heavy_on_back_rank = dest_squares(&m, attacker).into_iter().any(|sq| {
-            sq.rank() == rank && matches!(m.role(), Role::Rook | Role::Queen)
-        });
+        let lands_heavy_on_back_rank = dest_squares(&m, attacker)
+            .into_iter()
+            .any(|sq| sq.rank() == rank && matches!(m.role(), Role::Rook | Role::Queen));
         if !lands_heavy_on_back_rank && !matches!(m, Move::Castle { .. }) {
             continue;
         }
@@ -208,7 +208,8 @@ fn has_forced_back_rank_mate(pos: &Chess, attacker: Color) -> Option<String> {
         return None;
     }
     for m in pos.legal_moves() {
-        let heavy_move = matches!(m.role(), Role::Rook | Role::Queen) || matches!(m, Move::Castle { .. });
+        let heavy_move =
+            matches!(m.role(), Role::Rook | Role::Queen) || matches!(m, Move::Castle { .. });
         if !heavy_move {
             continue;
         }
@@ -219,7 +220,11 @@ fn has_forced_back_rank_mate(pos: &Chess, attacker: Color) -> Option<String> {
             continue;
         }
         let check_sq = dest_squares(&m, attacker).into_iter().find(|&sq| {
-            sq.rank() == rank && matches!(after_check.board().role_at(sq), Some(Role::Rook | Role::Queen))
+            sq.rank() == rank
+                && matches!(
+                    after_check.board().role_at(sq),
+                    Some(Role::Rook | Role::Queen)
+                )
         });
         if check_sq.is_none() {
             continue;
@@ -314,7 +319,12 @@ fn detect_back_rank(
     None
 }
 
-fn detect_fork(after_best: &Chess, best_move: &Move, best_san: &str, mover: Color) -> Option<String> {
+fn detect_fork(
+    after_best: &Chess,
+    best_move: &Move,
+    best_san: &str,
+    mover: Color,
+) -> Option<String> {
     let opp = !mover;
     let board = after_best.board();
     for to in dest_squares(best_move, mover) {
@@ -620,9 +630,13 @@ pub fn scrutinize_mistake(
     if let Some(note) = pin_note {
         matches.push(("pin", note));
     }
-    if let Some(note) =
-        detect_missed_forcing_move(&after_best, &after_played, &played_move, &best_move, &best_san)
-    {
+    if let Some(note) = detect_missed_forcing_move(
+        &after_best,
+        &after_played,
+        &played_move,
+        &best_move,
+        &best_san,
+    ) {
         matches.push(("missed_forcing_move", note));
     }
 

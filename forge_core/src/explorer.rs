@@ -417,7 +417,10 @@ mod tests {
         let canonical = s
             .adopt_explorer_move(&path, "e1g1", "White", None)
             .expect("adopt e1g1");
-        assert_eq!(canonical.new_edges, 0, "alias must not create a duplicate edge");
+        assert_eq!(
+            canonical.new_edges, 0,
+            "alias must not create a duplicate edge"
+        );
         assert_eq!(canonical.move_id, king_takes_rook.move_id);
         assert_eq!(king_takes_rook.san, "O-O");
     }

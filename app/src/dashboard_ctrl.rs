@@ -760,7 +760,11 @@ pub fn make_refresh_data(
                     .ok()
                     .and_then(|m| m.get(&course.id).copied())
                     .unwrap_or(0);
-                let weak = st.db.weak_line_ids(&course.id).map(|v| v.len()).unwrap_or(0);
+                let weak = st
+                    .db
+                    .weak_line_ids(&course.id)
+                    .map(|v| v.len())
+                    .unwrap_or(0);
                 (
                     crate::course_catalog::course_avatar(&st.db, course),
                     review_due,

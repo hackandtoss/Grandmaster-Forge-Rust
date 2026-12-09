@@ -1,4 +1,5 @@
 pub mod accuracy;
+pub mod batch;
 pub mod bot;
 pub mod clock;
 pub mod coach;

@@ -699,7 +699,12 @@ pub struct ForgeService {
     pub db: SqliteStore,
     pub db_path: String,
     pub stockfish_path: String,
+    /// When set and raised, `analyze_game_with_progress` stops with `ANALYSIS_CANCELLED`.
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
+
+/// Error text returned when a game analysis was cancelled via `ForgeService::cancel`.
+pub const ANALYSIS_CANCELLED: &str = "analysis cancelled";
 
 impl ForgeService {
     pub fn open(db_path: &str, stockfish_path: Option<&str>) -> Result<Self, String> {
@@ -713,6 +718,7 @@ impl ForgeService {
             db,
             db_path: db_path.to_string(),
             stockfish_path: sf,
+            cancel: None,
         })
     }
 
@@ -729,6 +735,7 @@ impl ForgeService {
             db,
             db_path: db_path.to_string(),
             stockfish_path: sf,
+            cancel: None,
         })
     }
 
@@ -737,6 +744,7 @@ impl ForgeService {
             db,
             db_path: db_path.to_string(),
             stockfish_path: stockfish_path.to_string(),
+            cancel: None,
         }
     }
 
@@ -1382,7 +1390,13 @@ impl ForgeService {
         }
 
         let depth = depth.clamp(1, 30);
-        let mut sf = StockfishEngine::new(&self.stockfish_path)?;
+        // Whole-game analysis is a long task: ask for the Analysis share of the thread budget
+        // (batch workers override this with `engine_controller::budget::with_role`).
+        let mut sf = engine_controller::budget::with_role(
+            engine_controller::budget::role_override()
+                .unwrap_or(engine_controller::budget::EngineRole::Analysis),
+            || StockfishEngine::new(&self.stockfish_path),
+        )?;
         let user_side = tree::user_side_for_game(&game.white, &game.black);
         struct PlyOutcome {
             loss: Option<i32>,
@@ -1394,6 +1408,13 @@ impl ForgeService {
         let mut eval_outcomes: Vec<PlyOutcome> = Vec::with_capacity(total_plies);
 
         for (ply_index, pos) in positions.iter().enumerate() {
+            if self
+                .cancel
+                .as_ref()
+                .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+            {
+                return Err(ANALYSIS_CANCELLED.to_string());
+            }
             let is_book = is_book_move(&self.db, &pos.fen, &pos.played_move, user_side.as_deref());
             let pos_before: Option<Chess> = pos
                 .fen
@@ -1544,9 +1565,7 @@ impl ForgeService {
                 .zip(played_mv.as_ref())
                 .map(|(chess, m)| SanPlus::from_move(chess.clone(), m).to_string())
                 .unwrap_or_else(|| pos.played_move.clone());
-            let best_san = best_move
-                .as_deref()
-                .and_then(|bm| uci_to_san(&pos.fen, bm));
+            let best_san = best_move.as_deref().and_then(|bm| uci_to_san(&pos.fen, bm));
             let coach_note = if is_checkmate {
                 format!("Checkmate! {played_san} finishes the game.")
             } else {
@@ -2648,10 +2667,7 @@ mod tests {
         assert_eq!(progress_events.len(), expected_ucis.len());
 
         let mut expected_board = Chess::default();
-        for (i, (ev, &expected_uci)) in progress_events
-            .iter()
-            .zip(expected_ucis.iter())
-            .enumerate()
+        for (i, (ev, &expected_uci)) in progress_events.iter().zip(expected_ucis.iter()).enumerate()
         {
             assert_eq!(ev.ply_index, i);
             assert_eq!(ev.total_plies, expected_ucis.len());

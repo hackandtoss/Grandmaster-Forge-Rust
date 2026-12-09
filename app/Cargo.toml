@@ -12,6 +12,10 @@ path = "src/main.rs"
 name = "mock-stockfish"
 path = "src/mock_stockfish.rs"
 
+[[bin]]
+name = "mock-lc0"
+path = "src/mock_lc0.rs"
+
 [dependencies]
 db_manager = { path = "../db_manager" }
 engine_controller = { path = "../engine_controller" }

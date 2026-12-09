@@ -41,13 +41,18 @@ fn repo_dir() -> Option<PathBuf> {
 
 fn git(repo: &Path, args: &[&str]) -> Result<String, String> {
     let mut cmd = Command::new("git");
-    cmd.arg("-C").arg(repo).args(args).env("GIT_TERMINAL_PROMPT", "0");
+    cmd.arg("-C")
+        .arg(repo)
+        .args(args)
+        .env("GIT_TERMINAL_PROMPT", "0");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let out = cmd.output().map_err(|e| format!("git is not available: {e}"))?;
+    let out = cmd
+        .output()
+        .map_err(|e| format!("git is not available: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
@@ -187,7 +192,10 @@ mod tests {
 
     #[test]
     fn status_texts() {
-        assert_eq!(status_text(&UpdateCheck::UpToDate), ("You're up to date.".into(), false));
+        assert_eq!(
+            status_text(&UpdateCheck::UpToDate),
+            ("You're up to date.".into(), false)
+        );
         assert_eq!(
             status_text(&UpdateCheck::Available {
                 count: 1,
@@ -218,6 +226,9 @@ mod tests {
     #[test]
     fn version_label_names_the_build() {
         let v = version_label();
-        assert!(v.starts_with(&format!("Version {}", env!("CARGO_PKG_VERSION"))), "{v}");
+        assert!(
+            v.starts_with(&format!("Version {}", env!("CARGO_PKG_VERSION"))),
+            "{v}"
+        );
     }
 }

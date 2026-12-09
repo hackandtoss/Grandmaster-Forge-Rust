@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { ActionButton, CoachAvatar } from "widgets.slint";
+import { PerformanceSection } from "perf.slint";
 
 component PillSwitch inherits Rectangle {
     in property <bool> checked: false;
@@ -516,6 +517,23 @@ export component GameSettingsModal inherits Rectangle {
                         active: root.active-tab == "pieces";
                         clicked => { root.active-tab = "pieces"; }
                     }
+                    ModalTabButton {
+                        label: "Performance";
+                        active: root.active-tab == "performance";
+                        clicked => { root.active-tab = "performance"; }
+                    }
+                }
+            }
+
+            // Tab 5: Performance (threads, GPU, batch analysis)
+            if (root.active-tab == "performance") : ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                VerticalLayout {
+                    width: 640px;
+                    padding-right: 16px;
+                    alignment: start;
+                    PerformanceSection {}
                 }
             }
 

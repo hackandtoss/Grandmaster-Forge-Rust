@@ -138,7 +138,8 @@ fn insert_uci_course_line(
 
     // Validate the entire path in memory first so illegal moves never partially
     // populate the repertoire graph.
-    let mut validated: Vec<(String, String, String, String, bool)> = Vec::with_capacity(moves.len());
+    let mut validated: Vec<(String, String, String, String, bool)> =
+        Vec::with_capacity(moves.len());
     let mut pos = parse_position(start_fen)?;
     for uci_str in moves {
         let uci: Uci = uci_str
@@ -373,7 +374,10 @@ pub fn utc_timestamp_str() -> String {
     let min = (rem % 3600) / 60;
     let sec = rem % 60;
     let (y, m, d) = days_to_ymd(days);
-    format!("{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z", y, m, d, hour, min, sec)
+    format!(
+        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+        y, m, d, hour, min, sec
+    )
 }
 
 /// Convert epoch-days into a (year, month, day) triple (proleptic Gregorian from 1970).

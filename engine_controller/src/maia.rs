@@ -109,6 +109,15 @@ pub fn discover_maia() -> Option<MaiaInstallation> {
         }
     }
 
+    // lc0 may live next to Stockfish (the app's engines folder).
+    for sf in crate::stockfish_candidate_paths() {
+        if let Some(dir) = sf.parent().filter(|d| !d.as_os_str().is_empty()) {
+            for name in executable_names {
+                lc0_candidates.push(dir.join(name));
+            }
+        }
+    }
+
     // Check bundled local ./engines and executable-relative engines/ directories first.
     for local_dir in [PathBuf::from("./engines"), PathBuf::from("./weights")] {
         for name in executable_names {
@@ -242,6 +251,225 @@ pub fn maia_status_summary(install: Option<&MaiaInstallation>) -> String {
     }
 }
 
+/// Backend names that are safe to pass on the command line.
+pub fn is_safe_backend_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Extract backend names from lc0's `uci` output (`option name Backend type combo ... var X ...`).
+pub fn parse_backend_options(uci_lines: &[String]) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in uci_lines {
+        let lower = line.to_ascii_lowercase();
+        if !lower.starts_with("option name backend type combo") {
+            continue;
+        }
+        let tokens: Vec<&str> = line.split_whitespace().collect();
+        for (i, token) in tokens.iter().enumerate() {
+            if *token == "var" {
+                if let Some(name) = tokens.get(i + 1) {
+                    if is_safe_backend_name(name) && !out.iter().any(|o| o == name) {
+                        out.push((*name).to_string());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Ask lc0 which backends this build contains (runs `uci`, bounded wait). Blocking: call
+/// from a background thread.
+pub fn probe_backends(lc0_path: &Path) -> Vec<String> {
+    let mut cmd = Command::new(lc0_path);
+    crate::configure_hidden_window(&mut cmd);
+    let Ok(mut child) = cmd
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Vec::new();
+    };
+    let (Some(mut stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Vec::new();
+    };
+    let rx = spawn_reader(stdout);
+    let _ = writeln!(stdin, "uci").and_then(|()| stdin.flush());
+    let deadline = Instant::now() + HANDSHAKE_TIMEOUT;
+    let mut lines = Vec::new();
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        match rx.recv_timeout(left) {
+            Ok(l) if l == "uciok" => break,
+            Ok(l) => lines.push(l),
+            Err(_) => break,
+        }
+    }
+    let _ = writeln!(stdin, "quit").and_then(|()| stdin.flush());
+    let _ = child.kill();
+    let _ = child.wait();
+    parse_backend_options(&lines)
+}
+
+/// The backend decision for Maia/lc0.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BackendChoice {
+    /// Value for `--backend=` (`None` = let lc0 pick its default).
+    pub name: Option<String>,
+    pub uses_gpu: bool,
+}
+
+const CPU_BACKENDS: &[&str] = &["dnnl", "blas", "onnx-cpu", "eigen", "openblas"];
+const GPU_BACKENDS: &[&str] = &[
+    "cuda",
+    "cuda-auto",
+    "cuda-fp16",
+    "cudnn",
+    "cudnn-auto",
+    "cudnn-fp16",
+    "onnx-dml",
+    "onnx-cuda",
+    "onnx-trt",
+    "opencl",
+    "metal",
+    "sycl",
+];
+
+/// Pick an lc0 backend. `available` is what the lc0 build reports (may be empty = unknown).
+/// A manual `override_name` (anything but "auto") always wins.
+pub fn select_backend(
+    best_gpu: Option<&crate::hw::GpuInfo>,
+    gpu_enabled: bool,
+    available: &[String],
+    override_name: Option<&str>,
+) -> BackendChoice {
+    if let Some(o) = override_name
+        .map(str::trim)
+        .filter(|o| !o.is_empty() && *o != "auto")
+    {
+        if is_safe_backend_name(o) {
+            return BackendChoice {
+                name: Some(o.to_string()),
+                uses_gpu: GPU_BACKENDS.contains(&o),
+            };
+        }
+    }
+    let has = |n: &str| available.iter().any(|a| a == n);
+    if gpu_enabled {
+        if let Some(gpu) = best_gpu {
+            let prefs: &[&str] = if gpu.vendor == crate::hw::GpuVendor::Nvidia {
+                &[
+                    "cuda-auto",
+                    "cuda",
+                    "cudnn-auto",
+                    "cudnn",
+                    "onnx-cuda",
+                    "onnx-dml",
+                ]
+            } else {
+                &["onnx-dml", "opencl"]
+            };
+            let pick = if available.is_empty() {
+                // Backend list unknown: assume the builds lc0 ships for Windows.
+                prefs
+                    .iter()
+                    .copied()
+                    .find(|p| matches!(*p, "cuda" | "onnx-dml"))
+            } else {
+                prefs.iter().copied().find(|p| has(p))
+            };
+            if let Some(p) = pick {
+                return BackendChoice {
+                    name: Some(p.to_string()),
+                    uses_gpu: true,
+                };
+            }
+        }
+    }
+    BackendChoice {
+        name: CPU_BACKENDS
+            .iter()
+            .copied()
+            .find(|b| has(b))
+            .map(str::to_string),
+        uses_gpu: false,
+    }
+}
+
+/// One-line Settings text about the Maia/lc0 setup.
+pub fn settings_line(
+    install: Option<&MaiaInstallation>,
+    choice: Option<&BackendChoice>,
+    gpu_enabled: bool,
+) -> String {
+    let Some(install) = install else {
+        return "Maia (optional): lc0 not found. Put lc0.exe next to Stockfish in the engines \
+folder and maia-1100..1900.pb.gz in engines/maia/ (see docs/gpu.md)."
+            .to_string();
+    };
+    let ratings = maia_status_summary(Some(install));
+    let backend = match choice {
+        Some(c) if c.uses_gpu => format!("GPU backend {}", c.name.as_deref().unwrap_or("auto")),
+        Some(c) => format!(
+            "CPU backend{}{}",
+            c.name
+                .as_deref()
+                .map(|n| format!(" {n}"))
+                .unwrap_or_default(),
+            if gpu_enabled {
+                " (no GPU backend available)"
+            } else {
+                ""
+            }
+        ),
+        None => "backend pending".to_string(),
+    };
+    format!("{ratings} - {backend}")
+}
+
+type BackendCache = std::sync::Mutex<Vec<(PathBuf, Vec<String>)>>;
+
+fn backend_cache() -> &'static BackendCache {
+    static CACHE: std::sync::OnceLock<BackendCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(Vec::new()))
+}
+
+/// Backends of `lc0_path`, probing on first use (blocking: background threads only).
+pub fn available_backends(lc0_path: &Path) -> Vec<String> {
+    {
+        let c = backend_cache().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((_, v)) = c.iter().find(|(p, _)| p == lc0_path) {
+            return v.clone();
+        }
+    }
+    let v = probe_backends(lc0_path);
+    backend_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((lc0_path.to_path_buf(), v.clone()));
+    v
+}
+
+/// Backend for the current performance settings and detected hardware (blocking).
+pub fn current_backend_choice(install: &MaiaInstallation) -> BackendChoice {
+    let s = crate::budget::settings();
+    let hw = crate::hw::get_blocking();
+    let available = available_backends(&install.lc0_path);
+    select_backend(
+        hw.best_gpu(),
+        s.gpu_enabled,
+        &available,
+        s.gpu_backend.as_deref(),
+    )
+}
+
 /// A running lc0 process configured with one Maia weights file.
 pub struct MaiaEngine {
     child: Child,
@@ -252,10 +480,22 @@ pub struct MaiaEngine {
 impl MaiaEngine {
     /// Start lc0, load the selected network, and complete the UCI readiness handshake.
     pub fn new(lc0_path: &Path, weights_path: &Path) -> Result<Self, String> {
+        Self::new_with_backend(lc0_path, weights_path, None)
+    }
+
+    /// Like [`MaiaEngine::new`] but forces an lc0 `--backend` (e.g. `cuda`, `onnx-dml`).
+    pub fn new_with_backend(
+        lc0_path: &Path,
+        weights_path: &Path,
+        backend: Option<&str>,
+    ) -> Result<Self, String> {
         let mut weights_argument = OsString::from("--weights=");
         weights_argument.push(weights_path.as_os_str());
         let mut cmd = Command::new(lc0_path);
         crate::configure_hidden_window(&mut cmd);
+        if let Some(b) = backend.filter(|b| is_safe_backend_name(b)) {
+            cmd.arg(format!("--backend={b}"));
+        }
         let mut child = cmd
             .arg(weights_argument)
             .stdin(Stdio::piped())
@@ -424,9 +664,11 @@ fn deduplicate_paths(paths: &mut Vec<PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::{
-        discover_maia_in, maia_status_summary, parse_maia_elo_from_filename,
-        select_nearest_weights, MaiaInstallation, MaiaWeights,
+        discover_maia_in, maia_status_summary, parse_backend_options, parse_maia_elo_from_filename,
+        select_backend, select_nearest_weights, settings_line, BackendChoice, MaiaInstallation,
+        MaiaWeights,
     };
+    use crate::hw::{GpuInfo, GpuVendor};
     use std::fs;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -449,6 +691,96 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn gpu(vendor: GpuVendor) -> GpuInfo {
+        GpuInfo {
+            vendor,
+            name: "g".into(),
+            vram_mb: Some(8192),
+        }
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn parses_backend_combo_line() {
+        let lines = names(&[
+            "id name Lc0",
+            "option name Threads type spin default 2 min 1 max 128",
+            "option name Backend type combo default cuda-auto var cuda-auto var cuda var onnx-dml var blas",
+        ]);
+        assert_eq!(
+            parse_backend_options(&lines),
+            names(&["cuda-auto", "cuda", "onnx-dml", "blas"])
+        );
+    }
+
+    #[test]
+    fn backend_choice_by_vendor_and_toggle() {
+        let all = names(&["cuda", "onnx-dml", "blas"]);
+        let nv = gpu(GpuVendor::Nvidia);
+        let amd = gpu(GpuVendor::Amd);
+        let c = select_backend(Some(&nv), true, &all, None);
+        assert_eq!((c.name.as_deref(), c.uses_gpu), (Some("cuda"), true));
+        let c = select_backend(Some(&amd), true, &all, None);
+        assert_eq!((c.name.as_deref(), c.uses_gpu), (Some("onnx-dml"), true));
+        // GPU toggle off, or no GPU: CPU backend
+        for c in [
+            select_backend(Some(&nv), false, &all, None),
+            select_backend(None, true, &all, None),
+        ] {
+            assert_eq!((c.name.as_deref(), c.uses_gpu), (Some("blas"), false));
+        }
+        // NVIDIA but this build only has DirectML
+        let dml = names(&["onnx-dml"]);
+        assert_eq!(
+            select_backend(Some(&nv), true, &dml, None).name.as_deref(),
+            Some("onnx-dml")
+        );
+        // unknown backend list: assume shipped builds; CPU leaves lc0 default
+        assert_eq!(
+            select_backend(Some(&nv), true, &[], None).name.as_deref(),
+            Some("cuda")
+        );
+        assert_eq!(select_backend(None, false, &[], None).name, None);
+        // manual override wins, "auto" and junk are ignored
+        let o = select_backend(None, false, &all, Some("onnx-dml"));
+        assert_eq!((o.name.as_deref(), o.uses_gpu), (Some("onnx-dml"), true));
+        assert_eq!(
+            select_backend(None, false, &all, Some("auto"))
+                .name
+                .as_deref(),
+            Some("blas")
+        );
+        assert_eq!(
+            select_backend(None, false, &all, Some("x; rm"))
+                .name
+                .as_deref(),
+            Some("blas")
+        );
+    }
+
+    #[test]
+    fn settings_line_explains_missing_lc0() {
+        assert!(settings_line(None, None, false).contains("engines/maia/"));
+        let install = MaiaInstallation {
+            lc0_path: PathBuf::from("lc0"),
+            weights: vec![MaiaWeights {
+                elo: 1100,
+                path: PathBuf::from("maia-1100.pb.gz"),
+            }],
+        };
+        let c = BackendChoice {
+            name: Some("cuda".into()),
+            uses_gpu: true,
+        };
+        assert_eq!(
+            settings_line(Some(&install), Some(&c), true),
+            "Maia ready (1100) - GPU backend cuda"
+        );
     }
 
     #[test]
