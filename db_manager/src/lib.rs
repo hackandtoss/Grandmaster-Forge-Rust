@@ -1,8 +1,8 @@
 pub mod own_puzzles;
 pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
 pub mod drills;
-mod puzzle_sources;
 pub mod insights;
+mod puzzle_sources;
 pub use drills::{DrillBest, DrillRun};
 pub mod curation;
 mod line_extras;
