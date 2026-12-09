@@ -687,6 +687,7 @@ impl Hub {
             i64::from(duration),
         ) {
             eprintln!("drills: could not save {mode} run: {e}");
+            return false;
         }
         score > 0 && best_before.is_none_or(|b| score > b)
     }
