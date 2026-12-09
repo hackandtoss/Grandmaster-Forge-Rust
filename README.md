@@ -148,6 +148,48 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - **Continue** picks up the line you worked on last and offers the right next step (Learn, Practice, Review or Drill) in one click
 - **Recent Training Log** shows one readable row per finished run ("1.d4 · Practice", line title, coloured outcome such as Practiced, Review passed or Drill missed) instead of raw per-move events
 
+### Drills, Progress and Today's plan
+
+- **Drills** page: Puzzle Rush (3 min, 5 min, Survival), Puzzle Streak, a Coordinates trainer and
+  Visualization (recall a position, follow moves without the board). Personal bests are kept.
+- **Progress** page: puzzle rating, game accuracy by phase, review pass rate, a training-time heatmap
+  with streaks, and time-management insights from clock data.
+- **Today's plan** on the Dashboard builds a 10/20/40-minute session (due lines, weak-theme puzzles,
+  an endgame, a game to review) and ticks items off from what you actually did.
+
+### Opening Insights
+
+The repertoire gap finder asks the Lichess explorer what players at your rating play and lists the
+replies your repertoire has no answer for, ranked by how often you will meet them. The page also shows
+results by line from your games and master model games for any position.
+
+### Puzzle sources
+
+- `forge import-puzzle-db --file lichess_db_puzzle.csv.zst` (or the button on the Puzzle page) imports a
+  balanced sample of the free Lichess puzzle database (CC0), 60,000 puzzles by default.
+- "Make puzzles from my games" turns your blunders and missed wins into puzzles; the Puzzle page can
+  filter by source (All, Lichess, My games).
+- "Sync my Lichess puzzle history" imports your past Lichess puzzle attempts (token scope puzzle:read).
+
+### Study import and course curation
+
+- `forge import-study <id|url|file.pgn>` and `forge import-study-dir <dir>` import Lichess studies as
+  courses (one chapter per study chapter); the Import page has a field for it.
+- `forge curate-report` / `forge curate-apply [--dry-run|--undo]` fill lines that bulk repertoires have
+  but the matching specific course lacks, and create courses for openings only found in bulk courses.
+
+### Move notes, Play from here, tablebase endgames
+
+Attach your own note to any repertoire move; play a bot game from any repertoire position; the Endgame
+Trainer checks positions with 7 or fewer pieces against the Lichess tablebase.
+
+### Performance and optional GPU
+
+Settings -> Performance detects CPU cores, RAM and GPUs and sets an engine thread budget (Light,
+Balanced, Max, Custom; never more than cores - 1) shared by every running engine, plus Stockfish hash.
+With Lc0 and Maia weights installed (see `docs/gpu.md`), Play vs Bot offers human-like neural
+opponents (Maia 1100-1900) that run on the GPU when one is detected.
+
 ### Database Backups
 - A snapshot of the database (`VACUUM INTO`) is taken once a day at startup, before every progress reset, and on demand from Settings → **Back up now**; Settings shows when the last one was made and opens the folder
 - Files live in `backups/` next to the database (`forge-YYYYMMDD-HHMMSS-<label>.db`); the newest 7 daily, 10 manual and 10 pre-reset snapshots are kept
