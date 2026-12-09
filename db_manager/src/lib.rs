@@ -1,5 +1,6 @@
 pub mod drills;
 mod puzzle_sources;
+pub mod insights;
 pub use drills::{DrillBest, DrillRun};
 pub mod curation;
 mod line_extras;
@@ -3614,6 +3615,7 @@ impl TrainingStore for SqliteStore {
                 }
             }
         }
+        self.init_insights_schema()?;
         self.ensure_drill_tables()?;
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;

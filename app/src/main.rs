@@ -11,6 +11,7 @@ mod dashboard_ctrl;
 mod drills_ctrl;
 mod endgame_ctrl;
 mod engine_ctrl;
+mod insights_ctrl;
 mod line_extras_ctrl;
 mod live_ctrl;
 mod play_ctrl;
@@ -328,6 +329,7 @@ fn main() {
     puzzle_ctrl::wire(&app, &ctx);
     puzzle_library_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
+    insights_ctrl::wire(&app, &ctx);
     drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);

@@ -1,0 +1,403 @@
+import { ScrollView, LineEdit, ComboBox } from "std-widgets.slint";
+import { ActionButton } from "widgets.slint";
+import { Theme } from "theme.slint";
+
+export struct InsightGap {
+    text: string,
+    detail: string,
+    engine: string,
+    added: bool,
+}
+
+// kind: 0 = line header, 1 = game row
+export struct InsightRow {
+    kind: int,
+    text: string,
+    sub: string,
+    game-id: string,
+}
+
+export struct InsightPick {
+    text: string,
+    sub: string,
+    id: string,
+}
+
+export global InsightsBridge {
+    in-out property <int> tab: 0;
+    in-out property <string> status;
+    in-out property <bool> busy;
+    in-out property <string> gap-side: "White";
+    in-out property <[string]> course-names: ["All courses"];
+    in-out property <int> course-index: 0;
+    in-out property <string> min-pct: "5";
+    in-out property <string> max-requests: "200";
+    in-out property <string> rating: "";
+    in-out property <string> rating-info;
+    in-out property <[InsightGap]> gaps;
+    in-out property <[InsightRow]> result-rows;
+    in-out property <string> result-summary;
+    in-out property <string> line-filter;
+    in-out property <[InsightPick]> line-ends;
+    in-out property <[InsightPick]> master-games;
+    in-out property <string> master-title;
+
+    callback run-gaps();
+    callback cancel-gaps();
+    callback engine-move(int);
+    callback add-gap(int);
+    callback refresh-results();
+    callback open-game(string);
+    callback filter-lines(string);
+    callback pick-line(int);
+    callback open-master(string);
+}
+
+component Tab inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked;
+    height: 32px;
+    border-radius: 8px;
+    background: root.active ? #241b3a : (ta.has-hover ? #27272a : #1e1e24);
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+    Text {
+        text: root.label;
+        color: root.active ? Theme.text : Theme.text-muted;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in-out property <string> value;
+    in property <length> field-width: 80px;
+    spacing: 3px;
+    width: root.field-width;
+    Text { text: root.label; color: Theme.text-dim; font-size: 10px; font-weight: 700; }
+    LineEdit {
+        text <=> root.value;
+        font-size: 12px;
+        edited => { root.value = self.text; }
+    }
+}
+
+component GapsTab inherits VerticalLayout {
+    spacing: 10px;
+    Text {
+        text: "Finds frequent opponent moves at your rating level that your repertoire has no answer for, ranked by how likely they are to occur.";
+        color: Theme.text-muted;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 10px;
+        height: 54px;
+        alignment: start;
+        VerticalLayout {
+            spacing: 3px;
+            width: 150px;
+            Text { text: "SIDE"; color: Theme.text-dim; font-size: 10px; font-weight: 700; }
+            HorizontalLayout {
+                spacing: 6px;
+                ActionButton {
+                    has-icon: false;
+                    label: "White";
+                    button-height: 30px;
+                    variant: InsightsBridge.gap-side == "White" ? "primary" : "secondary";
+                    clicked => { InsightsBridge.gap-side = "White"; }
+                }
+                ActionButton {
+                    has-icon: false;
+                    label: "Black";
+                    button-height: 30px;
+                    variant: InsightsBridge.gap-side == "Black" ? "primary" : "secondary";
+                    clicked => { InsightsBridge.gap-side = "Black"; }
+                }
+            }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            width: 220px;
+            Text { text: "COURSE"; color: Theme.text-dim; font-size: 10px; font-weight: 700; }
+            ComboBox {
+                model: InsightsBridge.course-names;
+                current-index <=> InsightsBridge.course-index;
+            }
+        }
+        Field { label: "MIN MOVE %"; value <=> InsightsBridge.min-pct; field-width: 80px; }
+        Field { label: "MAX REQUESTS"; value <=> InsightsBridge.max-requests; field-width: 90px; }
+        Field { label: "RATING (optional)"; value <=> InsightsBridge.rating; field-width: 110px; }
+        VerticalLayout {
+            alignment: end;
+            ActionButton {
+                has-icon: false;
+                label: InsightsBridge.busy ? "Cancel" : "Find gaps";
+                variant: InsightsBridge.busy ? "warning" : "primary";
+                button-height: 32px;
+                clicked => {
+                    if (InsightsBridge.busy) { InsightsBridge.cancel-gaps(); }
+                    else { InsightsBridge.run-gaps(); }
+                }
+            }
+        }
+    }
+    Text {
+        text: InsightsBridge.rating-info;
+        color: Theme.text-dim;
+        font-size: 11px;
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        ScrollView {
+            width: 100%;
+            height: 100%;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 8px;
+                alignment: start;
+                for gap[i] in InsightsBridge.gaps: Rectangle {
+                    background: #1e1e24;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: gap.added ? #10b98166 : Theme.border;
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 6px;
+                        Text {
+                            text: "#" + (i + 1) + "  " + gap.text;
+                            color: Theme.text;
+                            font-size: 13px;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: gap.detail;
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            ActionButton {
+                                has-icon: false;
+                                label: "Show engine move";
+                                button-height: 28px;
+                                clicked => { InsightsBridge.engine-move(i); }
+                            }
+                            ActionButton {
+                                has-icon: false;
+                                label: gap.added ? "Added" : "Add to repertoire";
+                                variant: "primary";
+                                enabled: !gap.added;
+                                button-height: 28px;
+                                clicked => { InsightsBridge.add-gap(i); }
+                            }
+                            Text {
+                                text: gap.engine;
+                                color: Theme.good;
+                                font-size: 12px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ResultsTab inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 10px;
+        Text {
+            text: InsightsBridge.result-summary;
+            color: Theme.text-muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        ActionButton {
+            has-icon: false;
+            label: "Refresh";
+            button-height: 30px;
+            clicked => { InsightsBridge.refresh-results(); }
+        }
+    }
+    Rectangle {
+        vertical-stretch: 1;
+        background: Theme.panel;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: Theme.border;
+        ScrollView {
+            width: 100%;
+            height: 100%;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 4px;
+                alignment: start;
+                for row in InsightsBridge.result-rows: Rectangle {
+                    background: row.kind == 0 ? #241b3a : (rt.has-hover ? #27272a : #1e1e24);
+                    border-radius: 6px;
+                    height: row.kind == 0 ? 40px : 44px;
+                    rt := TouchArea {
+                        mouse-cursor: row.kind == 1 ? MouseCursor.pointer : MouseCursor.default;
+                        clicked => { if (row.kind == 1) { InsightsBridge.open-game(row.game-id); } }
+                    }
+                    VerticalLayout {
+                        padding-left: row.kind == 0 ? 10px : 28px;
+                        padding-right: 10px;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: row.text;
+                            color: row.kind == 0 ? Theme.text : Theme.text-body;
+                            font-size: row.kind == 0 ? 13px : 12px;
+                            font-weight: row.kind == 0 ? 700 : 500;
+                            overflow: elide;
+                        }
+                        if row.sub != "": Text {
+                            text: row.sub;
+                            color: Theme.text-muted;
+                            font-size: 11px;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ModelTab inherits HorizontalLayout {
+    spacing: 14px;
+    VerticalLayout {
+        width: 380px;
+        spacing: 8px;
+        Text {
+            text: "Pick a repertoire line (course or line name filter):";
+            color: Theme.text-muted;
+            font-size: 12px;
+        }
+        LineEdit {
+            text <=> InsightsBridge.line-filter;
+            placeholder-text: "e.g. Sicilian";
+            edited => { InsightsBridge.filter-lines(self.text); }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.border;
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    alignment: start;
+                    for l[i] in InsightsBridge.line-ends: Rectangle {
+                        height: 42px;
+                        border-radius: 6px;
+                        background: lt.has-hover ? #27272a : #1e1e24;
+                        lt := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { InsightsBridge.pick-line(i); }
+                        }
+                        VerticalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            alignment: center;
+                            Text { text: l.text; color: Theme.text-body; font-size: 12px; font-weight: 600; overflow: elide; }
+                            Text { text: l.sub; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 8px;
+        Text {
+            text: InsightsBridge.master-title;
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            background: Theme.panel;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.border;
+            ScrollView {
+                width: 100%;
+                height: 100%;
+                VerticalLayout {
+                    padding: 8px;
+                    spacing: 4px;
+                    alignment: start;
+                    for g in InsightsBridge.master-games: Rectangle {
+                        height: 44px;
+                        border-radius: 6px;
+                        background: gt.has-hover ? #27272a : #1e1e24;
+                        gt := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { InsightsBridge.open-master(g.id); }
+                        }
+                        VerticalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            alignment: center;
+                            Text { text: g.text; color: Theme.text-body; font-size: 12px; font-weight: 600; overflow: elide; }
+                            Text { text: g.sub; color: Theme.text-dim; font-size: 10px; overflow: elide; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component InsightsPage inherits VerticalLayout {
+    padding: 14px;
+    spacing: 10px;
+    Text { text: "Opening Insights"; color: Theme.text; font-size: 18px; font-weight: 700; }
+    HorizontalLayout {
+        spacing: 8px;
+        height: 32px;
+        Tab { label: "Repertoire gaps"; active: InsightsBridge.tab == 0; width: 150px; clicked => { InsightsBridge.tab = 0; } }
+        Tab { label: "Results by line"; active: InsightsBridge.tab == 1; width: 150px; clicked => { InsightsBridge.tab = 1; InsightsBridge.refresh-results(); } }
+        Tab { label: "Model games"; active: InsightsBridge.tab == 2; width: 150px; clicked => { InsightsBridge.tab = 2; InsightsBridge.filter-lines(InsightsBridge.line-filter); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    Text {
+        text: InsightsBridge.status;
+        color: Theme.accent;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+    if InsightsBridge.tab == 0: GapsTab { vertical-stretch: 1; }
+    if InsightsBridge.tab == 1: ResultsTab { vertical-stretch: 1; }
+    if InsightsBridge.tab == 2: ModelTab { vertical-stretch: 1; }
+}

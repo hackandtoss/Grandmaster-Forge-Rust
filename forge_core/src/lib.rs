@@ -7,6 +7,8 @@ pub mod drills;
 pub mod endgame;
 pub mod explorer;
 pub mod fsrs;
+pub mod insights;
+pub mod insights_net;
 pub mod line_notes;
 pub mod opening_names;
 pub mod personas;
