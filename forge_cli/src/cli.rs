@@ -1186,10 +1186,7 @@ fn print_help() {
                                                            Check & record an FSRS attempt (>30s = Hard)\n\
            gaps [--side White|Black] [--course ID] [--min-pct 5] [--max-requests 200] [--rating N] [--top 10]\n\
                                                            Opening Insights: unprepared frequent opponent moves (Lichess explorer)\n\
-            }
-            Ok(())
-        }
-           make-game-puzzles [--limit N]                   Turn your own blunders into puzzles (analyzes new games; N = newest games)
+           make-game-puzzles [--limit N]                   Turn your own blunders into puzzles (analyzes new games; N = newest games)\n\
            explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
            adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]\n\
                                                            Adopt an explored move; UCI_PATH = moves from the start\n\
