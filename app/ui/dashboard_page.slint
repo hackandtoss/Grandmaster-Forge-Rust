@@ -1,6 +1,7 @@
 import { ScrollView, LineEdit } from "std-widgets.slint";
 import { HistoryEntry } from "structs.slint";
 import { ActionButton } from "widgets.slint";
+import { PlanCard } from "plan_card.slint";
 
 // DashboardPage: refined dark-obsidian chess studio command center (responsive from restored 1160x700 to fullscreen).
 export component DashboardPage inherits ScrollView {
@@ -163,6 +164,9 @@ export component DashboardPage inherits ScrollView {
                 }
             }
         }
+
+        // Today's plan: a short session built from your own data.
+        PlanCard {}
 
         // Stats Grid (5 Cards with crisp top hairlines)
         HorizontalLayout {

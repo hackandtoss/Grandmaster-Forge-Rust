@@ -11,9 +11,13 @@ import { ImportPage } from "import_page.slint";
 import { PlayPage } from "play_page.slint";
 import { PuzzlePage } from "puzzle_page.slint";
 import { EndgamePage, EndgameEntry } from "endgame_page.slint";
+import { ProgressPage } from "progress_page.slint";
 
 // Rust-facing structs: re-exported so `slint::include_modules!()` generates them.
 export { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, EndgameEntry, PuzzleThemeRow }
+
+export { ProgressBridge, ChartDot, ChartTick, BarItem, HeatCellItem, StatTile } from "progress_page.slint";
+export { PlanBridge, PlanStepItem } from "plan_card.slint";
 
 export component AppWindow inherits Window {
     title: "Grandmaster Forge";
@@ -699,6 +703,13 @@ export component AppWindow inherits Window {
                         clicked => { root.select-screen("dashboard"); }
                     }
                     SidebarButton {
+                        text: "Progress";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/progress.svg");
+                        active: root.active-screen == "progress";
+                        clicked => { root.select-screen("progress"); }
+                    }
+                    SidebarButton {
                         text: "Repertoire Browser";
                         has-icon: true;
                         icon: @image-url("icons/nav/repertoire.svg");
@@ -870,6 +881,11 @@ export component AppWindow inherits Window {
             start-recommended-activity() => { root.start-recommended-activity(); }
             sync-chesscom(a0) => { root.sync-chesscom(a0); }
             sync-lichess(a0) => { root.sync-lichess(a0); }
+        }
+
+        if (root.active-screen == "progress") : ProgressPage {
+            width: parent.width;
+            height: parent.height;
         }
 
         if (root.active-screen == "repertoire") : RepertoirePage {

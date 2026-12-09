@@ -1,0 +1,138 @@
+import { ActionButton } from "widgets.slint";
+
+// Dashboard "Today's plan" card. plan_ctrl.rs fills PlanBridge and handles Start.
+
+export struct PlanStepItem {
+    key: string,
+    title: string,
+    detail: string,
+    estimate: string,
+    progress: string,
+    done: bool,
+    target: string,
+}
+
+export global PlanBridge {
+    in property <[PlanStepItem]> steps: [];
+    in property <string> header: "";
+    in property <string> summary: "";
+    in property <bool> all-done: false;
+    in-out property <int> minutes: 20;
+    callback refresh();
+    callback start(string, string);
+    callback set-minutes(int);
+}
+
+component LengthChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+    height: 22px;
+    width: 40px;
+    border-radius: 11px;
+    background: root.active ? #eab30833 : (area.has-hover ? #232833 : #1b1f28);
+    border-width: 1px;
+    border-color: root.active ? #eab308 : #2c3342;
+    Text {
+        text: root.label;
+        color: root.active ? #facc15 : #94a3b8;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PlanCard inherits Rectangle {
+    background: #171a21;
+    border-radius: 10px;
+    border-color: #262b36;
+    border-width: 1px;
+    clip: true;
+    preferred-height: lay.preferred-height;
+    init => { PlanBridge.refresh(); }
+
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 4px;
+        height: parent.height;
+        background: PlanBridge.all-done ? #22c55e : #38bdf8;
+    }
+
+    lay := VerticalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "TODAY'S PLAN"; color: #38bdf8; font-size: 10px; font-weight: 800; vertical-alignment: center; }
+            Text { text: PlanBridge.header; color: #94a3b8; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+            LengthChip { label: "10m"; active: PlanBridge.minutes == 10; clicked => { PlanBridge.set-minutes(10); } }
+            LengthChip { label: "20m"; active: PlanBridge.minutes == 20; clicked => { PlanBridge.set-minutes(20); } }
+            LengthChip { label: "40m"; active: PlanBridge.minutes == 40; clicked => { PlanBridge.set-minutes(40); } }
+        }
+
+        if (PlanBridge.all-done) : Text {
+            text: PlanBridge.summary;
+            color: #86efac;
+            font-size: 13px;
+            font-weight: 600;
+            wrap: word-wrap;
+        }
+
+        for step in PlanBridge.steps: Rectangle {
+            height: 30px;
+            HorizontalLayout {
+                spacing: 10px;
+                Rectangle {
+                    width: 18px;
+                    height: 18px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 9px;
+                    border-width: 1.5px;
+                    border-color: step.done ? #22c55e : #475569;
+                    background: step.done ? #22c55e33 : #00000000;
+                    if (step.done) : Image {
+                        width: 12px;
+                        height: 12px;
+                        x: 3px;
+                        y: 3px;
+                        source: @image-url("icons/check.svg");
+                        colorize: #22c55e;
+                    }
+                }
+                Text {
+                    text: step.title;
+                    color: step.done ? #64748b : #f8fafc;
+                    font-size: 13px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text {
+                    text: step.progress + (step.progress == "" ? "" : "  ") + step.estimate;
+                    color: #94a3b8;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                ActionButton {
+                    has-icon: false;
+                    label: step.done ? "Again" : "Start";
+                    variant: step.done ? "ghost" : "secondary";
+                    min-width: 64px;
+                    button-height: 26px;
+                    clicked => { PlanBridge.start(step.key, step.target); }
+                }
+            }
+        }
+    }
+}

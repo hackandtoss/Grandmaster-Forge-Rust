@@ -374,7 +374,10 @@ mod tests {
 
             let parsed_fen: Fen = match drill.fen.parse() {
                 Ok(f) => f,
-                Err(e) => panic!("drill {} has unparseable FEN '{}': {e}", drill.id, drill.fen),
+                Err(e) => panic!(
+                    "drill {} has unparseable FEN '{}': {e}",
+                    drill.id, drill.fen
+                ),
             };
             let pos: Chess = match parsed_fen.into_position(CastlingMode::Standard) {
                 Ok(p) => p,

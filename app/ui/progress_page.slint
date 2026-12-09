@@ -1,0 +1,507 @@
+import { ScrollView } from "std-widgets.slint";
+
+// Progress page: native Slint charts over aggregated training data.
+// Rust (progress_ctrl.rs) fills ProgressBridge; paths use a 1000x200 viewbox.
+
+export struct ChartDot {
+    fx: float,
+    fy: float,
+}
+
+export struct ChartTick {
+    frac: float,
+    label: string,
+}
+
+export struct BarItem {
+    label: string,
+    frac: float,
+    caption: string,
+    has-data: bool,
+}
+
+export struct HeatCellItem {
+    week: int,
+    weekday: int,
+    level: int,
+    tip: string,
+    visible: bool,
+}
+
+export struct StatTile {
+    label: string,
+    value: string,
+    tone: string,
+}
+
+export global ProgressBridge {
+    in-out property <string> range: "4w";
+    in property <bool> loading: false;
+    callback refresh();
+    callback set-range(string);
+
+    // Puzzle rating
+    in property <string> puzzle-path: "";
+    in property <[ChartDot]> puzzle-dots: [];
+    in property <[ChartTick]> puzzle-yticks: [];
+    in property <[ChartTick]> puzzle-xticks: [];
+    in property <string> puzzle-summary: "";
+
+    // Game accuracy: overall, opening, middlegame, endgame
+    in property <[string]> acc-paths: [];
+    in property <[ChartDot]> acc-dots: [];
+    in property <[ChartTick]> acc-yticks: [];
+    in property <[ChartTick]> acc-xticks: [];
+    in property <[string]> acc-legend: [];
+    in property <string> acc-summary: "";
+    in property <int> wins: 0;
+    in property <int> draws: 0;
+    in property <int> losses: 0;
+    in property <string> results-summary: "";
+
+    // Repertoire
+    in property <[BarItem]> review-bars: [];
+    in property <string> review-summary: "";
+    in property <string> mastered-path: "";
+    in property <[ChartDot]> mastered-dots: [];
+    in property <[ChartTick]> mastered-yticks: [];
+    in property <[ChartTick]> mastered-xticks: [];
+    in property <string> mastered-summary: "";
+
+    // Training time
+    in property <[HeatCellItem]> heat-cells: [];
+    in property <int> heat-weeks: 5;
+    in property <[ChartTick]> heat-month-labels: [];
+    in property <string> heat-summary: "";
+    in property <int> streak-current: 0;
+    in property <int> streak-best: 0;
+
+    // Time management
+    in property <[StatTile]> time-tiles: [];
+    in property <string> time-takeaway: "";
+}
+
+component Card inherits Rectangle {
+    in property <string> title;
+    in property <string> summary;
+    background: #171a21;
+    border-radius: 10px;
+    border-color: #262b36;
+    border-width: 1px;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 12px;
+            Text { text: root.title; color: #94a3b8; font-size: 10px; font-weight: 800; vertical-alignment: center; }
+            Text { text: root.summary; color: #e2e8f0; font-size: 12px; font-weight: 600; horizontal-alignment: right; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+        }
+        @children
+    }
+}
+
+component Empty inherits Text {
+    color: #64748b;
+    font-size: 12px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// Line chart: grid + axis labels + one or more polylines (path strings) and dots.
+component LineChart inherits Rectangle {
+    in property <[string]> paths;
+    in property <[color]> colors;
+    in property <[length]> widths;
+    in property <[ChartDot]> dots;
+    in property <color> dot-color: #facc15;
+    in property <[ChartTick]> yticks;
+    in property <[ChartTick]> xticks;
+    in property <string> empty-text: "No data in this range yet.";
+    in property <bool> has-data: false;
+    height: 210px;
+
+    HorizontalLayout {
+        spacing: 6px;
+        Rectangle {
+            width: 40px;
+            for t in root.yticks: Text {
+                x: 0px;
+                y: (parent.height - 20px) * t.frac - 7px;
+                width: parent.width;
+                height: 14px;
+                text: t.label;
+                color: #64748b;
+                font-size: 10px;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            plot := Rectangle {
+                vertical-stretch: 1;
+                for t in root.yticks: Rectangle {
+                    y: parent.height * t.frac;
+                    height: 1px;
+                    width: parent.width;
+                    background: #232833;
+                }
+                for p[i] in root.paths: Path {
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: 1000;
+                    viewbox-height: 200;
+                    commands: p;
+                    stroke: root.colors[i];
+                    stroke-width: root.widths[i];
+                    stroke-line-join: round;
+                    stroke-line-cap: round;
+                }
+                for d in root.dots: Rectangle {
+                    x: parent.width * d.fx - 3px;
+                    y: parent.height * d.fy - 3px;
+                    width: 6px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: root.dot-color;
+                }
+                if (!root.has-data) : Empty {
+                    width: parent.width;
+                    height: parent.height;
+                    text: root.empty-text;
+                }
+            }
+            Rectangle {
+                height: 16px;
+                for t in root.xticks: Text {
+                    x: min(max(0px, (parent.width * t.frac) - 30px), parent.width - 60px);
+                    width: 60px;
+                    text: t.label;
+                    color: #64748b;
+                    font-size: 10px;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+component RangeChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback clicked();
+    height: 28px;
+    width: chip-text.preferred-width + 24px;
+    border-radius: 14px;
+    background: root.active ? #eab30833 : (area.has-hover ? #232833 : #1b1f28);
+    border-width: 1px;
+    border-color: root.active ? #eab308 : #2c3342;
+    chip-text := Text {
+        text: root.label;
+        color: root.active ? #facc15 : #cbd5e1;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component LegendDot inherits HorizontalLayout {
+    in property <color> swatch;
+    in property <string> text;
+    spacing: 6px;
+    Rectangle { width: 10px; height: 10px; y: 3px; border-radius: 2px; background: root.swatch; }
+    Text { text: root.text; color: #cbd5e1; font-size: 11px; vertical-alignment: center; }
+}
+
+component TimeTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <string> tone;
+    horizontal-stretch: 1;
+    height: 62px;
+    background: #1f242e;
+    border-radius: 8px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        Text { text: root.value; color: root.tone == "bad" ? #fb7185 : root.tone == "good" ? #34d399 : #f8fafc; font-size: 18px; font-weight: 800; horizontal-alignment: center; }
+        Text { text: root.label; color: #94a3b8; font-size: 10px; horizontal-alignment: center; }
+    }
+}
+
+export component ProgressPage inherits ScrollView {
+    private property <string> hover-tip: "";
+    private property <length> cell: ProgressBridge.heat-weeks <= 8 ? 26px : (ProgressBridge.heat-weeks <= 14 ? 20px : 15px);
+    private property <length> gap: 3px;
+
+    init => { ProgressBridge.refresh(); }
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 16px;
+        alignment: start;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Progress"; color: #f8fafc; font-size: 21px; font-weight: 800; vertical-alignment: center; horizontal-stretch: 1; }
+            RangeChip { label: "4 weeks"; active: ProgressBridge.range == "4w"; clicked => { ProgressBridge.set-range("4w"); } }
+            RangeChip { label: "3 months"; active: ProgressBridge.range == "3m"; clicked => { ProgressBridge.set-range("3m"); } }
+            RangeChip { label: "All time"; active: ProgressBridge.range == "all"; clicked => { ProgressBridge.set-range("all"); } }
+        }
+
+        // Puzzle rating
+        Card {
+            title: "PUZZLE RATING";
+            summary: ProgressBridge.puzzle-summary;
+            LineChart {
+                paths: [ProgressBridge.puzzle-path];
+                colors: [#facc15];
+                widths: [2px];
+                dots: ProgressBridge.puzzle-dots;
+                yticks: ProgressBridge.puzzle-yticks;
+                xticks: ProgressBridge.puzzle-xticks;
+                has-data: ProgressBridge.puzzle-dots.length > 0;
+                empty-text: "No puzzles solved in this range yet.";
+            }
+        }
+
+        // Game accuracy and results
+        Card {
+            title: "GAME ACCURACY";
+            summary: ProgressBridge.acc-summary;
+            LineChart {
+                paths: ProgressBridge.acc-paths;
+                colors: [#facc15, #38bdf8, #a78bfa, #34d399];
+                widths: [3px, 1.5px, 1.5px, 1.5px];
+                dots: ProgressBridge.acc-dots;
+                yticks: ProgressBridge.acc-yticks;
+                xticks: ProgressBridge.acc-xticks;
+                has-data: ProgressBridge.acc-dots.length > 0;
+                empty-text: "No analysed games in this range. Run a game review to see accuracy.";
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: start;
+                LegendDot { swatch: #facc15; text: ProgressBridge.acc-legend.length > 0 ? ProgressBridge.acc-legend[0] : "Overall"; }
+                LegendDot { swatch: #38bdf8; text: ProgressBridge.acc-legend.length > 1 ? ProgressBridge.acc-legend[1] : "Opening"; }
+                LegendDot { swatch: #a78bfa; text: ProgressBridge.acc-legend.length > 2 ? ProgressBridge.acc-legend[2] : "Middlegame"; }
+                LegendDot { swatch: #34d399; text: ProgressBridge.acc-legend.length > 3 ? ProgressBridge.acc-legend[3] : "Endgame"; }
+            }
+            Rectangle { height: 1px; background: #232833; }
+            HorizontalLayout {
+                spacing: 12px;
+                Text { text: "RESULTS"; color: #94a3b8; font-size: 10px; font-weight: 800; vertical-alignment: center; }
+                Rectangle {
+                    height: 14px;
+                    border-radius: 7px;
+                    clip: true;
+                    background: #232833;
+                    HorizontalLayout {
+                        Rectangle { horizontal-stretch: ProgressBridge.wins; background: #22c55e; }
+                        Rectangle { horizontal-stretch: ProgressBridge.draws; background: #64748b; }
+                        Rectangle { horizontal-stretch: ProgressBridge.losses; background: #f43f5e; }
+                    }
+                }
+                Text { text: ProgressBridge.results-summary; color: #cbd5e1; font-size: 12px; vertical-alignment: center; }
+            }
+        }
+
+        // Repertoire
+        Card {
+            title: "REPERTOIRE REVIEWS PER WEEK";
+            summary: ProgressBridge.review-summary;
+            Rectangle {
+                height: 150px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    for b in ProgressBridge.review-bars: Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 8px;
+                        Rectangle {
+                            width: min(parent.width * 0.7, 40px);
+                            x: (parent.width - self.width) / 2;
+                            height: b.has-data ? max(3px, (parent.height - 38px) * b.frac) : 3px;
+                            y: parent.height - 20px - self.height;
+                            border-radius: 3px;
+                            background: !b.has-data ? #2c3342 : (b.frac >= 0.8 ? #22c55e : (b.frac >= 0.5 ? #eab308 : #f43f5e));
+                        }
+                        Text {
+                            width: parent.width;
+                            y: parent.height - 20px - (b.has-data ? max(3px, (parent.height - 38px) * b.frac) : 3px) - 16px;
+                            text: b.caption;
+                            color: #cbd5e1;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            y: parent.height - 16px;
+                            width: parent.width;
+                            text: b.label;
+                            color: #64748b;
+                            font-size: 10px;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                }
+                if (ProgressBridge.review-bars.length == 0) : Empty {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "No repertoire reviews in this range yet.";
+                }
+            }
+        }
+
+        Card {
+            title: "LINES MASTERED";
+            summary: ProgressBridge.mastered-summary;
+            LineChart {
+                paths: [ProgressBridge.mastered-path];
+                colors: [#34d399];
+                widths: [2px];
+                dots: ProgressBridge.mastered-dots;
+                dot-color: #34d399;
+                yticks: ProgressBridge.mastered-yticks;
+                xticks: ProgressBridge.mastered-xticks;
+                has-data: ProgressBridge.mastered-path != "";
+                empty-text: "No lines mastered yet. A line counts once all its moves have a stable review history.";
+                height: 150px;
+            }
+        }
+
+        // Training time heatmap
+        Card {
+            title: "TRAINING TIME";
+            summary: ProgressBridge.heat-summary;
+            HorizontalLayout {
+                spacing: 24px;
+                alignment: start;
+                VerticalLayout {
+                    spacing: 6px;
+                    // month labels
+                    Rectangle {
+                        height: 14px;
+                        width: 30px + ProgressBridge.heat-weeks * (root.cell + root.gap);
+                        for m in ProgressBridge.heat-month-labels: Text {
+                            x: 30px + m.frac * (root.cell + root.gap);
+                            text: m.label;
+                            color: #64748b;
+                            font-size: 10px;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 0px;
+                        Rectangle {
+                            width: 30px;
+                            height: 7 * (root.cell + root.gap);
+                            for name[i] in ["Mon", "", "Wed", "", "Fri", "", "Sun"]: Text {
+                                y: i * (root.cell + root.gap);
+                                height: root.cell;
+                                text: name;
+                                color: #64748b;
+                                font-size: 10px;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Rectangle {
+                            width: ProgressBridge.heat-weeks * (root.cell + root.gap);
+                            height: 7 * (root.cell + root.gap);
+                            for c in ProgressBridge.heat-cells: Rectangle {
+                                x: c.week * (root.cell + root.gap);
+                                y: c.weekday * (root.cell + root.gap);
+                                width: root.cell;
+                                height: root.cell;
+                                border-radius: 3px;
+                                visible: c.visible;
+                                background: c.level == 0 ? #232833 : c.level == 1 ? #3f3a1c : c.level == 2 ? #7a6a14 : c.level == 3 ? #c9a40f : #facc15;
+                                TouchArea {
+                                    changed has-hover => {
+                                        if (self.has-hover) { root.hover-tip = c.tip; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.hover-tip == "" ? "Hover a day for its minutes." : root.hover-tip;
+                        color: #94a3b8;
+                        font-size: 11px;
+                    }
+                }
+                VerticalLayout {
+                    spacing: 10px;
+                    alignment: start;
+                    HorizontalLayout {
+                        spacing: 10px;
+                        Rectangle {
+                            width: 130px;
+                            height: 62px;
+                            background: #1f242e;
+                            border-radius: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                Text { text: "" + ProgressBridge.streak-current + (ProgressBridge.streak-current == 1 ? " day" : " days"); color: #f8fafc; font-size: 18px; font-weight: 800; horizontal-alignment: center; }
+                                Text { text: "Current streak"; color: #94a3b8; font-size: 10px; horizontal-alignment: center; }
+                            }
+                        }
+                        Rectangle {
+                            width: 130px;
+                            height: 62px;
+                            background: #1f242e;
+                            border-radius: 8px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                Text { text: "" + ProgressBridge.streak-best + (ProgressBridge.streak-best == 1 ? " day" : " days"); color: #facc15; font-size: 18px; font-weight: 800; horizontal-alignment: center; }
+                                Text { text: "Best streak"; color: #94a3b8; font-size: 10px; horizontal-alignment: center; }
+                            }
+                        }
+                    }
+                    Text {
+                        width: 270px;
+                        wrap: word-wrap;
+                        text: "Minutes come from the timestamps of puzzles, drills and reviews. Gaps over 5 minutes count as breaks.";
+                        color: #64748b;
+                        font-size: 10px;
+                    }
+                }
+            }
+        }
+
+        // Time management
+        Card {
+            title: "TIME MANAGEMENT";
+            summary: "";
+            HorizontalLayout {
+                spacing: 10px;
+                for t in ProgressBridge.time-tiles: TimeTile {
+                    label: t.label;
+                    value: t.value;
+                    tone: t.tone;
+                }
+            }
+            Rectangle {
+                background: #eab30814;
+                border-radius: 8px;
+                border-color: #eab30844;
+                border-width: 1px;
+                HorizontalLayout {
+                    padding: 10px;
+                    Text {
+                        text: ProgressBridge.time-takeaway;
+                        color: #fde68a;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
+                    }
+                }
+            }
+        }
+    }
+}

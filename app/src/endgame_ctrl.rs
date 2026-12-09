@@ -108,7 +108,10 @@ fn load_endgame_drill(st: &mut AppState, app: &AppWindow, drill_id: &str) {
     let goal_text = match drill.goal {
         EndgameGoal::Win => format!("Play {} · Win", drill.side),
         EndgameGoal::HoldDraw => {
-            format!("Play {} · Hold Draw ({} plies)", drill.side, drill.draw_target_plies)
+            format!(
+                "Play {} · Hold Draw ({} plies)",
+                drill.side, drill.draw_target_plies
+            )
         }
     };
 
@@ -391,10 +394,7 @@ fn trigger_endgame_engine_reply(
             match guard.as_mut() {
                 Some(engine) => match engine.analyze_fen(&fen, cfg) {
                     Ok(res) => {
-                        let opp_cp = res
-                            .variations
-                            .first()
-                            .map(|v| v.score.to_cp_side_to_move());
+                        let opp_cp = res.variations.first().map(|v| v.score.to_cp_side_to_move());
                         let best = res
                             .variations
                             .first()

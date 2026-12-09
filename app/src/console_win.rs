@@ -145,9 +145,8 @@ mod win {
                         if !menu.is_null() {
                             let _ = DeleteMenu(menu, SC_CLOSE, MF_BYCOMMAND);
                         }
-                        let mut title: Vec<u16> = "Grandmaster Forge — Debug Console"
-                            .encode_utf16()
-                            .collect();
+                        let mut title: Vec<u16> =
+                            "Grandmaster Forge — Debug Console".encode_utf16().collect();
                         title.push(0);
                         let _ = SetConsoleTitleW(title.as_ptr());
                     }
@@ -168,7 +167,9 @@ mod win {
             CONSOLE_VISIBLE.store(true, Ordering::Release);
 
             if newly_allocated {
-                write_raw("=== Grandmaster Forge Debug Console (use 'Hide Console' in app to close) ===");
+                write_raw(
+                    "=== Grandmaster Forge Debug Console (use 'Hide Console' in app to close) ===",
+                );
                 if let Ok(buf) = buffer().lock() {
                     for line in buf.iter() {
                         write_raw(line);

@@ -579,10 +579,7 @@ mod tests {
             TimeControl::from_str_lossy("  Bullet_2+1 "),
             TimeControl::Bullet2Plus1
         );
-        assert_eq!(
-            TimeControl::from_str_lossy("3+0"),
-            TimeControl::Blitz3Plus0
-        );
+        assert_eq!(TimeControl::from_str_lossy("3+0"), TimeControl::Blitz3Plus0);
         assert_eq!(
             TimeControl::from_str_lossy("180+0"),
             TimeControl::Blitz3Plus0
@@ -609,10 +606,7 @@ mod tests {
             TimeControl::from_str_lossy("300+0"),
             TimeControl::Blitz5Plus0
         );
-        assert_eq!(
-            TimeControl::from_str_lossy("5+3"),
-            TimeControl::Blitz5Plus3
-        );
+        assert_eq!(TimeControl::from_str_lossy("5+3"), TimeControl::Blitz5Plus3);
         assert_eq!(
             TimeControl::from_str_lossy("300+3"),
             TimeControl::Blitz5Plus3

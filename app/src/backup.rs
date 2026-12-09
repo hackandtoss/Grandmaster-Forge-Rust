@@ -87,8 +87,7 @@ fn start_backup(app_weak: slint::Weak<AppWindow>, db_path: String, label: &str) 
         .name("forge-backup".to_string())
         .spawn(move || {
             let dir = backup_dir(&db_path);
-            let outcome =
-                SqliteStore::new(&db_path).and_then(|db| write_backup(&db, &dir, &label));
+            let outcome = SqliteStore::new(&db_path).and_then(|db| write_backup(&db, &dir, &label));
             if let Err(e) = outcome {
                 eprintln!("backup ({label}) failed: {e}");
             }
@@ -166,7 +165,10 @@ fn now_secs() -> u64 {
 
 /// Labels end up in a file name, so they stay inside `[A-Za-z0-9-]`.
 fn valid_label(label: &str) -> bool {
-    !label.is_empty() && label.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    !label.is_empty()
+        && label
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
 }
 
 /// Snapshot kind, derived from the label. `None` means "parsed but never pruned".
@@ -340,10 +342,8 @@ mod tests {
                 .duration_since(std::time::UNIX_EPOCH)
                 .unwrap_or_default()
                 .subsec_nanos();
-            let dir = std::env::temp_dir().join(format!(
-                "forge-backup-{tag}-{}-{nanos}",
-                std::process::id()
-            ));
+            let dir = std::env::temp_dir()
+                .join(format!("forge-backup-{tag}-{}-{nanos}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
             TempDir(dir)

@@ -7,6 +7,8 @@ pub mod explorer;
 pub mod fsrs;
 pub mod opening_names;
 pub mod personas;
+pub mod plan;
+pub mod progress;
 pub mod puzzle_sched;
 pub mod puzzle_themes;
 pub mod scraper;

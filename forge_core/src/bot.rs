@@ -437,7 +437,8 @@ pub fn sample_lichess_explorer_move(
         .map(|(_, _, total)| (*total as f64).powf(0.85))
         .collect();
     let idx = weighted_pick_index(&weights, seed)?;
-    pool.get(idx).map(|(uci, san, _)| (uci.clone(), san.clone()))
+    pool.get(idx)
+        .map(|(uci, san, _)| (uci.clone(), san.clone()))
 }
 
 /// Normalize a `Chess` position to its 4-field FEN key (piece placement, turn, castling, ep).
@@ -470,12 +471,9 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("c2c4", 4.0),
             ("b1c3", 3.0),
         ],
-        ("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -", 1) => &[
-            ("e2e4", 56.0),
-            ("d2d4", 31.0),
-            ("c2c4", 7.0),
-            ("g1f3", 6.0),
-        ],
+        ("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -", 1) => {
+            &[("e2e4", 56.0), ("d2d4", 31.0), ("c2c4", 7.0), ("g1f3", 6.0)]
+        }
         ("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq -", 2) => &[
             ("e2e4", 48.0),
             ("d2d4", 34.0),
@@ -513,18 +511,12 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("e7e6", 10.0),
             ("d7d6", 8.0),
         ],
-        ("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq -", 1) => &[
-            ("d7d5", 50.0),
-            ("g8f6", 34.0),
-            ("e7e6", 9.0),
-            ("f7f5", 7.0),
-        ],
-        ("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq -", 2) => &[
-            ("g8f6", 48.0),
-            ("d7d5", 40.0),
-            ("e7e6", 8.0),
-            ("f7f5", 4.0),
-        ],
+        ("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq -", 1) => {
+            &[("d7d5", 50.0), ("g8f6", 34.0), ("e7e6", 9.0), ("f7f5", 7.0)]
+        }
+        ("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq -", 2) => {
+            &[("g8f6", 48.0), ("d7d5", 40.0), ("e7e6", 8.0), ("f7f5", 4.0)]
+        }
 
         // After 1. e4 e5 (White move 2)
         ("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 0) => &[
@@ -541,12 +533,9 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("d2d4", 4.0),
             ("f2f4", 3.0),
         ],
-        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 2) => &[
-            ("g1f3", 82.0),
-            ("b1c3", 9.0),
-            ("f1c4", 5.0),
-            ("f2f4", 4.0),
-        ],
+        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 2) => {
+            &[("g1f3", 82.0), ("b1c3", 9.0), ("f1c4", 5.0), ("f2f4", 4.0)]
+        }
 
         // After 1. e4 e5 2. Nf3 (Black move 2)
         ("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -", 0) => &[
@@ -555,16 +544,12 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("g8f6", 14.0),
             ("f8d6", 6.0),
         ],
-        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -", 1) => &[
-            ("b8c6", 74.0),
-            ("g8f6", 16.0),
-            ("d7d6", 10.0),
-        ],
-        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -", 2) => &[
-            ("b8c6", 78.0),
-            ("g8f6", 17.0),
-            ("d7d6", 5.0),
-        ],
+        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -", 1) => {
+            &[("b8c6", 74.0), ("g8f6", 16.0), ("d7d6", 10.0)]
+        }
+        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq -", 2) => {
+            &[("b8c6", 78.0), ("g8f6", 17.0), ("d7d6", 5.0)]
+        }
 
         // After 1. e4 e5 2. Nc3 (Vienna — Black move 2)
         ("rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", 0) => &[
@@ -573,18 +558,12 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("f8c5", 12.0),
             ("d7d6", 6.0),
         ],
-        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", 1) => &[
-            ("g8f6", 50.0),
-            ("b8c6", 38.0),
-            ("f8c5", 8.0),
-            ("f8b4", 4.0),
-        ],
-        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", 2) => &[
-            ("g8f6", 62.0),
-            ("b8c6", 30.0),
-            ("f8b4", 5.0),
-            ("f8c5", 3.0),
-        ],
+        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", 1) => {
+            &[("g8f6", 50.0), ("b8c6", 38.0), ("f8c5", 8.0), ("f8b4", 4.0)]
+        }
+        ("rnbqkbnr/pppp1ppp/8/4p3/4P3/2N5/PPPP1PPP/R1BQKBNR b KQkq -", 2) => {
+            &[("g8f6", 62.0), ("b8c6", 30.0), ("f8b4", 5.0), ("f8c5", 3.0)]
+        }
 
         // After 1. e4 e5 2. Nf3 Nc6 (White move 3)
         ("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq -", 0) => &[
@@ -627,23 +606,17 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
         ],
 
         // After 1. e4 c6 (Caro-Kann — White move 2)
-        ("rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 0) => &[
-            ("d2d4", 60.0),
-            ("b1c3", 22.0),
-            ("g1f3", 18.0),
-        ],
-        ("rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 1 | 2) => &[
-            ("d2d4", 78.0),
-            ("b1c3", 14.0),
-            ("g1f3", 8.0),
-        ],
+        ("rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 0) => {
+            &[("d2d4", 60.0), ("b1c3", 22.0), ("g1f3", 18.0)]
+        }
+        ("rnbqkbnr/pp1ppppp/2p5/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", 1 | 2) => {
+            &[("d2d4", 78.0), ("b1c3", 14.0), ("g1f3", 8.0)]
+        }
 
         // After 1. e4 e6 (French — White move 2)
-        ("rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", _) => &[
-            ("d2d4", 82.0),
-            ("g1f3", 10.0),
-            ("b1c3", 8.0),
-        ],
+        ("rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq -", _) => {
+            &[("d2d4", 82.0), ("g1f3", 10.0), ("b1c3", 8.0)]
+        }
 
         // After 1. d4 d5 (White move 2)
         ("rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 0) => &[
@@ -652,16 +625,12 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("g1f3", 18.0),
             ("b1c3", 10.0),
         ],
-        ("rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 1) => &[
-            ("c2c4", 44.0),
-            ("c1f4", 38.0),
-            ("g1f3", 18.0),
-        ],
-        ("rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 2) => &[
-            ("c2c4", 60.0),
-            ("g1f3", 22.0),
-            ("c1f4", 18.0),
-        ],
+        ("rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 1) => {
+            &[("c2c4", 44.0), ("c1f4", 38.0), ("g1f3", 18.0)]
+        }
+        ("rnbqkbnr/ppp1pppp/8/3p4/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 2) => {
+            &[("c2c4", 60.0), ("g1f3", 22.0), ("c1f4", 18.0)]
+        }
 
         // After 1. d4 Nf6 (White move 2)
         ("rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 0) => &[
@@ -670,16 +639,12 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("c2c4", 18.0),
             ("b1c3", 10.0),
         ],
-        ("rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 1) => &[
-            ("c2c4", 44.0),
-            ("c1f4", 32.0),
-            ("g1f3", 24.0),
-        ],
-        ("rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 2) => &[
-            ("c2c4", 62.0),
-            ("g1f3", 22.0),
-            ("c1f4", 16.0),
-        ],
+        ("rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 1) => {
+            &[("c2c4", 44.0), ("c1f4", 32.0), ("g1f3", 24.0)]
+        }
+        ("rnbqkb1r/pppppppp/5n2/8/3P4/8/PPP1PPPP/RNBQKBNR w KQkq -", 2) => {
+            &[("c2c4", 62.0), ("g1f3", 22.0), ("c1f4", 16.0)]
+        }
 
         // After 1. d4 d5 2. c4 (Queen's Gambit — Black move 2)
         ("rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq -", 0) => &[
@@ -694,11 +659,9 @@ pub fn offline_elo_book_move(pos: &Chess, elo: u32, seed: u64) -> Option<String>
             ("d5c4", 18.0),
             ("g8f6", 6.0),
         ],
-        ("rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq -", 2) => &[
-            ("e7e6", 52.0),
-            ("c7c6", 34.0),
-            ("d5c4", 14.0),
-        ],
+        ("rnbqkbnr/ppp1pppp/8/3p4/2PP4/8/PP2PPPP/RNBQKBNR b KQkq -", 2) => {
+            &[("e7e6", 52.0), ("c7c6", 34.0), ("d5c4", 14.0)]
+        }
 
         // After 1. d4 d5 2. Bf4 (London — Black move 2)
         ("rnbqkbnr/ppp1pppp/8/3p4/3P1B2/8/PPP1PPPP/RN1QKBNR b KQkq -", 0) => &[
@@ -1150,7 +1113,10 @@ fn weakness_motif_bias_cp(pos: &Chess, mv: &Move, target_motifs: &[String]) -> f
             "hanging" | "hanging_piece" | "undefended" | "overloaded_defender" => {
                 want_hanging = true;
             }
-            "discovered" | "discovered_attack" | "check" | "missed_mate"
+            "discovered"
+            | "discovered_attack"
+            | "check"
+            | "missed_mate"
             | "missed_forcing_move" => {
                 want_discovered_check = true;
             }
@@ -1289,10 +1255,10 @@ fn weakness_motif_bias_cp(pos: &Chess, mv: &Move, target_motifs: &[String]) -> f
                 if slider_sq == from_sq || slider_sq == landing {
                     continue;
                 }
-                let newly_attacked =
-                    (board.attacks_from(slider_sq) & !before_board.attacks_from(slider_sq))
-                        & opp_pieces
-                        & !board.pawns();
+                let newly_attacked = (board.attacks_from(slider_sq)
+                    & !before_board.attacks_from(slider_sq))
+                    & opp_pieces
+                    & !board.pawns();
                 if !newly_attacked.is_empty() {
                     dc_bonus = dc_bonus.max(22.0);
                     break;
@@ -1386,7 +1352,9 @@ pub fn select_human_move_with_options(
     let best_cp = best.3;
 
     // 1. Mate-in-1 recognition: humans almost never miss an immediate checkmate.
-    if matches!(best.2, Score::Mate(1)) && rand_unit(seed ^ 0x1111_2222) < profile.mate_in_one_find_prob {
+    if matches!(best.2, Score::Mate(1))
+        && rand_unit(seed ^ 0x1111_2222) < profile.mate_in_one_find_prob
+    {
         return Some(best.0.clone());
     }
 
@@ -1403,20 +1371,21 @@ pub fn select_human_move_with_options(
 
     // 3. Filter out walking into forced mate when a non-mated move exists (except very low Elo).
     let best_is_getting_mated = matches!(best.2, Score::Mate(m) if m <= 0);
-    let safe_pool: Vec<(String, Move, Score, i32)> = if !best_is_getting_mated && profile.elo >= 1000 {
-        let non_mate: Vec<_> = candidates
-            .iter()
-            .filter(|(_, _, sc, _)| !matches!(sc, Score::Mate(m) if *m <= 0))
-            .cloned()
-            .collect();
-        if non_mate.is_empty() {
-            candidates
+    let safe_pool: Vec<(String, Move, Score, i32)> =
+        if !best_is_getting_mated && profile.elo >= 1000 {
+            let non_mate: Vec<_> = candidates
+                .iter()
+                .filter(|(_, _, sc, _)| !matches!(sc, Score::Mate(m) if *m <= 0))
+                .cloned()
+                .collect();
+            if non_mate.is_empty() {
+                candidates
+            } else {
+                non_mate
+            }
         } else {
-            non_mate
-        }
-    } else {
-        candidates
-    };
+            candidates
+        };
 
     if safe_pool.len() == 1 {
         return Some(safe_pool[0].0.clone());
@@ -1487,9 +1456,8 @@ pub fn select_human_move_with_options(
         };
         // Cap bias so style, endgame specialty, trap affinity, and weakness steering nudge
         // comparable moves without overriding major blunders.
-        let bias =
-            (human_move_bias_cp(pos, mv, style) + motif_bias + endgame_bias + trap_bias)
-                .clamp(-28.0, 48.0);
+        let bias = (human_move_bias_cp(pos, mv, style) + motif_bias + endgame_bias + trap_bias)
+            .clamp(-28.0, 48.0);
         let adj = -(raw_loss as f64) + bias;
         if adj > max_adjusted {
             max_adjusted = adj;
@@ -1506,7 +1474,9 @@ pub fn select_human_move_with_options(
         .collect();
 
     let picked_idx = weighted_pick_index(&weights, seed ^ 0x7777_8888)?;
-    working_pool.get(picked_idx).map(|(uci, _, _, _)| uci.clone())
+    working_pool
+        .get(picked_idx)
+        .map(|(uci, _, _, _)| uci.clone())
 }
 
 /// Extract the destination square if `last_uci` played on `pos_before` was a capture.
@@ -1567,9 +1537,8 @@ mod tests {
     #[test]
     fn spots_mate_in_one_reliably() {
         // White to move: Qxf7# (Scholar's mate)
-        let pos = chess_from_fen(
-            "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4",
-        );
+        let pos =
+            chess_from_fen("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4");
         let vars = vec![
             var(1, Score::Mate(1), "h5f7"),
             var(2, Score::Centipawns(20), "g1f3"),
@@ -1592,9 +1561,7 @@ mod tests {
     #[test]
     fn preserves_obvious_recapture() {
         // After 1. e4 d5 2. exd5, Black's Qxd5 recaptures on d5.
-        let pos = chess_from_fen(
-            "rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2",
-        );
+        let pos = chess_from_fen("rnbqkbnr/ppp1pppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR b KQkq - 0 2");
         let vars = vec![
             var(1, Score::Centipawns(0), "d8d5"),
             var(2, Score::Centipawns(-20), "g8f6"),
@@ -1671,12 +1638,11 @@ mod tests {
     #[test]
     fn aggressive_style_prefers_checks_and_captures_over_solid() {
         // Position where checking/capturing move and quiet castling are equally evaluated.
-        let pos = chess_from_fen(
-            "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
-        );
+        let pos =
+            chess_from_fen("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4");
         let vars = vec![
-            var(1, Score::Centipawns(10), "e1g1"),  // quiet castle
-            var(2, Score::Centipawns(5), "c4f7"),   // aggressive check+capture
+            var(1, Score::Centipawns(10), "e1g1"), // quiet castle
+            var(2, Score::Centipawns(5), "c4f7"),  // aggressive check+capture
         ];
         let mut agg_checks = 0;
         let mut solid_checks = 0;
@@ -1701,9 +1667,7 @@ mod tests {
     #[test]
     fn offline_elo_book_returns_legal_moves_and_varies_by_rating() {
         // After 1. e4, low Elo plays 1...e5/d5 much more while high Elo plays 1...c5 frequently.
-        let pos = chess_from_fen(
-            "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-        );
+        let pos = chess_from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1");
         let mut sicilian_low = 0;
         let mut sicilian_high = 0;
         for seed in 1..=400 {
@@ -1827,9 +1791,7 @@ mod tests {
 
     #[test]
     fn weakness_book_move_heavily_favors_user_deviation_target() {
-        let pos = chess_from_fen(
-            "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1",
-        );
+        let pos = chess_from_fen("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1");
         let mk = |id: i64, uci: &str| RepertoireMoveRecord {
             id,
             parent_id: 1,
@@ -1862,8 +1824,7 @@ mod tests {
 
         let mut c5_picks = 0;
         for seed in 1..=300 {
-            if select_weakness_book_move(&moves, &pos, &profile, seed)
-                .map(|m| m.uci.as_str())
+            if select_weakness_book_move(&moves, &pos, &profile, seed).map(|m| m.uci.as_str())
                 == Some("c7c5")
             {
                 c5_picks += 1;
@@ -1935,7 +1896,7 @@ mod tests {
         let fork_pos = chess_from_fen("r3k3/ppp2ppp/8/1N6/8/8/PPP2PPP/4K3 w q - 0 1");
         let fork_vars = vec![
             var(1, Score::Centipawns(15), "e1d2"),
-            var(2, Score::Centipawns(10), "b5c7"),  // Knight fork
+            var(2, Score::Centipawns(10), "b5c7"), // Knight fork
             var(3, Score::Centipawns(-400), "b5a7"), // Blunder far beyond quiet loss cap
         ];
         let fork_profile = WeaknessSparProfile {
@@ -1989,7 +1950,7 @@ mod tests {
         let br_pos = chess_from_fen("6k1/5pp1/7p/8/8/8/5PPP/3R2K1 w - - 0 1");
         let br_vars = vec![
             var(1, Score::Centipawns(15), "g1f1"),
-            var(2, Score::Centipawns(10), "d1d8"),   // Back-rank check
+            var(2, Score::Centipawns(10), "d1d8"), // Back-rank check
             var(3, Score::Centipawns(-420), "d1d6"), // Blunder beyond cap
         ];
         let br_profile = WeaknessSparProfile {
@@ -2072,9 +2033,8 @@ mod tests {
         assert_eq!(BotStyle::Positional.as_str(), "Positional");
 
         // Compare Tricky + high trap_affinity vs Positional on an equal sharp sacrifice vs quiet move.
-        let pos = chess_from_fen(
-            "r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
-        );
+        let pos =
+            chess_from_fen("r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4");
         let vars = vec![
             var(1, Score::Centipawns(15), "e1g1"), // quiet castle
             var(2, Score::Centipawns(10), "c4f7"), // sharp check + capture

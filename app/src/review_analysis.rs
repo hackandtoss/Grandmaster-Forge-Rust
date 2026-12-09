@@ -66,7 +66,9 @@ pub(crate) fn coach_brief_summary(
         } else if acc >= 70.0 {
             parts.push(format!("Solid play ({acc:.0}% accuracy)."));
         } else {
-            parts.push(format!("Tough battle ({acc:.0}% accuracy) — great material to study."));
+            parts.push(format!(
+                "Tough battle ({acc:.0}% accuracy) — great material to study."
+            ));
         }
     }
     if brilliants > 0 || greats > 0 {
@@ -99,7 +101,15 @@ pub(crate) fn analyze_game_in_background(
     white: &str,
     black: &str,
 ) {
-    analyze_game_in_background_with_depth(state, app_weak, refresh_data_cp, game_id, white, black, 8);
+    analyze_game_in_background_with_depth(
+        state,
+        app_weak,
+        refresh_data_cp,
+        game_id,
+        white,
+        black,
+        8,
+    );
 }
 
 /// Analyze every stored position of `game_id` on a background thread at a chosen depth
@@ -237,7 +247,10 @@ pub(crate) fn analyze_game_in_background_with_depth(
             .ok()
             .and_then(|ps| ps.first().map(|p| p.fen.clone()))
             .and_then(|f| f.parse::<shakmaty::fen::Fen>().ok())
-            .and_then(|f| f.into_position::<shakmaty::Chess>(shakmaty::CastlingMode::Standard).ok())
+            .and_then(|f| {
+                f.into_position::<shakmaty::Chess>(shakmaty::CastlingMode::Standard)
+                    .ok()
+            })
             .unwrap_or_default();
 
         let summary = match svc.analyze_game_with_progress(&game_id_thread, depth, |prog| {
@@ -250,8 +263,7 @@ pub(crate) fn analyze_game_in_background_with_depth(
                     prev_chess = next_pos;
                 }
             }
-            let ratio =
-                (prog.ply_index + 1) as f32 / (prog.total_plies.max(1) as f32);
+            let ratio = (prog.ply_index + 1) as f32 / (prog.total_plies.max(1) as f32);
             let prog_text = format!(
                 "Analyzing move {} / {} (D{depth})...",
                 prog.ply_index + 1,
@@ -260,8 +272,7 @@ pub(crate) fn analyze_game_in_background_with_depth(
             let post_fen = prog.post_fen;
             let eval_ratio =
                 board_ui::eval_white_ratio_for_fen(prog.white_eval_cp, Some(&post_fen));
-            let eval_label =
-                board_ui::eval_bar_label_for_fen(prog.white_eval_cp, Some(&post_fen));
+            let eval_label = board_ui::eval_bar_label_for_fen(prog.white_eval_cp, Some(&post_fen));
             let ply_i32 = prog.ply_index as i32;
             let aw_ply = app_weak_thread.clone();
             let gid_ply = game_id_thread.clone();
@@ -335,8 +346,11 @@ pub(crate) fn analyze_game_in_background_with_depth(
             .collect();
         let stats = review_stat_entries(&class_names);
         let accuracy_text = accuracy_summary_text(summary.accuracy_overall);
-        let coach_summary =
-            coach_brief_summary(summary.accuracy_overall, &updated_positions, user_side.as_deref());
+        let coach_summary = coach_brief_summary(
+            summary.accuracy_overall,
+            &updated_positions,
+            user_side.as_deref(),
+        );
         let classified_count = summary.classified_plies;
         let notice = summary.engine_notice.or_else(|| engine_notice(&sf_path));
 
