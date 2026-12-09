@@ -11,6 +11,8 @@ import { ImportPage } from "import_page.slint";
 import { PlayPage } from "play_page.slint";
 import { PuzzlePage } from "puzzle_page.slint";
 import { EndgamePage, EndgameEntry } from "endgame_page.slint";
+import { InsightsPage, InsightsBridge } from "insights_page.slint";
+export { InsightsBridge, InsightGap, InsightRow, InsightPick } from "insights_page.slint";
 
 // Rust-facing structs: re-exported so `slint::include_modules!()` generates them.
 export { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, EndgameEntry, PuzzleThemeRow }
@@ -706,6 +708,13 @@ export component AppWindow inherits Window {
                         clicked => { root.select-screen("repertoire"); }
                     }
                     SidebarButton {
+                        text: "Opening Insights";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/insights.svg");
+                        active: root.active-screen == "insights";
+                        clicked => { root.select-screen("insights"); }
+                    }
+                    SidebarButton {
                         text: "Game Review";
                         has-icon: true;
                         icon: @image-url("icons/nav/review.svg");
@@ -1257,6 +1266,11 @@ export component AppWindow inherits Window {
             puzzle-choose-promotion(a0) => { root.puzzle-choose-promotion(a0); }
             puzzle-click-square(a0) => { root.puzzle-click-square(a0); }
             puzzle-show-solution() => { root.puzzle-show-solution(); }
+        }
+
+        if (root.active-screen == "insights") : InsightsPage {
+            width: parent.width;
+            height: parent.height;
         }
 
         if (root.active-screen == "endgames") : EndgamePage {

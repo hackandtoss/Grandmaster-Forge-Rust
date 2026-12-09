@@ -732,6 +732,49 @@ fn dispatch(
                 )),
             }
         }
+        "gaps" => {
+            use forge_core::{insights, insights_net as net};
+            let side = flag_value(sub, "--side").unwrap_or_else(|| "White".to_string());
+            let token = std::env::var("LICHESS_API_KEY").unwrap_or_default();
+            let user = std::env::var("LICHESS_USERNAME").unwrap_or_default();
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            let manual = flag_value(sub, "--rating").and_then(|v| v.parse().ok());
+            let info = net::resolve_rating(&svc.db, &token, &user, manual, &cancel);
+            let opts = net::GapOptions {
+                side: side.clone(),
+                course_id: flag_value(sub, "--course"),
+                min_move_pct: flag_value(sub, "--min-pct")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(insights::DEFAULT_MIN_MOVE_PCT),
+                max_requests: flag_value(sub, "--max-requests")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(insights::DEFAULT_MAX_REQUESTS),
+                ratings: insights::rating_buckets(info.rating),
+                token,
+            };
+            let top: usize = flag_value(sub, "--top")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(10);
+            let run = net::run_gap_finder(&svc.db, &opts, &cancel, &mut |_| true)?;
+            println!(
+                "{side}: rating {} ({}), range {}, {} gaps, {} network requests, {} positions{}",
+                info.rating,
+                info.source,
+                run.range_label,
+                run.report.gaps.len(),
+                run.report.requests,
+                run.report.positions_queried,
+                run.report
+                    .error
+                    .as_ref()
+                    .map(|e| format!(", error: {e}"))
+                    .unwrap_or_default()
+            );
+            for g in run.report.gaps.iter().take(top) {
+                println!("  {}", g.describe(&run.range_label));
+            }
+            Ok(())
+        }
         "explore" => {
             // An unquoted FEN arrives as several positionals; rejoin them so the side to
             // move, castling and en-passant fields are never silently dropped.
@@ -1000,7 +1043,9 @@ fn print_help() {
                                                            Next puzzle by FSRS schedule (reason/due/stability/reps)\n\
            puzzles check <PUZZLE_ID> <UCI_MOVES...> [--elapsed SECS]\n\
                                                            Check & record an FSRS attempt (>30s = Hard)\n\
-           explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
+           gaps [--side White|Black] [--course ID] [--min-pct 5] [--max-requests 200] [--rating N] [--top 10]
+\n                                                           Opening Insights: unprepared frequent opponent moves (Lichess explorer)
+\n           explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
            adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]\n\
                                                            Adopt an explored move; UCI_PATH = moves from the start\n\
                                                            position to the explored position (omit for start)\n\

@@ -10,6 +10,7 @@ mod course_ctrl;
 mod dashboard_ctrl;
 mod endgame_ctrl;
 mod engine_ctrl;
+mod insights_ctrl;
 mod live_ctrl;
 mod play_ctrl;
 mod puzzle_ctrl;
@@ -323,6 +324,7 @@ fn main() {
     sync_ctrl::wire(&app, &ctx);
     puzzle_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
+    insights_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);
     play_ctrl::wire(&app, &ctx);
