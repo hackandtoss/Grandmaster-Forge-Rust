@@ -127,7 +127,11 @@ fn dispatch(
                 println!(
                     "  engine:             {} ({})",
                     report.engine_path,
-                    if report.engine_is_mock { "mock" } else { "stockfish" }
+                    if report.engine_is_mock {
+                        "mock"
+                    } else {
+                        "stockfish"
+                    }
                 );
                 for (tbl, cnt) in &report.table_counts {
                     println!("  {tbl:<20} {cnt}");
@@ -163,7 +167,8 @@ fn dispatch(
             Ok(())
         }
         "course" => {
-            let cid = positional(sub, 0).ok_or_else(|| "usage: forge course <COURSE_ID>".to_string())?;
+            let cid =
+                positional(sub, 0).ok_or_else(|| "usage: forge course <COURSE_ID>".to_string())?;
             let detail = svc.get_course_detail(cid)?;
             if opts.json {
                 print_json(&detail)?;
@@ -260,8 +265,7 @@ fn dispatch(
             let out_path = flag_value(sub, "--out");
             let pgn = svc.export_course_pgn(course_id)?;
             if let Some(path) = out_path {
-                std::fs::write(&path, &pgn)
-                    .map_err(|e| format!("failed writing '{path}': {e}"))?;
+                std::fs::write(&path, &pgn).map_err(|e| format!("failed writing '{path}': {e}"))?;
                 if opts.json {
                     print_json(&serde_json::json!({
                         "course_id": course_id,
@@ -353,7 +357,8 @@ fn dispatch(
             Ok(())
         }
         "lookup" => {
-            let fen = positional(sub, 0).ok_or_else(|| "usage: forge lookup <FEN> [--side White|Black]".to_string())?;
+            let fen = positional(sub, 0)
+                .ok_or_else(|| "usage: forge lookup <FEN> [--side White|Black]".to_string())?;
             let side = flag_value(sub, "--side");
             let moves = svc.lookup_position(fen, side.as_deref())?;
             if opts.json {
@@ -370,7 +375,11 @@ fn dispatch(
                         m.is_my_move,
                         m.source,
                         m.srs_reps,
-                        if m.srs_due_date.is_empty() { "now" } else { m.srs_due_date.as_str() },
+                        if m.srs_due_date.is_empty() {
+                            "now"
+                        } else {
+                            m.srs_due_date.as_str()
+                        },
                         m.fsrs_stability
                             .map(|s| format!("{s:.1}d"))
                             .unwrap_or_else(|| "-".to_string())
@@ -398,7 +407,11 @@ fn dispatch(
                         m.san,
                         m.uci,
                         m.source,
-                        if m.srs_due_date.is_empty() { "now" } else { m.srs_due_date.as_str() },
+                        if m.srs_due_date.is_empty() {
+                            "now"
+                        } else {
+                            m.srs_due_date.as_str()
+                        },
                         m.parent_fen
                     );
                 }
@@ -407,7 +420,9 @@ fn dispatch(
         }
         "drill-grade" => {
             let move_id: i64 = positional(sub, 0)
-                .ok_or_else(|| "usage: forge drill-grade <MOVE_ID> --rating again|hard|good|easy".to_string())?
+                .ok_or_else(|| {
+                    "usage: forge drill-grade <MOVE_ID> --rating again|hard|good|easy".to_string()
+                })?
                 .parse()
                 .map_err(|_| "MOVE_ID must be an integer".to_string())?;
             let rating = flag_value(sub, "--rating")
@@ -489,8 +504,9 @@ fn dispatch(
             Ok(())
         }
         "import-game" => {
-            let path = positional(sub, 0)
-                .ok_or_else(|| "usage: forge import-game <PGN_FILE|-> [--analyze] [--depth N]".to_string())?;
+            let path = positional(sub, 0).ok_or_else(|| {
+                "usage: forge import-game <PGN_FILE|-> [--analyze] [--depth N]".to_string()
+            })?;
             let analyze = has_flag(sub, "--analyze");
             let depth = flag_value(sub, "--depth")
                 .and_then(|v| v.parse::<u32>().ok())
@@ -580,8 +596,9 @@ fn dispatch(
             Ok(())
         }
         "evaluate" => {
-            let fen = positional(sub, 0)
-                .ok_or_else(|| "usage: forge evaluate <FEN> [--depth N] [--multipv N]".to_string())?;
+            let fen = positional(sub, 0).ok_or_else(|| {
+                "usage: forge evaluate <FEN> [--depth N] [--multipv N]".to_string()
+            })?;
             let depth = flag_value(sub, "--depth")
                 .and_then(|v| v.parse::<u32>().ok())
                 .unwrap_or(12);
@@ -614,12 +631,15 @@ fn dispatch(
             Ok(())
         }
         "scrutinize" => {
-            let fen = positional(sub, 0)
-                .ok_or_else(|| "usage: forge scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>".to_string())?;
-            let played = positional(sub, 1)
-                .ok_or_else(|| "usage: forge scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>".to_string())?;
-            let best = positional(sub, 2)
-                .ok_or_else(|| "usage: forge scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>".to_string())?;
+            let fen = positional(sub, 0).ok_or_else(|| {
+                "usage: forge scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>".to_string()
+            })?;
+            let played = positional(sub, 1).ok_or_else(|| {
+                "usage: forge scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>".to_string()
+            })?;
+            let best = positional(sub, 2).ok_or_else(|| {
+                "usage: forge scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>".to_string()
+            })?;
             let report = svc.scrutinize(fen, played, best)?;
             if opts.json {
                 print_json(&report)?;
@@ -629,6 +649,43 @@ fn dispatch(
                     println!("Secondary: {}", report.secondary_motifs.join(", "));
                 }
                 println!("Note: {}", report.note);
+            }
+            Ok(())
+        }
+        "make-game-puzzles" => {
+            let limit = parse_flag::<usize>(sub, "--limit")?;
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            let human = !opts.json;
+            let mut last = String::new();
+            let summary = svc.make_game_puzzles(
+                &forge_core::game_puzzles::MakeOptions {
+                    limit,
+                    ..Default::default()
+                },
+                &cancel,
+                |p| {
+                    if human && p.message != last {
+                        eprintln!("[{}/{}] {}", p.games_done, p.games_total, p.message);
+                        last = p.message.clone();
+                    }
+                },
+            )?;
+            if opts.json {
+                print_json(&summary)?;
+            } else {
+                println!("{}", summary.status_line());
+                println!(
+                    "  games considered {} | scanned now {} (analyzed {}) | already scanned {} | user side unknown {}",
+                    summary.games_considered,
+                    summary.games_scanned,
+                    summary.games_analyzed,
+                    summary.games_already_scanned,
+                    summary.games_no_side
+                );
+                println!(
+                    "  candidates {} | new puzzles {} | own puzzles total {}",
+                    summary.candidates, summary.new_puzzles, summary.total_own_puzzles
+                );
             }
             Ok(())
         }
@@ -774,7 +831,8 @@ fn dispatch(
             Ok(())
         }
         "adopt" => {
-            const USAGE: &str = "usage: forge adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]";
+            const USAGE: &str =
+                "usage: forge adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]";
             let side = flag_value(sub, "--side").ok_or_else(|| USAGE.to_string())?;
             let uci = flag_value(sub, "--move").ok_or_else(|| USAGE.to_string())?;
             let chapter = flag_value(sub, "--chapter");
@@ -835,7 +893,11 @@ fn dispatch(
                 for c in report["candidates"].as_array().into_iter().flatten() {
                     println!(
                         "    [{}] {}",
-                        if c["exists"].as_bool().unwrap_or(false) { "x" } else { " " },
+                        if c["exists"].as_bool().unwrap_or(false) {
+                            "x"
+                        } else {
+                            " "
+                        },
                         c["path"].as_str().unwrap_or("")
                     );
                 }
@@ -1000,6 +1062,7 @@ fn print_help() {
                                                            Next puzzle by FSRS schedule (reason/due/stability/reps)\n\
            puzzles check <PUZZLE_ID> <UCI_MOVES...> [--elapsed SECS]\n\
                                                            Check & record an FSRS attempt (>30s = Hard)\n\
+           make-game-puzzles [--limit N]                   Turn your own blunders into puzzles (analyzes new games; N = newest games)
            explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
            adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]\n\
                                                            Adopt an explored move; UCI_PATH = moves from the start\n\
@@ -1076,14 +1139,33 @@ mod tests {
 
     #[test]
     fn parses_explore_and_adopt_args() {
-        let e = v(&["rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "--side", "Black"]);
-        assert_eq!(positional(&e, 0), Some("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"));
+        let e = v(&[
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            "--side",
+            "Black",
+        ]);
+        assert_eq!(
+            positional(&e, 0),
+            Some("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
+        );
         assert_eq!(flag_value(&e, "--side").as_deref(), Some("Black"));
         assert!(mcp::resolve_fen_arg(None).starts_with("rnbqkbnr/pppppppp"));
         assert!(mcp::resolve_fen_arg(Some("StartPos")).starts_with("rnbqkbnr/pppppppp"));
-        assert_eq!(mcp::resolve_fen_arg(Some("8/8/8/8/8/8/8/K6k w - - 0 1")), "8/8/8/8/8/8/8/K6k w - - 0 1");
+        assert_eq!(
+            mcp::resolve_fen_arg(Some("8/8/8/8/8/8/8/K6k w - - 0 1")),
+            "8/8/8/8/8/8/8/K6k w - - 0 1"
+        );
 
-        let a = v(&["--side", "White", "--chapter", "ch1", "e2e4", "e7e5", "--move", "g1f3"]);
+        let a = v(&[
+            "--side",
+            "White",
+            "--chapter",
+            "ch1",
+            "e2e4",
+            "e7e5",
+            "--move",
+            "g1f3",
+        ]);
         assert_eq!(flag_value(&a, "--move").as_deref(), Some("g1f3"));
         assert_eq!(flag_value(&a, "--chapter").as_deref(), Some("ch1"));
         assert_eq!(positionals(&a, 0), vec!["e2e4", "e7e5"]);
@@ -1100,19 +1182,44 @@ mod tests {
     #[test]
     fn dispatch_new_commands_roundtrip() {
         let mut svc = test_svc();
-        let opts = GlobalOpts { db_path: ":memory:".into(), stockfish: None, json: true };
+        let opts = GlobalOpts {
+            db_path: ":memory:".into(),
+            stockfish: None,
+            json: true,
+        };
         let run = |svc: &mut ForgeService, cmd: &str, a: &[&str]| dispatch(svc, &opts, cmd, &v(a));
         assert!(run(&mut svc, "puzzles", &["status"]).is_ok());
-        assert!(run(&mut svc, "puzzles", &["next"]).is_err(), "no puzzles -> error");
+        assert!(
+            run(&mut svc, "puzzles", &["next"]).is_err(),
+            "no puzzles -> error"
+        );
         assert!(run(&mut svc, "puzzles", &["check", "nope", "e2e4"]).is_err());
-        assert!(run(&mut svc, "puzzles", &["check", "pz"]).is_err(), "needs a move");
-        assert!(run(&mut svc, "puzzles", &["check", "pz", "e2e4", "--elapsed", "x"]).is_err());
+        assert!(
+            run(&mut svc, "puzzles", &["check", "pz"]).is_err(),
+            "needs a move"
+        );
+        assert!(run(
+            &mut svc,
+            "puzzles",
+            &["check", "pz", "e2e4", "--elapsed", "x"]
+        )
+        .is_err());
         assert!(run(&mut svc, "puzzles", &["bogus"]).is_err());
+        assert!(run(&mut svc, "make-game-puzzles", &["--limit", "5"]).is_ok());
+        assert!(run(&mut svc, "make-game-puzzles", &["--limit", "x"]).is_err());
         assert!(run(&mut svc, "explore", &["startpos", "--side", "White"]).is_ok());
         assert!(run(&mut svc, "explore", &["startpos", "--side", "Purple"]).is_err());
-        assert!(run(&mut svc, "adopt", &["--side", "White"]).is_err(), "needs --move");
+        assert!(
+            run(&mut svc, "adopt", &["--side", "White"]).is_err(),
+            "needs --move"
+        );
         assert!(run(&mut svc, "adopt", &["--side", "White", "--move", "e2e4"]).is_ok());
-        assert!(run(&mut svc, "adopt", &["--side", "White", "--move", "e2e4", "e2e4"]).is_err());
+        assert!(run(
+            &mut svc,
+            "adopt",
+            &["--side", "White", "--move", "e2e4", "e2e4"]
+        )
+        .is_err());
         assert!(run(&mut svc, "engine", &[]).is_ok());
     }
 }

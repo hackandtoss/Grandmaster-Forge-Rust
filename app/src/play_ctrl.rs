@@ -10,11 +10,13 @@ use forge_core::bot::{
     select_human_move_with_options, select_weakness_book_move, select_weighted_book_move, BotMode,
     BotSelectionOptions, BotStyle, EloProfile, EndgameSpecialty, WeaknessSparProfile,
 };
-use forge_core::personas::{all_personas, find_persona, persona_book_move, BotCategory, BotPersona};
 use forge_core::clock::{
     format_clock_ms, simulated_bot_think_ms, time_pressure_elo_penalty, ChessClock, TimeControl,
 };
 use forge_core::coach::coach_move;
+use forge_core::personas::{
+    all_personas, find_persona, persona_book_move, BotCategory, BotPersona,
+};
 use forge_core::service::uuid_now;
 use forge_core::{fsrs, tree};
 use shakmaty::fen::Fen;
@@ -374,9 +376,7 @@ pub(crate) fn handle_play_move(
                 .first()
                 .and_then(|e| coach_move(&st.play_chess, &e.uci, e.comment.as_deref()))
                 .map(|g| g.idea_hint)
-                .unwrap_or_else(|| {
-                    "Your repertoire had a different plan here.".to_string()
-                });
+                .unwrap_or_else(|| "Your repertoire had a different plan here.".to_string());
             app.set_play_coach_note(slint::SharedString::from(format!(
                 "Coach: Left repertoire book (added to review). Idea: {non_spoiler_idea} Hit 'Takeback & Retry' to retry!"
             )));
@@ -651,9 +651,10 @@ fn spawn_play_eval_refresh(req: PlayEvalRefreshReq) {
                 Some(cp_white),
                 Some(&fen_ui),
             ));
-            app.set_play_eval_label(slint::SharedString::from(
-                board_ui::eval_bar_label_for_fen(Some(cp_white), Some(&fen_ui)),
-            ));
+            app.set_play_eval_label(slint::SharedString::from(board_ui::eval_bar_label_for_fen(
+                Some(cp_white),
+                Some(&fen_ui),
+            )));
         });
     });
 }
@@ -725,7 +726,10 @@ pub(crate) fn trigger_bot_turn(
             let book_pick = if let Some(p) = persona {
                 // 1. Persona's signature opening/trap book first.
                 if let Some(uci) = persona_book_move(p, &st.play_chess, &st.play_moves_uci, seed) {
-                    Some((uci, format!("{} signature book ({})", p.name, p.opening_tag)))
+                    Some((
+                        uci,
+                        format!("{} signature book ({})", p.name, p.opening_tag),
+                    ))
                 } else {
                     // 2. Persona's linked courses in the user's repertoire DB.
                     let key = tree::position_key(&st.play_chess);
@@ -755,7 +759,12 @@ pub(crate) fn trigger_bot_turn(
                     .get_weighted_opponent_moves(&key, &st.play_side, st.play_course_id.as_deref())
                     .unwrap_or_default();
                 let picked = if st.play_bot_mode == BotMode::SparWeaknesses {
-                    select_weakness_book_move(&weighted, &st.play_chess, &st.play_weakness_profile, seed)
+                    select_weakness_book_move(
+                        &weighted,
+                        &st.play_chess,
+                        &st.play_weakness_profile,
+                        seed,
+                    )
                 } else {
                     select_weighted_book_move(&weighted, seed)
                 };
@@ -922,8 +931,7 @@ pub(crate) fn trigger_bot_turn(
             }
 
             if let Some(uci) = offline_elo_book_move(&chess_snapshot, elo, seed) {
-                let target_ms =
-                    simulated_bot_think_ms(elo, true, false, 0, bot_remaining_ms, seed);
+                let target_ms = simulated_bot_think_ms(elo, true, false, 0, bot_remaining_ms, seed);
                 let elapsed = started_think.elapsed().as_millis() as u64;
                 if target_ms > elapsed {
                     thread::sleep(std::time::Duration::from_millis(target_ms - elapsed));
@@ -1099,7 +1107,12 @@ pub(crate) fn trigger_bot_turn(
                                 let source_label = if let Some(p) = active_persona {
                                     let spec = specialty_ui_label(p.endgame_specialty);
                                     if spec.is_empty() {
-                                        format!("{} ({} · {}){tp_note}", p.name, p.elo, p.style.as_str())
+                                        format!(
+                                            "{} ({} · {}){tp_note}",
+                                            p.name,
+                                            p.elo,
+                                            p.style.as_str()
+                                        )
                                     } else {
                                         format!("{} ({} · {}){tp_note}", p.name, p.elo, spec)
                                     }
@@ -1141,14 +1154,8 @@ pub(crate) fn trigger_bot_turn(
         };
 
         if matches!(outcome, BotTurnOutcome::Played { .. }) {
-            let target_ms = simulated_bot_think_ms(
-                elo,
-                false,
-                is_recap,
-                pv1_gap_cp,
-                bot_remaining_ms,
-                seed,
-            );
+            let target_ms =
+                simulated_bot_think_ms(elo, false, is_recap, pv1_gap_cp, bot_remaining_ms, seed);
             let elapsed = started_think.elapsed().as_millis() as u64;
             if target_ms > elapsed {
                 thread::sleep(std::time::Duration::from_millis(target_ms - elapsed));
@@ -1213,9 +1220,7 @@ pub(crate) fn finish_play_game(
     app.set_play_summary(slint::SharedString::from(summary));
 
     let active_persona = state.play_persona_id.as_deref().and_then(find_persona);
-    let opp_name = active_persona
-        .map(|p| p.name)
-        .unwrap_or("Forge Bot");
+    let opp_name = active_persona.map(|p| p.name).unwrap_or("Forge Bot");
     let opp_elo = active_persona
         .map(|p| p.elo)
         .or_else(|| Some(app.get_play_elo().clamp(600, 2600) as u32));
@@ -1351,7 +1356,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 (courses, progress_map)
             };
             let entries = build_play_course_entries(&courses, &progress_map, query.as_str());
-            app.set_play_courses(slint::ModelRc::from(Rc::new(slint::VecModel::from(entries))));
+            app.set_play_courses(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+                entries,
+            ))));
         });
     }
 
@@ -1700,8 +1707,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             if st.play_moves_uci.is_empty() {
                 return;
             }
-            let user_turn =
-                (st.play_chess.turn() == Color::White) == (st.play_side == "White");
+            let user_turn = (st.play_chess.turn() == Color::White) == (st.play_side == "White");
             // Pop 2 plies when it's currently the user's turn (undo bot reply + user move),
             // or 1 ply if user moved last. For Black on move 1, keep White's opening move.
             let min_plies = if st.play_side == "Black" { 1 } else { 0 };
@@ -1744,12 +1750,8 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let fen = Fen::from_position(st.play_chess.clone(), EnPassantMode::Legal).to_string();
             let can_tb = st.play_moves_uci.len() > min_plies;
             let cached_eval = st.play_eval_history.get(target_len).copied().flatten();
-            let fallback_eval = cached_eval.or_else(|| {
-                st.play_eval_history
-                    .iter()
-                    .rev()
-                    .find_map(|ev| *ev)
-            });
+            let fallback_eval =
+                cached_eval.or_else(|| st.play_eval_history.iter().rev().find_map(|ev| *ev));
             let bg_eval_args = if target_len > 0 && cached_eval.is_none() {
                 Some((
                     st.play_generation,
@@ -1825,8 +1827,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             if st.play_pending_promo.is_some() {
                 return;
             }
-            let user_turn =
-                (st.play_chess.turn() == Color::White) == (st.play_side == "White");
+            let user_turn = (st.play_chess.turn() == Color::White) == (st.play_side == "White");
             if !user_turn {
                 return;
             }

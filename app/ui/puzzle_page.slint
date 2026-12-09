@@ -2,6 +2,7 @@ import { ScrollView } from "std-widgets.slint";
 import { ChessBoard } from "board.slint";
 import { ActionButton } from "widgets.slint";
 import { PuzzleThemeRow } from "structs.slint";
+import { OwnPuzzlePanel } from "own_puzzles.slint";
 
 // PuzzlePage: board + controls. Level (relative to your puzzle rating, like Lichess)
 // and Theme pick what comes next; Fetch pulls 50 matching puzzles from Lichess.
@@ -94,6 +95,8 @@ export component PuzzlePage inherits HorizontalLayout {
                     }
                 }
             }
+
+            OwnPuzzlePanel { }
 
             // Level: relative to the puzzle rating
             VerticalLayout {

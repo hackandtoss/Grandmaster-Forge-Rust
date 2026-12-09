@@ -34,7 +34,8 @@ fn main() {
         i += 1;
     }
 
-    let mut service = match forge_core::service::ForgeService::open(&db_path, stockfish.as_deref()) {
+    let mut service = match forge_core::service::ForgeService::open(&db_path, stockfish.as_deref())
+    {
         Ok(s) => s,
         Err(e) => {
             eprintln!("forge-mcp: failed to open database '{db_path}': {e}");

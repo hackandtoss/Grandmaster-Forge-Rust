@@ -1,0 +1,73 @@
+import { ActionButton } from "widgets.slint";
+
+// State and callbacks for puzzles generated from the user's own games.
+export global OwnPuzzlesBridge {
+    // "all" | "lichess" | "own"
+    in-out property <string> source: "all";
+    in-out property <bool> busy: false;
+    in-out property <string> status: "";
+    in-out property <float> progress: 0;
+    callback set-source(string);
+    callback make-puzzles();
+    callback cancel();
+}
+
+// Source filter (All / Lichess / My games) plus the "Make puzzles from my games" button.
+export component OwnPuzzlePanel inherits VerticalLayout {
+    spacing: 6px;
+    Text { text: "SOURCE"; color: #71717a; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    Rectangle {
+        height: 30px;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: #3f3f46;
+        background: #27272a;
+        clip: true;
+        HorizontalLayout {
+            for s in [
+                { key: "all", label: "All" },
+                { key: "lichess", label: "Lichess" },
+                { key: "own", label: "My games" },
+            ] : Rectangle {
+                private property <bool> sel: OwnPuzzlesBridge.source == s.key;
+                horizontal-stretch: 1;
+                background: self.sel ? #6d28d9 : src-area.has-hover ? #323238 : transparent;
+                src-area := TouchArea {
+                    mouse-cursor: MouseCursor.pointer;
+                    clicked => { if (!parent.sel) { OwnPuzzlesBridge.set-source(s.key); } }
+                }
+                Text {
+                    text: s.label;
+                    color: parent.sel ? #ffffff : #d4d4d8;
+                    font-size: 12px;
+                    font-weight: parent.sel ? 700 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        ActionButton {
+            has-icon: false;
+            label: OwnPuzzlesBridge.busy ? "Making puzzles…" : "Make puzzles from my games";
+            variant: "secondary";
+            enabled: !OwnPuzzlesBridge.busy;
+            clicked => { OwnPuzzlesBridge.make-puzzles(); }
+        }
+        if (OwnPuzzlesBridge.busy) : ActionButton {
+            has-icon: false;
+            label: "Cancel";
+            variant: "ghost";
+            clicked => { OwnPuzzlesBridge.cancel(); }
+        }
+    }
+    if (OwnPuzzlesBridge.status != "") : Text {
+        text: OwnPuzzlesBridge.status;
+        color: #a1a1aa;
+        font-size: 12px;
+        wrap: word-wrap;
+    }
+}

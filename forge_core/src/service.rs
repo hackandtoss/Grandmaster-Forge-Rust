@@ -1544,9 +1544,7 @@ impl ForgeService {
                 .zip(played_mv.as_ref())
                 .map(|(chess, m)| SanPlus::from_move(chess.clone(), m).to_string())
                 .unwrap_or_else(|| pos.played_move.clone());
-            let best_san = best_move
-                .as_deref()
-                .and_then(|bm| uci_to_san(&pos.fen, bm));
+            let best_san = best_move.as_deref().and_then(|bm| uci_to_san(&pos.fen, bm));
             let coach_note = if is_checkmate {
                 format!("Checkmate! {played_san} finishes the game.")
             } else {
@@ -2648,10 +2646,7 @@ mod tests {
         assert_eq!(progress_events.len(), expected_ucis.len());
 
         let mut expected_board = Chess::default();
-        for (i, (ev, &expected_uci)) in progress_events
-            .iter()
-            .zip(expected_ucis.iter())
-            .enumerate()
+        for (i, (ev, &expected_uci)) in progress_events.iter().zip(expected_ucis.iter()).enumerate()
         {
             assert_eq!(ev.ply_index, i);
             assert_eq!(ev.total_plies, expected_ucis.len());

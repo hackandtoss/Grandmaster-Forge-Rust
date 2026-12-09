@@ -31,7 +31,10 @@ pub fn build_weakness_report(
             let move_num = ply.div_ceil(2);
             *move_counts.entry(move_num).or_default() += 1;
         }
-        if let Some(theme) = motif.as_deref().filter(|t| !t.is_empty() && *t != "unclear") {
+        if let Some(theme) = motif
+            .as_deref()
+            .filter(|t| !t.is_empty() && *t != "unclear")
+        {
             *motif_counts.entry(theme.to_string()).or_default() += 1;
         }
     }
@@ -83,25 +86,24 @@ pub fn build_weakness_report(
 
     let endgame_needs_work = endgame_accuracy.is_some_and(|acc| acc < 70.0);
 
-    let top_training_priority = if let Some((motif, count)) =
-        top_tactical_motif.as_ref().filter(|(_, c)| *c >= 2)
-    {
-        let label = motif.replace('_', " ");
-        format!("Top tactical leak: {label} ({count}x)")
-    } else if let Some((move_num, count)) = most_frequent_blunder.filter(|(_, c)| *c >= 2) {
-        format!("Recurring mistakes around move {move_num} ({count}x)")
-    } else if endgame_needs_work {
-        "Endgame technique needs improvement".to_string()
-    } else if let Some(eco) = &worst_opening_eco {
-        format!("Opening {eco} has high average loss")
-    } else if let Some((motif, count)) = &top_tactical_motif {
-        let label = motif.replace('_', " ");
-        format!("Recent tactical leak: {label} ({count}x)")
-    } else if let Some((move_num, _)) = most_frequent_blunder {
-        format!("Recent mistake around move {move_num}")
-    } else {
-        "No major weaknesses detected".to_string()
-    };
+    let top_training_priority =
+        if let Some((motif, count)) = top_tactical_motif.as_ref().filter(|(_, c)| *c >= 2) {
+            let label = motif.replace('_', " ");
+            format!("Top tactical leak: {label} ({count}x)")
+        } else if let Some((move_num, count)) = most_frequent_blunder.filter(|(_, c)| *c >= 2) {
+            format!("Recurring mistakes around move {move_num} ({count}x)")
+        } else if endgame_needs_work {
+            "Endgame technique needs improvement".to_string()
+        } else if let Some(eco) = &worst_opening_eco {
+            format!("Opening {eco} has high average loss")
+        } else if let Some((motif, count)) = &top_tactical_motif {
+            let label = motif.replace('_', " ");
+            format!("Recent tactical leak: {label} ({count}x)")
+        } else if let Some((move_num, _)) = most_frequent_blunder {
+            format!("Recent mistake around move {move_num}")
+        } else {
+            "No major weaknesses detected".to_string()
+        };
 
     WeaknessReport {
         worst_opening_eco,

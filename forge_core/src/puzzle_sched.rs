@@ -6,11 +6,11 @@
 //! historical puzzle events, so old and new history replay together).
 
 use crate::fsrs::{self, CardState, Rating};
+use crate::puzzle_themes::{has_theme, level_target, rated_update, theme_counts};
 use crate::service::{
     side_to_move_label, uuid_now, ForgeService, PuzzleAttemptResult, PuzzleSchedulingStats,
     PuzzleView, ScheduledPuzzle,
 };
-use crate::puzzle_themes::{has_theme, level_target, rated_update, theme_counts};
 use crate::tree;
 use db_manager::{
     PuzzleRecord, ReviewEventRecord, SqliteStore, TrainingEventRecord, TrainingStore,
@@ -47,6 +47,9 @@ pub struct PuzzleFilter {
     pub level: String,
     pub theme: Option<String>,
     pub max_difficulty: Option<i32>,
+    /// `None` = every puzzle, `Some("own")` = only puzzles made from the user's games,
+    /// `Some("lichess")` = everything else (Lichess and bundled starters).
+    pub source: Option<String>,
 }
 
 impl Default for PuzzleFilter {
@@ -55,6 +58,7 @@ impl Default for PuzzleFilter {
             level: crate::puzzle_themes::DEFAULT_LEVEL.to_string(),
             theme: None,
             max_difficulty: None,
+            source: None,
         }
     }
 }
@@ -299,7 +303,23 @@ impl ForgeService {
             .unwrap_or_else(|| (target + 400).max(2000));
         let motif = self.weakness_report().top_tactical_motif.map(|(m, _)| m);
         let today = tree::local_now_str();
-        let cands = load_candidates(&self.db)?;
+        let mut cands = load_candidates(&self.db)?;
+        if let Some(src) = filter
+            .source
+            .as_deref()
+            .filter(|s| matches!(*s, "own" | "lichess"))
+        {
+            let own = self.db.get_puzzle_ids_by_source(db_manager::SOURCE_OWN)?;
+            let want_own = src == "own";
+            cands.retain(|c| own.contains(&c.record.id) == want_own);
+            if cands.is_empty() {
+                return Err(if want_own {
+                    "no puzzles from your games yet".to_string()
+                } else {
+                    "no Lichess puzzles available".to_string()
+                });
+            }
+        }
         let theme = filter.theme.as_deref().filter(|t| !t.trim().is_empty());
         let params = SelectParams {
             today: &today,
@@ -548,6 +568,36 @@ mod tests {
     }
 
     #[test]
+    fn source_filter_separates_own_game_puzzles() {
+        let mut svc = svc_with(&[rec("lichess_x", "fork", 1500)]);
+        let f = |s: &str| PuzzleFilter {
+            source: Some(s.into()),
+            ..PuzzleFilter::default()
+        };
+        assert!(svc
+            .next_filtered_puzzle(&f("own"), &[])
+            .unwrap_err()
+            .contains("from your games"));
+        svc.db
+            .insert_own_puzzle(&rec("own_1", "pin", 1400), "g1", 5)
+            .unwrap();
+        assert_eq!(
+            svc.next_filtered_puzzle(&f("own"), &[]).unwrap().puzzle.id,
+            "own_1"
+        );
+        assert_eq!(
+            svc.next_filtered_puzzle(&f("lichess"), &[])
+                .unwrap()
+                .puzzle
+                .id,
+            "lichess_x"
+        );
+        assert!(svc
+            .next_filtered_puzzle(&PuzzleFilter::default(), &[])
+            .is_ok());
+    }
+
+    #[test]
     fn level_shifts_the_target_for_new_puzzles() {
         let svc = svc_with(&[
             rec("easy", "fork", 900),
@@ -559,13 +609,17 @@ mod tests {
                 level: level.into(),
                 theme: theme.map(str::to_string),
                 max_difficulty: None,
+                source: None,
             };
             svc.next_filtered_puzzle(&f, &[]).expect("pick")
         };
         assert_eq!(pick("normal", None).puzzle.id, "mid");
         assert_eq!(pick("easiest", None).puzzle.id, "easy");
         let hardest = pick("hardest", None);
-        assert_eq!((hardest.puzzle.id.as_str(), hardest.target_rating), ("hard", 2100));
+        assert_eq!(
+            (hardest.puzzle.id.as_str(), hardest.target_rating),
+            ("hard", 2100)
+        );
         assert_eq!(pick("hardest", Some("fork")).puzzle.id, "mid");
         let none = svc.next_filtered_puzzle(
             &PuzzleFilter {

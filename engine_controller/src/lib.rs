@@ -903,11 +903,9 @@ pub fn classify_move_rich(ctx: MoveClassificationContext) -> MoveClass {
     let cp_gap_over_second = second_cp
         .map(|s| ctx.best_cp_stm.saturating_sub(s))
         .unwrap_or(0);
-    let sharp_unique_sacrifice =
-        second_cp.is_some_and(|s| s < 650) && uniqueness_win >= 8.0;
-    let decisive_top_sacrifice = ctx.played_is_best
-        && second_cp.is_some_and(|s| s < 1_200)
-        && cp_gap_over_second >= 120;
+    let sharp_unique_sacrifice = second_cp.is_some_and(|s| s < 650) && uniqueness_win >= 8.0;
+    let decisive_top_sacrifice =
+        ctx.played_is_best && second_cp.is_some_and(|s| s < 1_200) && cp_gap_over_second >= 120;
 
     if !ctx.is_only_legal_move
         && !ctx.is_checkmate
