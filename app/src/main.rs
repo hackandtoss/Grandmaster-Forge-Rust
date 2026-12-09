@@ -16,6 +16,7 @@ mod live_ctrl;
 mod perf_ctrl;
 mod play_ctrl;
 mod puzzle_ctrl;
+mod puzzle_library_ctrl;
 mod puzzle_status;
 mod repertoire_ctrl;
 mod review_analysis;
@@ -328,6 +329,7 @@ fn main() {
     review_retry::wire(&app, &ctx);
     sync_ctrl::wire(&app, &ctx);
     puzzle_ctrl::wire(&app, &ctx);
+    puzzle_library_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
     drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);

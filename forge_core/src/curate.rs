@@ -1009,7 +1009,7 @@ fn copy_line(
     sort_order: i32,
 ) -> Result<bool, String> {
     if db.get_course_line(new_line_id)?.is_some() {
-        db.curation_log_add("line", new_line_id, "")?;
+        // Already there: not created by this run, so never logged for undo.
         return Ok(false);
     }
     let src = db
@@ -1082,7 +1082,7 @@ pub fn apply_plan(db: &mut SqliteStore, plan: &Plan) -> Result<ApplyReport, Stri
                     rusqlite::params![new_tags, c.id],
                 )
                 .map_err(|e| e.to_string())?;
-            db.curation_log_add("tag", &c.id, &c.tags)?;
+            db.curation_log_add("tag", &c.id, "duplicate")?;
             report
                 .duplicates_tagged
                 .push((c.title.clone(), d.courses[dup.large].title.clone()));
@@ -1126,16 +1126,20 @@ pub fn apply_plan(db: &mut SqliteStore, plan: &Plan) -> Result<ApplyReport, Stri
         for nc in &plan.new_courses {
             let fresh = db.get_course(&nc.id)?.is_none();
             let thumbnail = thumbnail_for(d, nc);
-            db.insert_course(&CourseRecord {
-                id: nc.id.clone(),
-                title: nc.title.clone(),
-                description: nc.description.clone(),
-                side: nc.side.clone(),
-                source: "curated".to_string(),
-                tags: "curated".to_string(),
-                thumbnail_fen: thumbnail,
-            })?;
-            db.curation_log_add("course", &nc.id, "")?;
+            // Only a course created here is logged (and so removable by undo);
+            // an existing course is never overwritten.
+            if fresh {
+                db.insert_course(&CourseRecord {
+                    id: nc.id.clone(),
+                    title: nc.title.clone(),
+                    description: nc.description.clone(),
+                    side: nc.side.clone(),
+                    source: "curated".to_string(),
+                    tags: "curated".to_string(),
+                    thumbnail_fen: thumbnail,
+                })?;
+                db.curation_log_add("course", &nc.id, "")?;
+            }
             let mut by_bulk: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
             for &l in &nc.lines {
                 by_bulk.entry(d.lines[l].course).or_default().push(l);
@@ -1216,14 +1220,25 @@ pub fn undo_curation(db: &mut SqliteStore) -> Result<UndoReport, String> {
             db.curation_log_remove("course", &e.ref_id)?;
         }
         for e in db.curation_log_entries("tag")? {
-            let n = db
-                .conn
-                .execute(
-                    "UPDATE courses SET tags = ?1 WHERE id = ?2",
-                    rusqlite::params![e.extra, e.ref_id],
-                )
-                .map_err(|e| e.to_string())?;
-            r.tags_restored += n;
+            // Remove only the tag curation added; later tag edits stay.
+            if let Some(c) = db.get_course(&e.ref_id)? {
+                let kept: Vec<&str> = c
+                    .tags
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|t| !t.is_empty() && !t.eq_ignore_ascii_case("duplicate"))
+                    .collect();
+                let new_tags = kept.join(",");
+                if new_tags != c.tags {
+                    db.conn
+                        .execute(
+                            "UPDATE courses SET tags = ?1 WHERE id = ?2",
+                            rusqlite::params![new_tags, e.ref_id],
+                        )
+                        .map_err(|e| e.to_string())?;
+                    r.tags_restored += 1;
+                }
+            }
             db.curation_log_remove("tag", &e.ref_id)?;
         }
         Ok(r)
@@ -1406,5 +1421,61 @@ mod tests {
             })
             .unwrap();
         assert_eq!(tags, "chessreps");
+    }
+
+    #[test]
+    fn undo_never_deletes_rows_it_did_not_create() {
+        let mut db = fixture();
+        let plan = plan_from_db(&db).unwrap();
+        apply_plan(&mut db, &plan).unwrap();
+        let lines: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM course_lines", [], |r| r.get(0))
+            .unwrap();
+        // the rows now exist but were not created by the next run
+        db.conn.execute("DELETE FROM curation_log", []).unwrap();
+        let plan3 = plan_from_db(&db).unwrap();
+        let again = apply_plan(&mut db, &plan3).unwrap();
+        assert_eq!(again.lines_added(), 0);
+        assert!(db.curation_log_entries("line").unwrap().is_empty());
+        assert!(db.curation_log_entries("course").unwrap().is_empty());
+        let undo = undo_curation(&mut db).unwrap();
+        assert_eq!(undo.lines, 0);
+        let after: i64 = db
+            .conn
+            .query_row("SELECT COUNT(*) FROM course_lines", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(after, lines);
+    }
+
+    #[test]
+    fn undo_keeps_tags_edited_after_apply() {
+        let mut db = store();
+        let pgn = game("A", "1. e4 e5 2. Nc3 Nf6 3. f4 d5")
+            + &game("B", "1. e4 e5 2. Nc3 Nc6 3. Bc4 Nf6");
+        course(
+            &mut db,
+            "big",
+            "Vienna Game",
+            "White",
+            &(pgn.clone() + &game("C", "1. e4 e5 2. Nc3 Bc5")),
+        );
+        course(&mut db, "small", "Vienna Game Copy", "White", &pgn);
+        let plan4 = plan_from_db(&db).unwrap();
+        apply_plan(&mut db, &plan4).unwrap();
+        db.conn
+            .execute(
+                "UPDATE courses SET tags = tags || ',favourite' WHERE id='small'",
+                [],
+            )
+            .unwrap();
+        undo_curation(&mut db).unwrap();
+        let tags: String = db
+            .conn
+            .query_row("SELECT tags FROM courses WHERE id='small'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(tags, "chessreps,favourite");
     }
 }

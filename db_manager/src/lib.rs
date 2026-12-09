@@ -1,4 +1,5 @@
 pub mod drills;
+mod puzzle_sources;
 pub use drills::{DrillBest, DrillRun};
 pub mod curation;
 mod line_extras;
@@ -3605,6 +3606,7 @@ impl TrainingStore for SqliteStore {
             "ALTER TABLE positions ADD COLUMN tactical_theme TEXT",
             "ALTER TABLE positions ADD COLUMN tactical_note TEXT",
             "ALTER TABLE positions ADD COLUMN eval_cp INTEGER",
+            "ALTER TABLE puzzles ADD COLUMN source TEXT NOT NULL DEFAULT 'lichess'",
         ] {
             if let Err(e) = self.conn.execute(stmt, []) {
                 if !e.to_string().contains("duplicate column name") {

@@ -121,6 +121,11 @@ pub fn themes_display(csv: &str) -> String {
 /// then "Mate in N", then an endgame type; tags such as "long" or "crushing" only
 /// when nothing else is there. None for an empty list.
 pub fn primary_theme(csv: &str) -> Option<String> {
+    primary_theme_key(csv).map(theme_name)
+}
+
+/// Like [`primary_theme`] but returns the raw theme key (e.g. `"smotheredMate"`).
+pub fn primary_theme_key(csv: &str) -> Option<&str> {
     let rank = |key: &str| -> u8 {
         let group = THEMES
             .iter()
@@ -143,7 +148,7 @@ pub fn primary_theme(csv: &str) -> Option<String> {
         .filter(|t| !t.is_empty())
         .enumerate()
         .min_by_key(|(i, t)| (rank(t), *i))
-        .map(|(_, t)| theme_name(t))
+        .map(|(_, t)| t)
 }
 
 /// Whole-token, case-insensitive: "mateIn1" matches "mate,mateIn1" but "mateIn" does not.
