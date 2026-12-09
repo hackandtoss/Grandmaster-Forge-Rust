@@ -28,7 +28,7 @@ is at https://github.com/LeelaChessZero/lc0/releases). Pick the build for your h
 | --- | --- |
 | NVIDIA RTX 20/30/40 | `lc0-v0.32.1-windows-gpu-nvidia-cuda12.zip` |
 | NVIDIA GTX 16xx or older | `lc0-v0.32.1-windows-gpu-nvidia-cudnn.zip` |
-| AMD or Intel GPU (any DirectX 12 GPU) | `lc0-v0.32.1-windows-onnx-dml.zip` (run `install-dml.cmd` once) |
+| Any DirectX 12 GPU (AMD, Intel, NVIDIA; small download) | `lc0-v0.32.1-windows-onnx-dml.zip` (Windows 11's own DirectML is usually enough; if lc0 fails to load, run the zip's `install.cmd` once) |
 | No GPU | `lc0-v0.32.1-windows-cpu-dnnl.zip` (or `-cpu-openblas.zip` for old CPUs) |
 
 Unzip it and put `lc0.exe` plus every DLL from the zip into the app's engines folder,

@@ -370,8 +370,11 @@ pub fn select_backend(
                     "cuda",
                     "cudnn-auto",
                     "cudnn",
-                    "onnx-cuda",
+                    // onnx-dml before onnx-cuda: the onnx builds ship without the CUDA
+                    // provider DLLs, so onnx-cuda fails to load while DirectML works on
+                    // any DX12 GPU.
                     "onnx-dml",
+                    "onnx-cuda",
                 ]
             } else {
                 &["onnx-dml", "opencl"]
@@ -753,6 +756,12 @@ mod tests {
         let dml = names(&["onnx-dml"]);
         assert_eq!(
             select_backend(Some(&nv), true, &dml, None).name.as_deref(),
+            Some("onnx-dml")
+        );
+        // NVIDIA with the onnx build (onnx-cuda listed but its DLLs are not shipped)
+        let onnx = names(&["onnx-cpu", "onnx-cuda", "onnx-dml"]);
+        assert_eq!(
+            select_backend(Some(&nv), true, &onnx, None).name.as_deref(),
             Some("onnx-dml")
         );
         // unknown backend list: assume shipped builds; CPU leaves lc0 default
