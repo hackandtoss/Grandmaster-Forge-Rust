@@ -1,0 +1,37 @@
+import { ActionButton } from "widgets.slint";
+
+// State and callbacks for the puzzle library: bulk import of the Lichess puzzle
+// database and sync of the user's own Lichess puzzle history.
+export global PuzzleLibraryBridge {
+    in-out property <string> library-text: "";
+    in-out property <string> import-status: "";
+    in-out property <bool> import-busy: false;
+    in-out property <string> sync-status: "";
+    in-out property <bool> sync-busy: false;
+    callback import-library();
+    callback sync-history();
+}
+
+// Panel placed at the bottom of the Puzzle page controls.
+export component PuzzleLibraryPanel inherits VerticalLayout {
+    spacing: 8px;
+    Rectangle { height: 1px; background: #3f3f46; }
+    Text { text: "PUZZLE LIBRARY"; color: #71717a; font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+    Text { text: PuzzleLibraryBridge.library-text; color: #d4d4d8; font-size: 12px; wrap: word-wrap; }
+    ActionButton {
+        has-icon: false;
+        label: PuzzleLibraryBridge.import-busy ? "Importing…" : "Import Lichess puzzle library";
+        variant: "secondary";
+        enabled: !PuzzleLibraryBridge.import-busy;
+        clicked => { PuzzleLibraryBridge.import-library(); }
+    }
+    Text { text: PuzzleLibraryBridge.import-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
+    ActionButton {
+        has-icon: false;
+        label: PuzzleLibraryBridge.sync-busy ? "Syncing…" : "Sync my Lichess puzzle history";
+        variant: "secondary";
+        enabled: !PuzzleLibraryBridge.sync-busy;
+        clicked => { PuzzleLibraryBridge.sync-history(); }
+    }
+    Text { text: PuzzleLibraryBridge.sync-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
+}

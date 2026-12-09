@@ -146,9 +146,10 @@ pub(crate) fn refresh_puzzle_panel(app: &AppWindow, db_path: &str) {
     let Ok(svc) = open_service(db_path) else {
         return;
     };
-    let all = svc.db.get_all_puzzles().unwrap_or_default();
-    let counts = theme_counts(all.iter().map(|p| p.theme.as_str()));
+    let all = svc.db.all_puzzle_themes().unwrap_or_default();
+    let counts = theme_counts(all.iter().map(String::as_str));
     let total = all.len() as u32;
+    crate::puzzle_library_ctrl::refresh_library_text(app, &svc.db);
     let theme = app.get_puzzle_theme().to_string();
     let level = app.get_puzzle_level().to_string();
     let rows: Vec<PuzzleThemeRow> = theme_rows(&counts, total)
