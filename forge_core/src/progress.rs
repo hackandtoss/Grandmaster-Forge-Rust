@@ -9,7 +9,8 @@
 //! # Training-time rule
 //! Minutes per day are derived from the timestamps of `training_events` (minus
 //! `mistake_tree`, which is logged when an analysis finishes, not while training) and
-//! `review_events`. Timestamps are de-duplicated and sorted; each event is credited
+//! `review_events`, plus drill runs (a timestamp at the start and one per minute of the
+//! run's recorded duration). Timestamps are de-duplicated and sorted; each event is credited
 //! with the time until the next event when that gap is under [`GAP_CAP_SECS`] (5 minutes;
 //! a longer pause counts as a break), and the last event of a session is credited
 //! [`TAIL_SECS`] (1 minute). The credit goes to the day of the event it starts at.
@@ -615,6 +616,7 @@ pub fn analyze_clocks(games: &[ClockGame]) -> TimeStats {
         }
         st.games_low_time += u32::from(went_low);
     }
+    #[allow(clippy::needless_range_loop)]
     for ph in 0..3 {
         st.avg_secs[ph] =
             (st.moves_by_phase[ph] > 0).then(|| spent_sum[ph] / f64::from(st.moves_by_phase[ph]));
@@ -940,7 +942,7 @@ mod tests {
             "60+2",
             vec![],
         );
-        let st = analyze_clocks(&[g.clone()]);
+        let st = analyze_clocks(std::slice::from_ref(&g));
         assert!((st.avg_secs[0].unwrap() - 4.5).abs() < 1e-9);
         let mut bad = g;
         bad.move_count = 7;

@@ -200,10 +200,10 @@ pub(crate) fn build_view(inp: &ProgressInputs, today: &str, range: Range) -> Pro
         xticks: x_ticks(xr, 4),
     };
     let names = ["Overall", "Opening", "Middlegame", "Endgame"];
-    for i in 0..4 {
+    for (i, name) in names.iter().enumerate() {
         v.acc_legend[i] = match at.average[i] {
-            Some(a) => format!("{} {}", names[i], pct(a)),
-            None => format!("{} -", names[i]),
+            Some(a) => format!("{} {}", name, pct(a)),
+            None => format!("{} -", name),
         };
     }
     v.acc_summary = match at.average[0] {
@@ -587,6 +587,35 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
 
 #[cfg(test)]
 mod tests {
+    /// Manual: `FORGE_DB=<copy> cargo test -p app dump_real_db -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn dump_real_db() {
+        let path = std::env::var("FORGE_DB").expect("FORGE_DB");
+        let today = forge_core::tree::local_now_str();
+        let inp = gather(&path).unwrap();
+        for r in [Range::Weeks4, Range::Months3, Range::All] {
+            println!(
+                "=== {r:?} ===
+{:#?}",
+                build_view(&inp, &today, r)
+            );
+        }
+        let mut db = crate::util::open_thread_db(&path).unwrap();
+        db.ensure_progress_tables().unwrap();
+        let v = crate::plan_ctrl::evaluate(
+            &mut db,
+            &today,
+            &forge_core::tree::utc_timestamp_str(),
+            Some("fork"),
+        )
+        .unwrap();
+        println!(
+            "=== PLAN ===
+{v:#?}"
+        );
+    }
+
     use super::*;
 
     #[test]

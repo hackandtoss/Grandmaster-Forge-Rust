@@ -233,8 +233,60 @@ impl SqliteStore {
         let rows = stmt
             .query_map([], |r| r.get::<_, String>(0))
             .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>()
-            .map_err(|e| e.to_string())
+        let mut out = rows
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        out.extend(self.drill_run_timestamps()?);
+        Ok(out)
+    }
+
+    /// Drill runs (Puzzle Rush, Streak, ...) count as training: one timestamp at the
+    /// start and one every minute until the run's recorded duration, so a run is
+    /// credited roughly its real length under the gap rule.
+    fn drill_run_timestamps(&self) -> Result<Vec<String>, String> {
+        let has: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='drill_runs'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if has == 0 {
+            return Ok(Vec::new());
+        }
+        let mut stmt = self
+            .conn
+            .prepare("SELECT started_at, duration_secs FROM drill_runs")
+            .map_err(|e| e.to_string())?;
+        let runs = stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for (start, dur) in runs {
+            let dur = dur.clamp(0, 3600);
+            let mut offset = 0;
+            loop {
+                let stamp: Option<String> = self
+                    .conn
+                    .query_row(
+                        "SELECT strftime('%Y-%m-%d %H:%M:%S', ?1, '+' || ?2 || ' seconds')",
+                        rusqlite::params![start, offset],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| e.to_string())?;
+                if let Some(s) = stamp {
+                    out.push(s);
+                }
+                if offset >= dur {
+                    break;
+                }
+                offset = (offset + 60).min(dur);
+            }
+        }
+        Ok(out)
     }
 
     /// Most recent pass time per endgame drill id.
