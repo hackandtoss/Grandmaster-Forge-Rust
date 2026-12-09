@@ -1633,16 +1633,23 @@ impl ForgeService {
             });
         }
 
-        let acc_input: Vec<(u32, Option<(i32, i32)>)> = positions
+        let acc_input: Vec<accuracy::EvalMove> = positions
             .iter()
             .zip(eval_outcomes.iter())
-            .filter(|(pos, _)| match &user_side {
-                Some(s) => side_to_move_label(&pos.fen) == s,
-                None => true,
+            .filter_map(|(pos, outcome)| {
+                outcome
+                    .eval_pair
+                    .map(|(best_cp, played_cp)| accuracy::EvalMove {
+                        ply: pos.ply,
+                        white: side_to_move_label(&pos.fen) == "White",
+                        best_cp,
+                        played_cp,
+                    })
             })
-            .map(|(pos, outcome)| (pos.ply, outcome.eval_pair))
             .collect();
-        let acc = accuracy::compute_game_accuracy_from_evals(&acc_input);
+        // Without a known user side, score White.
+        let user_is_white = user_side.as_deref() != Some("Black");
+        let acc = accuracy::side_game_accuracy(&acc_input, user_is_white);
         self.db.update_game_accuracy(
             game_id,
             acc.overall,

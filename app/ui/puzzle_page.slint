@@ -65,10 +65,17 @@ export component PuzzlePage inherits HorizontalLayout {
         square-clicked(index) => { root.puzzle-click-square(index); }
         promotion-selected(piece) => { root.puzzle-choose-promotion(piece); }
     }
-    // Controls
-    ScrollView {
-        width: 340px;
+    // Controls: grows and shrinks with the window next to the board (300-460px).
+    // The content is pinned to the visible width, so long text wraps instead of
+    // making the column scroll sideways.
+    controls := ScrollView {
+        min-width: 300px;
+        preferred-width: 360px;
+        max-width: 460px;
+        horizontal-stretch: 1;
+        viewport-x: 0px;
         VerticalLayout {
+            width: controls.visible-width;
             spacing: 12px; alignment: start;
             // Title + rating
             HorizontalLayout {

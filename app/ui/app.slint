@@ -118,6 +118,7 @@ export component AppWindow inherits Window {
     in-out property <[bool]> review-legal-targets: [];
     in-out property <string> review-best-arrow: "";
     in-out property <string> review-played-arrow: "";
+    in-out property <string> review-arrow-caption: "";
     in-out property <bool> review-promotion-open: false;
     in-out property <bool> retry-mistake-active: false;
     in-out property <bool> retry-mistake-wrong-attempt: false;
@@ -168,6 +169,8 @@ export component AppWindow inherits Window {
     callback review-retry-try-again();
     callback review-next-mistake();
     callback review-next-key-move();
+    callback review-prev-key-move();
+    callback review-autoplay-step() -> bool;
     callback review-exit-retry();
     callback review-request-hint();
     callback review-show-followup();
@@ -1033,6 +1036,7 @@ export component AppWindow inherits Window {
             review-last-move-to <=> root.review-last-move-to;
             review-legal-targets <=> root.review-legal-targets;
             review-played-arrow <=> root.review-played-arrow;
+            review-arrow-caption <=> root.review-arrow-caption;
             review-promotion-open <=> root.review-promotion-open;
             review-selected-square <=> root.review-selected-square;
             review-status <=> root.review-status;
@@ -1102,6 +1106,8 @@ export component AppWindow inherits Window {
             review-exit-retry() => { root.review-exit-retry(); }
             review-next-mistake() => { root.review-next-mistake(); }
             review-next-key-move() => { root.review-next-key-move(); }
+            review-prev-key-move() => { root.review-prev-key-move(); }
+            review-autoplay-step() => { return root.review-autoplay-step(); }
             review-start-retry-mistakes() => { root.review-start-retry-mistakes(); }
             review-start-retry-opponent() => { root.review-start-retry-opponent(); }
             review-retry-try-again() => { root.review-retry-try-again(); }

@@ -202,7 +202,7 @@ fn main() {
     let cli_console = std::env::args().any(|a| a == "--console");
     let mut show_console_on_startup = false;
     {
-        let st = lock_state(&state);
+        let mut st = lock_state(&state);
         if let Ok(Some(theme)) = st.db.get_setting("board_theme") {
             app.set_board_theme(slint::SharedString::from(theme));
         }
@@ -304,6 +304,23 @@ fn main() {
             .filter(|s| !s.trim().is_empty())
             .or_else(|| std::env::var("CHESSCOM_USERNAME").ok())
             .unwrap_or_default();
+        if st
+            .db
+            .get_setting(review_ctrl::ACCURACY_FORMULA_KEY)
+            .ok()
+            .flatten()
+            .as_deref()
+            != Some(review_ctrl::ACCURACY_FORMULA)
+        {
+            let n = review_ctrl::recompute_stored_accuracies(&mut st.db, &lichess_u, &chesscom_u);
+            let _ = st.db.set_setting(
+                review_ctrl::ACCURACY_FORMULA_KEY,
+                review_ctrl::ACCURACY_FORMULA,
+            );
+            console_win::log_line(format!(
+                "Recomputed accuracy for {n} game(s) with the Lichess formula"
+            ));
+        }
         app.set_lichess_username(slint::SharedString::from(lichess_u));
         app.set_chesscom_username(slint::SharedString::from(chesscom_u));
     }

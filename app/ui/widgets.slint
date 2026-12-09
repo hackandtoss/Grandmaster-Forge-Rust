@@ -513,6 +513,9 @@ export component ActionButton inherits Rectangle {
     in property <string> variant: "secondary"; // primary | secondary | warning | ghost
     in property <bool> enabled: true;
     in property <length> button-height: 34px;
+    in property <length> icon-size: 16px;
+    // Shown in a small box above the button while the pointer is over it.
+    in property <string> tooltip: "";
     callback clicked;
 
     private property <bool> is-primary: root.variant == "primary";
@@ -554,11 +557,11 @@ export component ActionButton inherits Rectangle {
         alignment: center;
 
         if (root.has-icon) : VerticalLayout {
-            width: 16px;
+            width: root.icon-size;
             alignment: center;
             Image {
-                width: 16px;
-                height: 16px;
+                width: root.icon-size;
+                height: root.icon-size;
                 source: root.icon;
                 image-fit: contain;
                 colorize: root.fg;
@@ -572,6 +575,28 @@ export component ActionButton inherits Rectangle {
             font-weight: 700;
             vertical-alignment: center;
             overflow: elide;
+        }
+    }
+
+    if (root.tooltip != "" && area.has-hover) : Rectangle {
+        z: 100;
+        width: tip-text.preferred-width + 16px;
+        height: 24px;
+        x: (root.width - self.width) / 2;
+        y: -self.height - 6px;
+        border-radius: 6px;
+        background: #0b0b0e;
+        border-width: 1px;
+        border-color: #52525b;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: #00000088;
+        tip-text := Text {
+            text: root.tooltip;
+            color: #f4f4f5;
+            font-size: 11px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
         }
     }
 }

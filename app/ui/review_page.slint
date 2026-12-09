@@ -28,6 +28,11 @@ export component ReviewPage inherits HorizontalLayout {
     in-out property <int> review-last-move-to;
     in-out property <[bool]> review-legal-targets;
     in-out property <string> review-played-arrow;
+    // Explains the better-move arrow ("Better was Nf3 (you played Nxe5)").
+    in-out property <string> review-arrow-caption;
+    in-out property <bool> autoplaying: false;
+    changed selected-game-moves => { root.autoplaying = false; }
+    changed retry-mistake-active => { root.autoplaying = false; }
     in-out property <bool> review-promotion-open;
     in-out property <int> review-selected-square;
     in-out property <string> review-status;
@@ -92,6 +97,9 @@ export component ReviewPage inherits HorizontalLayout {
     callback review-exit-retry();
     callback review-next-mistake();
     callback review-next-key-move();
+    callback review-prev-key-move();
+    // Step one move forward; returns false when play should stop (key move or end).
+    callback review-autoplay-step() -> bool;
     callback review-start-retry-mistakes();
     callback review-start-retry-opponent();
     callback review-retry-try-again();
@@ -264,20 +272,19 @@ export component ReviewPage inherits HorizontalLayout {
                                         vertical-alignment: center;
                                     }
 
-                                    if (game.reviewed) : VerticalLayout {
+                                    if (game.reviewed || game.analysed) : VerticalLayout {
                                         alignment: center;
                                         Rectangle {
                                             height: 15px;
                                             width: rev-tag-lbl.preferred-width + 8px;
                                             border-radius: 4px;
-                                            background: #10b98124;
+                                            background: game.reviewed ? #10b98124 : #64748b24;
                                             border-width: 1px;
-                                            border-color: #10b98188;
+                                            border-color: game.reviewed ? #10b98188 : #64748b88;
                                             rev-tag-lbl := Text {
-                                                text: game.accuracy-text != ""
-                                                    ? "Reviewed · " + game.accuracy-text
-                                                    : "Reviewed";
-                                                color: #6ee7b7;
+                                                text: (game.reviewed ? "Reviewed" : "Analysed")
+                                                    + (game.accuracy-text != "" ? " · " + game.accuracy-text : "");
+                                                color: game.reviewed ? #6ee7b7 : #cbd5e1;
                                                 font-size: 9px;
                                                 font-weight: 800;
                                                 horizontal-alignment: center;
@@ -680,6 +687,26 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
 
+            if (root.show-review-arrows && root.review-arrow-caption != "") : HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Rectangle {
+                    width: 10px;
+                    height: 10px;
+                    y: 3px;
+                    border-radius: 2px;
+                    background: #22c55e;
+                }
+                Text {
+                    text: root.review-arrow-caption;
+                    color: #86efac;
+                    font-size: 11px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                    horizontal-stretch: 1;
+                }
+            }
+
             // Continuous Chess.com-Style Evaluation Area & Line Graph (full-width, key-move icons + hover tooltip)
             if (root.selected-game-eval-area != "") : graph-wrap := Rectangle {
                 height: 54px;
@@ -847,62 +874,118 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
 
-            // Compact SVG Icon Transport & Action Bar (single tidy row, compact Key Move button)
+            Timer {
+                interval: 900ms;
+                running: root.autoplaying;
+                triggered => {
+                    if (!root.review-autoplay-step()) {
+                        root.autoplaying = false;
+                    }
+                }
+            }
+
+            // Transport bar: |<  <  <<  play  >>  >  >|  (icon-only; hover shows what each does).
+            // "<<" / ">>" jump between key moves; play steps through the game and stops
+            // on the next key move.
             HorizontalLayout {
-                spacing: 5px;
+                spacing: 4px;
                 alignment: start;
 
                 ActionButton {
                     icon: @image-url("icons/first.svg");
+                    icon-size: 20px;
+                    tooltip: "Start of game";
                     variant: "ghost";
-                    button-height: 30px;
+                    button-height: 36px;
                     enabled: root.selected-move-index >= 0;
                     clicked => {
+                        root.autoplaying = false;
                         root.focus-requested();
                         root.select-game-move(-1);
                     }
                 }
                 ActionButton {
                     icon: @image-url("icons/prev.svg");
+                    icon-size: 20px;
+                    tooltip: "Previous move";
                     variant: "ghost";
-                    button-height: 30px;
+                    button-height: 36px;
                     enabled: root.selected-move-index >= 0;
                     clicked => {
+                        root.autoplaying = false;
                         root.focus-requested();
                         root.select-game-move(root.selected-move-index - 1);
                     }
                 }
                 ActionButton {
-                    icon: @image-url("icons/next.svg");
+                    icon: @image-url("icons/key_prev.svg");
+                    icon-size: 20px;
+                    tooltip: "Previous key move";
                     variant: "ghost";
-                    button-height: 30px;
+                    button-height: 36px;
+                    enabled: root.selected-game-moves.length > 0;
+                    clicked => {
+                        root.autoplaying = false;
+                        root.focus-requested();
+                        root.review-prev-key-move();
+                    }
+                }
+                ActionButton {
+                    icon: root.autoplaying ? @image-url("icons/pause.svg") : @image-url("icons/play.svg");
+                    icon-size: 20px;
+                    tooltip: root.autoplaying ? "Pause" : "Play to the next key move";
+                    variant: root.autoplaying ? "warning" : "secondary";
+                    button-height: 36px;
+                    enabled: root.selected-game-moves.length > 0 && !root.retry-mistake-active;
+                    clicked => {
+                        root.focus-requested();
+                        if (root.autoplaying) {
+                            root.autoplaying = false;
+                        } else {
+                            if (root.selected-move-index + 1 >= root.selected-game-moves.length) {
+                                root.select-game-move(-1);
+                            }
+                            root.autoplaying = true;
+                        }
+                    }
+                }
+                ActionButton {
+                    icon: @image-url("icons/key_next.svg");
+                    icon-size: 20px;
+                    tooltip: "Next key move";
+                    variant: "ghost";
+                    button-height: 36px;
+                    enabled: root.selected-game-moves.length > 0;
+                    clicked => {
+                        root.autoplaying = false;
+                        root.focus-requested();
+                        root.review-next-key-move();
+                    }
+                }
+                ActionButton {
+                    icon: @image-url("icons/next.svg");
+                    icon-size: 20px;
+                    tooltip: "Next move";
+                    variant: "ghost";
+                    button-height: 36px;
                     enabled: root.selected-move-index + 1 < root.selected-game-moves.length;
                     clicked => {
+                        root.autoplaying = false;
                         root.focus-requested();
                         root.select-game-move(root.selected-move-index + 1);
                     }
                 }
                 ActionButton {
                     icon: @image-url("icons/last.svg");
+                    icon-size: 20px;
+                    tooltip: "End of game";
                     variant: "ghost";
-                    button-height: 30px;
+                    button-height: 36px;
                     enabled: root.selected-game-moves.length > 0 && root.selected-move-index + 1 < root.selected-game-moves.length;
                     clicked => {
+                        root.autoplaying = false;
                         root.focus-requested();
                         root.select-game-move(root.selected-game-moves.length - 1);
-                    }
-                }
-
-                // Compact Key Move fast-forward button (no longer stretching across the whole bar!)
-                ActionButton {
-                    icon: @image-url("icons/key_move.svg");
-                    label: "Key";
-                    variant: "warning";
-                    button-height: 30px;
-                    enabled: root.selected-game-moves.length > 0;
-                    clicked => {
-                        root.focus-requested();
-                        root.review-next-key-move();
                     }
                 }
 
@@ -910,8 +993,10 @@ export component ReviewPage inherits HorizontalLayout {
 
                 ActionButton {
                     icon: @image-url("icons/flip.svg");
+                    icon-size: 20px;
+                    tooltip: "Flip board";
                     variant: "ghost";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => {
                         root.focus-requested();
                         root.review-toggle-flip();
@@ -919,8 +1004,10 @@ export component ReviewPage inherits HorizontalLayout {
                 }
                 ActionButton {
                     icon: @image-url("icons/arrows.svg");
+                    icon-size: 20px;
+                    tooltip: root.show-review-arrows ? "Hide better-move arrow" : "Show better-move arrow";
                     variant: root.show-review-arrows ? "warning" : "ghost";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => {
                         root.focus-requested();
                         root.toggle-show-review-arrows();
@@ -928,20 +1015,24 @@ export component ReviewPage inherits HorizontalLayout {
                 }
                 if (!root.retry-mistake-active) : ActionButton {
                     icon: @image-url("icons/retry.svg");
-                    label: "Retry";
+                    icon-size: 20px;
+                    tooltip: "Retry your mistakes";
                     variant: "secondary";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => {
+                        root.autoplaying = false;
                         root.focus-requested();
                         root.review-start-retry-mistakes();
                     }
                 }
                 if (!root.retry-mistake-active) : ActionButton {
-                    icon: @image-url("icons/retry.svg");
-                    label: "Fix Opp";
+                    icon: @image-url("icons/retry_opp.svg");
+                    icon-size: 20px;
+                    tooltip: "Find the punishment for your opponent's mistakes";
                     variant: "secondary";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => {
+                        root.autoplaying = false;
                         root.focus-requested();
                         root.review-start-retry-opponent();
                     }
@@ -949,8 +1040,9 @@ export component ReviewPage inherits HorizontalLayout {
                 if (root.retry-mistake-active && root.retry-mistake-wrong-attempt) : ActionButton {
                     icon: @image-url("icons/retry.svg");
                     label: "Try Again";
+                    tooltip: "Try this position again";
                     variant: "warning";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => {
                         root.focus-requested();
                         root.review-retry-try-again();
@@ -959,8 +1051,9 @@ export component ReviewPage inherits HorizontalLayout {
                 if (root.retry-mistake-active && root.hints-enabled) : ActionButton {
                     icon: @image-url("icons/hint.svg");
                     label: "Hint";
+                    tooltip: "Show a hint";
                     variant: root.retry-mistake-wrong-attempt ? "secondary" : "warning";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => {
                         root.focus-requested();
                         root.review-request-hint();
@@ -969,15 +1062,17 @@ export component ReviewPage inherits HorizontalLayout {
                 if (root.retry-mistake-active) : ActionButton {
                     icon: @image-url("icons/next.svg");
                     label: "Next";
+                    tooltip: "Next mistake";
                     variant: "primary";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => { root.review-next-mistake(); }
                 }
                 if (root.retry-mistake-active) : ActionButton {
                     icon: @image-url("icons/close.svg");
                     label: "Exit";
+                    tooltip: "Leave retry mode";
                     variant: "secondary";
-                    button-height: 30px;
+                    button-height: 36px;
                     clicked => { root.review-exit-retry(); }
                 }
             }
@@ -1385,7 +1480,7 @@ export component ReviewPage inherits HorizontalLayout {
                                 border-color: #eab30866;
 
                                 Text {
-                                    text: "Elo: " + root.review-white-elo;
+                                    text: "Est. Elo " + root.review-white-elo;
                                     color: #fde047;
                                     font-size: 10px;
                                     font-weight: 800;
@@ -1451,7 +1546,7 @@ export component ReviewPage inherits HorizontalLayout {
                                 border-color: #475569;
 
                                 Text {
-                                    text: "Elo: " + root.review-black-elo;
+                                    text: "Est. Elo " + root.review-black-elo;
                                     color: #e2e8f0;
                                     font-size: 10px;
                                     font-weight: 800;

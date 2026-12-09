@@ -194,6 +194,9 @@ pub fn accuracy_trend(games: &[GameRow], today: &str, range: Range) -> AccuracyT
     rows.sort_by_key(|(d, _)| *d);
     let mut sums = [0.0f64; 4];
     let mut counts = [0u32; 4];
+    // One chart point per day (that day's mean): several games on one day would
+    // otherwise stack at one x and draw a vertical zig-zag.
+    let mut per_day: [BTreeMap<i64, (f64, u32)>; 4] = Default::default();
     for (day, g) in rows {
         out.games += 1;
         match g.outcome {
@@ -207,11 +210,19 @@ pub fn accuracy_trend(games: &[GameRow], today: &str, range: Range) -> AccuracyT
         }
         for (i, acc) in g.accuracy.iter().enumerate() {
             if let Some(v) = acc {
-                out.series[i].push((day as f64, *v));
+                let e = per_day[i].entry(day).or_insert((0.0, 0));
+                e.0 += v;
+                e.1 += 1;
                 sums[i] += v;
                 counts[i] += 1;
             }
         }
+    }
+    for (i, days) in per_day.iter().enumerate() {
+        out.series[i] = days
+            .iter()
+            .map(|(d, (sum, n))| (*d as f64, sum / f64::from(*n)))
+            .collect();
     }
     for i in 0..4 {
         out.average[i] = (counts[i] > 0).then(|| sums[i] / f64::from(counts[i]));
@@ -748,6 +759,12 @@ mod tests {
         assert_eq!(t.average[3], None);
         assert_eq!(t.series[0].len(), 2);
         assert_eq!(accuracy_trend(&games, TODAY, Range::All).games, 4);
+        // Two games on one day become one point at their mean.
+        let mut same_day = games.clone();
+        same_day[1].date = "2026-12-01".into();
+        let t = accuracy_trend(&same_day, TODAY, Range::Weeks4);
+        assert_eq!(t.series[0].len(), 1);
+        assert_eq!(t.series[0][0].1, 70.0);
     }
 
     #[test]

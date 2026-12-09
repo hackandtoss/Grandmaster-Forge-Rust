@@ -37,7 +37,7 @@ fn gather_inputs(db: &SqliteStore, today: &str, minutes: u32, motif: Option<&str
         .collect();
     let endgame = plan::pick_endgame_drill(&drills, &db.endgame_last_passed().unwrap_or_default());
     let review_game = db
-        .latest_unanalysed_game()
+        .latest_unreviewed_game()
         .ok()
         .flatten()
         .map(|(id, w, b, date)| {
@@ -103,7 +103,7 @@ pub(crate) fn evaluate(
     for r in &rows {
         let step_act = if r.step == plan::STEP_GAME {
             Activity {
-                game_reviewed: activity.game_reviewed || db.game_is_analysed(&r.target),
+                game_reviewed: db.game_is_user_reviewed(&r.target),
                 ..activity
             }
         } else {
@@ -323,8 +323,12 @@ mod tests {
         }
         db.insert_training_event(&event("endgame_drill", "Passed", n))
             .unwrap();
+        // Engine analysis alone does not finish the game step; opening it in review does.
         db.insert_training_event(&event("mistake_tree", "worst drop", n + 1))
             .unwrap();
+        let v = evaluate(&mut db, today, "2026-12-08T10:30:00Z", None).unwrap();
+        assert!(!v.all_done);
+        db.mark_game_user_reviewed("g1").unwrap();
         let v = evaluate(&mut db, today, "2026-12-08T11:00:00Z", None).unwrap();
         assert!(v.all_done, "{v:?}");
         assert!(v.summary.starts_with("Plan complete in about"));

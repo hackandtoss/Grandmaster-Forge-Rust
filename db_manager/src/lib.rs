@@ -443,6 +443,9 @@ pub struct TrainingEventRecord {
     pub created_at: String,
 }
 
+/// `(ply, fen_before, eval_cp_after_white_pov, centipawn_loss)`.
+pub type GameEvalRow = (u32, String, Option<i32>, Option<i32>);
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GameRecord {
     pub id: String,
@@ -845,16 +848,64 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Games the user has not opened in Game Review yet. Engine analysis alone
+    /// (batch analysis, puzzles from games) does not count as a review.
     pub fn get_unreviewed_games_count(&self) -> Result<u32, String> {
         let count: u32 = self
             .conn
             .query_row(
-                "SELECT COUNT(DISTINCT game_id) FROM positions WHERE centipawn_loss IS NULL",
+                "SELECT COUNT(*) FROM games WHERE user_reviewed_at IS NULL",
                 [],
                 |row| row.get(0),
             )
             .map_err(|e| e.to_string())?;
         Ok(count)
+    }
+
+    /// Record that the user opened this game in Game Review (first time only).
+    pub fn mark_game_user_reviewed(&self, game_id: &str) -> Result<(), String> {
+        self.conn
+            .execute(
+                "UPDATE games SET user_reviewed_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
+                 WHERE id = ?1 AND user_reviewed_at IS NULL",
+                [game_id],
+            )
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// Ids of games the user has opened in Game Review.
+    pub fn user_reviewed_game_ids(&self) -> Result<std::collections::HashSet<String>, String> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id FROM games WHERE user_reviewed_at IS NOT NULL")
+            .map_err(|e| e.to_string())?;
+        let ids = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(ids)
+    }
+
+    /// `(ply, fen_before, eval_cp_after_white_pov, centipawn_loss)` for every stored
+    /// position of a game, in ply order.
+    pub fn game_eval_rows(&self, game_id: &str) -> Result<Vec<GameEvalRow>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT ply, fen, eval_cp, centipawn_loss FROM positions
+                 WHERE game_id = ?1 ORDER BY ply",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([game_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+            })
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
+        Ok(rows)
     }
 
     /// Returns a map of `game_id -> accuracy_overall` for every game that has
@@ -1849,6 +1900,7 @@ impl SqliteStore {
             "ALTER TABLE games ADD COLUMN accuracy_opening REAL",
             "ALTER TABLE games ADD COLUMN accuracy_middlegame REAL",
             "ALTER TABLE games ADD COLUMN accuracy_endgame REAL",
+            "ALTER TABLE games ADD COLUMN user_reviewed_at TEXT",
             "ALTER TABLE positions ADD COLUMN best_move TEXT",
             "ALTER TABLE positions ADD COLUMN tactical_theme TEXT",
             "ALTER TABLE positions ADD COLUMN tactical_note TEXT",

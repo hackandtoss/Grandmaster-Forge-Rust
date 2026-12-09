@@ -513,7 +513,11 @@ pub fn make_refresh_data(
             st.top_weakness_motif = wr.top_tactical_motif.as_ref().map(|(m, _)| m.clone());
 
             let games = st.db.get_games().unwrap_or_default();
-            let reviewed_map = st.db.get_reviewed_games_map().unwrap_or_default();
+            // (engine-analysed games -> accuracy, games the user opened in Game Review)
+            let reviewed_map = (
+                st.db.get_reviewed_games_map().unwrap_or_default(),
+                st.db.user_reviewed_game_ids().unwrap_or_default(),
+            );
             let courses = st.db.get_courses().unwrap_or_default();
             let progress_map = st.db.all_courses_progress(&today).unwrap_or_default();
             let learning_summaries = st.db.course_learning_summaries().unwrap_or_default();
@@ -671,9 +675,10 @@ pub fn make_refresh_data(
                     &date_fmt,
                     &time_fmt,
                 );
-                let reviewed_entry = reviewed_map.get(&g.id);
-                let reviewed = reviewed_entry.is_some();
-                let accuracy_text = reviewed_entry
+                let analysed_entry = reviewed_map.0.get(&g.id);
+                let analysed = analysed_entry.is_some();
+                let reviewed = reviewed_map.1.contains(&g.id);
+                let accuracy_text = analysed_entry
                     .and_then(|opt| *opt)
                     .map(|acc| format!("{:.0}%", acc))
                     .unwrap_or_default();
@@ -689,6 +694,7 @@ pub fn make_refresh_data(
                     avatar_id: slint::SharedString::from(avatar_id),
                     outcome_kind: slint::SharedString::from(outcome_kind),
                     reviewed,
+                    analysed,
                     accuracy_text: slint::SharedString::from(accuracy_text),
                 }
             })

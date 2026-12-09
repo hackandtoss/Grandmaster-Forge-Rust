@@ -49,6 +49,7 @@ pub(crate) fn update_review_arrows(app: &AppWindow) {
     if app.get_retry_mistake_active() || idx < 0 {
         app.set_review_best_arrow(slint::SharedString::default());
         app.set_review_played_arrow(slint::SharedString::default());
+        app.set_review_arrow_caption(slint::SharedString::default());
         return;
     }
     let idx_u = idx as usize;
@@ -75,7 +76,13 @@ pub(crate) fn update_review_arrows(app: &AppWindow) {
             .ok()
     });
 
-    let best_cmd = if !best_uci.is_empty() {
+    // One green arrow, only when the engine preferred a different move. The board shows
+    // the position after the move, and the last-move highlight already shows what was
+    // played, so no arrow is drawn for the played move.
+    let better_exists = !best_uci.is_empty()
+        && best_uci.as_str() != played_uci.as_str()
+        && !matches!(class.as_str(), "Book" | "Best" | "Brilliant" | "Great");
+    let best_cmd = if better_exists {
         match &before_chess {
             Some(pos) => board_ui::piece_shaped_arrow_svg(pos, &best_uci, flipped),
             None => board_ui::uci_to_indices(&best_uci)
@@ -85,25 +92,201 @@ pub(crate) fn update_review_arrows(app: &AppWindow) {
     } else {
         String::new()
     };
-
-    let played_cmd =
-        if matches!(class.as_str(), "Miss" | "Mistake" | "Blunder") && !played_uci.is_empty() {
-            match &before_chess {
-                Some(pos) => board_ui::piece_shaped_arrow_svg(pos, &played_uci, flipped),
-                None => board_ui::uci_to_indices(&played_uci)
-                    .map(|(f, t)| board_ui::smart_arrow_svg(f, t, flipped))
-                    .unwrap_or_default(),
-            }
-        } else {
-            String::new()
-        };
-
+    let caption = if better_exists {
+        let best_san = app
+            .get_selected_game_best_moves()
+            .row_data(idx_u)
+            .unwrap_or_default();
+        let played_san = app
+            .get_selected_game_moves()
+            .row_data(idx_u)
+            .unwrap_or_default();
+        arrow_caption(best_san.as_str(), played_san.as_str(), class.as_str())
+    } else {
+        String::new()
+    };
+    let played_cmd = String::new();
+    app.set_review_arrow_caption(slint::SharedString::from(caption));
     app.set_review_best_arrow(slint::SharedString::from(best_cmd));
     app.set_review_played_arrow(slint::SharedString::from(played_cmd));
 }
 
-pub(crate) fn estimated_elo(accuracy: f32) -> i32 {
-    forge_core::accuracy::estimated_elo_from_accuracy(accuracy)
+fn jump_to_key_move(app: &AppWindow, forward: bool) {
+    let classes: Vec<String> = app
+        .get_selected_game_classes()
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    if classes.is_empty() {
+        return;
+    }
+    match key_move_target(&classes, app.get_selected_move_index(), forward, true) {
+        Some(idx) => app.invoke_select_game_move(idx as i32),
+        None => app.set_review_status(slint::SharedString::from(
+            "No key moves (Brilliant, Great, Miss, Mistake or Blunder) in this game.",
+        )),
+    }
+}
+
+/// Text under the board for the better-move arrow.
+pub(crate) fn arrow_caption(best_san: &str, played_san: &str, class: &str) -> String {
+    let (best, played, class) = (best_san.trim(), played_san.trim(), class.trim());
+    if best.is_empty() {
+        return String::new();
+    }
+    let mut text = if played.is_empty() {
+        format!("Green arrow: {best} was better")
+    } else {
+        format!("Green arrow: {best} was better than {played}")
+    };
+    if !class.is_empty() {
+        text.push_str(&format!(" ({class})"));
+    }
+    text
+}
+
+/// Classes that count as key moves for navigation and play.
+pub(crate) fn is_key_move(class: &str) -> bool {
+    matches!(
+        class,
+        "Brilliant" | "Great" | "Miss" | "Mistake" | "Blunder"
+    )
+}
+
+/// Index of the next (or previous) key move from `current` (-1 = start position).
+/// With `wrap`, the search continues from the other end of the game.
+pub(crate) fn key_move_target(
+    classes: &[String],
+    current: i32,
+    forward: bool,
+    wrap: bool,
+) -> Option<usize> {
+    let n = classes.len();
+    let key = |i: &usize| is_key_move(classes[*i].as_str());
+    if forward {
+        let start = (current + 1).max(0) as usize;
+        (start..n)
+            .find(key)
+            .or_else(|| wrap.then(|| (0..start.min(n)).find(key)).flatten())
+    } else {
+        let end = (current.max(0) as usize).min(n);
+        (0..end)
+            .rev()
+            .find(key)
+            .or_else(|| wrap.then(|| (end..n).rev().find(key)).flatten())
+    }
+}
+
+/// One play step: the move to show next and whether play should continue after it.
+/// Play stops on a key move or at the last move. `None` when already at the end.
+pub(crate) fn autoplay_step(classes: &[String], current: i32) -> Option<(usize, bool)> {
+    let next = (current + 1).max(0) as usize;
+    if next >= classes.len() {
+        return None;
+    }
+    let keep_going = !is_key_move(classes[next].as_str()) && next + 1 < classes.len();
+    Some((next, keep_going))
+}
+
+/// Settings key/value marking that stored game accuracies use the current formula.
+pub(crate) const ACCURACY_FORMULA_KEY: &str = "accuracy_formula";
+pub(crate) const ACCURACY_FORMULA: &str = "lichess-v2";
+
+/// Recompute every analysed game's stored accuracy (user's side, per phase) from its
+/// stored positions with the current formula. Returns how many games were updated.
+pub(crate) fn recompute_stored_accuracies(
+    db: &mut SqliteStore,
+    lichess_u: &str,
+    chesscom_u: &str,
+) -> usize {
+    let games = db.get_games().unwrap_or_default();
+    let mut updated = 0;
+    for g in games {
+        let rows = db.game_eval_rows(&g.id).unwrap_or_default();
+        let moves = forge_core::accuracy::eval_moves_from_stored(rows.iter().map(
+            |(ply, fen, eval, loss)| (*ply, side_to_move_label(fen) == "White", *eval, *loss),
+        ));
+        if moves.is_empty() {
+            continue;
+        }
+        let side = crate::dashboard_ctrl::resolve_game_user_side(
+            &g.white, &g.black, lichess_u, chesscom_u,
+        );
+        let acc =
+            forge_core::accuracy::side_game_accuracy(&moves, side.as_deref() != Some("Black"));
+        if db
+            .update_game_accuracy(&g.id, acc.overall, acc.opening, acc.middlegame, acc.endgame)
+            .is_ok()
+        {
+            updated += 1;
+        }
+    }
+    updated
+}
+
+/// "~1550", "~1550?" (few contested moves) or why there is no estimate.
+fn performance_text(
+    est: Option<forge_core::accuracy::PerformanceEstimate>,
+    unanalysed: bool,
+) -> String {
+    match est {
+        Some(e) if e.low_confidence() => format!("~{}?", e.elo),
+        Some(e) => format!("~{}", e.elo),
+        None if unanalysed => "—".to_string(),
+        // Fewer than five moves were played while the game was still open.
+        None => "n/a (decided early)".to_string(),
+    }
+}
+
+/// The user's typical rating: median of their Elo tags in the 30 newest synced
+/// Lichess / Chess.com games.
+fn typical_user_rating(app: &AppWindow, games: &[db_manager::GameRecord]) -> Option<i32> {
+    let mut synced: Vec<&db_manager::GameRecord> = games
+        .iter()
+        .filter(|g| matches!(g.source.as_str(), "lichess" | "chesscom"))
+        .collect();
+    synced.sort_by(|a, b| b.played_at.cmp(&a.played_at));
+    let ratings = synced
+        .into_iter()
+        .take(30)
+        .filter_map(|g| {
+            let side = resolve_user_side(app, &g.white, &g.black)?;
+            let tag = if side == "White" {
+                "WhiteElo"
+            } else {
+                "BlackElo"
+            };
+            pgn_elo(&pgn_processor::parse_pgn(&g.pgn).headers, tag)
+        })
+        .collect();
+    forge_core::accuracy::median_rating(ratings)
+}
+
+fn pgn_elo(headers: &std::collections::HashMap<String, String>, tag: &str) -> Option<i32> {
+    headers
+        .get(tag)
+        .and_then(|v| v.trim().parse::<i32>().ok())
+        .filter(|r| (100..=3500).contains(r))
+}
+
+/// Known ratings for (White, Black) used to steady the per-game estimate: the game's
+/// own Elo tags (a bot's set rating, a synced opponent's rating), else the user's
+/// typical rating for the user's side.
+fn rating_priors(
+    app: &AppWindow,
+    game: &db_manager::GameRecord,
+    user_rating: Option<i32>,
+) -> (Option<i32>, Option<i32>) {
+    let headers = pgn_processor::parse_pgn(&game.pgn).headers;
+    let user_side = resolve_user_side(app, &game.white, &game.black);
+    let side = |tag: &str, name: &str| {
+        pgn_elo(&headers, tag).or(if user_side.as_deref() == Some(name) {
+            user_rating
+        } else {
+            None
+        })
+    };
+    (side("WhiteElo", "White"), side("BlackElo", "Black"))
 }
 
 /// Rewrites second-person coaching phrases ("You played...", "Your move...", "your advantage")
@@ -194,8 +377,8 @@ fn move_actor_for_ply(app: &AppWindow, idx: usize) -> (bool, String) {
 
 pub(crate) fn accuracy_summary_text(accuracy: Option<f32>) -> String {
     match accuracy {
-        Some(value) => format!("Accuracy {:.0}% | Est. Elo {}", value, estimated_elo(value)),
-        None => "Accuracy pending | Est. Elo pending".to_string(),
+        Some(value) => format!("Accuracy {value:.0}%"),
+        None => "Accuracy pending".to_string(),
     }
 }
 
@@ -337,7 +520,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let (game, positions) = {
+            let (game, positions, (white_prior, black_prior)) = {
                 let mut st = lock_state(&state);
                 st.review_retry_pending_promo = None;
                 st.review_retry_best_uci.clear();
@@ -345,7 +528,17 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.review_retry_solved = false;
                 let game = st.db.get_game_by_id(&game_id).ok().flatten();
                 let positions = st.db.get_positions_for_game(&game_id).unwrap_or_default();
-                (game, positions)
+                if game.is_some() {
+                    let _ = st.db.mark_game_user_reviewed(&game_id);
+                }
+                let priors = game
+                    .as_ref()
+                    .map(|g| {
+                        let all = st.db.get_games().unwrap_or_default();
+                        rating_priors(&app, g, typical_user_rating(&app, &all))
+                    })
+                    .unwrap_or((None, None));
+                (game, positions, priors)
             };
             let mut moves = Vec::new();
             let mut move_labels = Vec::new();
@@ -403,27 +596,19 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 ));
             }
 
-            let mut eval_pairs_white_pov: Vec<Option<(i32, i32)>> =
-                Vec::with_capacity(positions.len());
-            let mut white_side_flags: Vec<bool> = Vec::with_capacity(positions.len());
+            let eval_moves =
+                forge_core::accuracy::eval_moves_from_stored(positions.iter().map(|pos| {
+                    (
+                        pos.ply,
+                        side_to_move_label(&pos.fen) == "White",
+                        pos.eval_cp,
+                        pos.centipawn_loss,
+                    )
+                }));
             let mut move_pairs: Vec<MovePairEntry> = Vec::new();
 
             for (i, pos) in positions.iter().enumerate() {
                 let is_white_move = side_to_move_label(&pos.fen) == "White";
-                white_side_flags.push(is_white_move);
-                let pair = match (pos.eval_cp, pos.centipawn_loss) {
-                    (Some(played_white), Some(loss)) => {
-                        let loss = loss.max(0);
-                        let best_white = if is_white_move {
-                            played_white.saturating_add(loss)
-                        } else {
-                            played_white.saturating_sub(loss)
-                        };
-                        Some((best_white, played_white))
-                    }
-                    _ => None,
-                };
-                eval_pairs_white_pov.push(pair);
 
                 let move_num = pos
                     .fen
@@ -459,10 +644,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 }
             }
 
-            let (w_acc, w_elo, b_acc, b_elo) = forge_core::accuracy::compute_side_accuracy_and_elo(
-                &eval_pairs_white_pov,
-                &white_side_flags,
-            );
+            let w_acc = forge_core::accuracy::side_game_accuracy(&eval_moves, true).overall;
+            let b_acc = forge_core::accuracy::side_game_accuracy(&eval_moves, false).overall;
+            let w_elo = forge_core::accuracy::estimate_performance(&eval_moves, true, white_prior);
+            let b_elo = forge_core::accuracy::estimate_performance(&eval_moves, false, black_prior);
             let white_name = game
                 .as_ref()
                 .map(|g| g.white.clone())
@@ -477,22 +662,20 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .map(|a| format!("{a:.1}%"))
                     .unwrap_or_else(|| "—".to_string()),
             ));
-            app.set_review_white_elo(slint::SharedString::from(
-                w_elo
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| "—".to_string()),
-            ));
+            app.set_review_white_elo(slint::SharedString::from(performance_text(
+                w_elo,
+                eval_moves.is_empty(),
+            )));
             app.set_review_black_name(slint::SharedString::from(black_name));
             app.set_review_black_accuracy(slint::SharedString::from(
                 b_acc
                     .map(|a| format!("{a:.1}%"))
                     .unwrap_or_else(|| "—".to_string()),
             ));
-            app.set_review_black_elo(slint::SharedString::from(
-                b_elo
-                    .map(|e| e.to_string())
-                    .unwrap_or_else(|| "—".to_string()),
-            ));
+            app.set_review_black_elo(slint::SharedString::from(performance_text(
+                b_elo,
+                eval_moves.is_empty(),
+            )));
             app.set_selected_game_move_pairs(slint::ModelRc::from(Rc::new(slint::VecModel::from(
                 move_pairs,
             ))));
@@ -986,34 +1169,35 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
-            let classes = app.get_selected_game_classes();
-            let total = classes.row_count();
-            if total == 0 {
+            jump_to_key_move(&app, true);
+        });
+    }
+    {
+        let app_weak = app_weak.clone();
+        app.on_review_prev_key_move(move || {
+            let Some(app) = app_weak.upgrade() else {
                 return;
-            }
-            let is_major = |c: &str| {
-                matches!(
-                    c,
-                    "Brilliant" | "Great" | "Miss" | "Mistake" | "Blunder"
-                )
             };
-            let start = if app.get_selected_move_index() < 0 {
-                0usize
-            } else {
-                (app.get_selected_move_index() as usize) + 1
+            jump_to_key_move(&app, false);
+        });
+    }
+    {
+        let app_weak = app_weak.clone();
+        app.on_review_autoplay_step(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return false;
             };
-            let found = (start..total)
-                .find(|&i| classes.row_data(i).is_some_and(|c| is_major(c.as_str())))
-                .or_else(|| {
-                    (0..start.min(total))
-                        .find(|&i| classes.row_data(i).is_some_and(|c| is_major(c.as_str())))
-                });
-            if let Some(target_idx) = found {
-                app.invoke_select_game_move(target_idx as i32);
-            } else {
-                app.set_review_status(slint::SharedString::from(
-                    "No major key moves (Brilliant, Great, Miss, Mistake, or Blunder) in this game.",
-                ));
+            let classes: Vec<String> = app
+                .get_selected_game_classes()
+                .iter()
+                .map(|c| c.to_string())
+                .collect();
+            match autoplay_step(&classes, app.get_selected_move_index()) {
+                Some((idx, keep_going)) => {
+                    app.invoke_select_game_move(idx as i32);
+                    keep_going
+                }
+                None => false,
             }
         });
     }
@@ -1594,7 +1778,8 @@ mod tests {
         );
 
         assert!(summary.contains("Accuracy 87%"));
-        assert!(summary.contains("Est. Elo 1900"));
+        // One accuracy number says little about strength; no Elo in the summary.
+        assert!(!summary.contains("Elo"));
         assert!(summary.contains("Book 1"));
         assert!(summary.contains("Blunder 1"));
         assert!(summary.contains("Mistake 1"));
@@ -1629,15 +1814,41 @@ mod tests {
     }
 
     #[test]
+    fn key_move_navigation_and_play_steps() {
+        let c = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let classes = c(&["Book", "Best", "Mistake", "Good", "Blunder", "Best"]);
+        // forward from the start, from a key move, and wrapping past the last one
+        assert_eq!(key_move_target(&classes, -1, true, true), Some(2));
+        assert_eq!(key_move_target(&classes, 2, true, true), Some(4));
+        assert_eq!(key_move_target(&classes, 4, true, true), Some(2));
+        assert_eq!(key_move_target(&classes, 4, true, false), None);
+        // backward
+        assert_eq!(key_move_target(&classes, 4, false, true), Some(2));
+        assert_eq!(key_move_target(&classes, 2, false, false), None);
+        assert_eq!(key_move_target(&classes, 2, false, true), Some(4));
+        assert_eq!(key_move_target(&c(&["Best", "Good"]), -1, true, true), None);
+        // play: steps one move, stops on a key move or at the end
+        assert_eq!(autoplay_step(&classes, -1), Some((0, true)));
+        assert_eq!(autoplay_step(&classes, 1), Some((2, false)));
+        assert_eq!(autoplay_step(&classes, 2), Some((3, true)));
+        assert_eq!(autoplay_step(&classes, 4), Some((5, false)));
+        assert_eq!(autoplay_step(&classes, 5), None);
+    }
+
+    #[test]
+    fn arrow_caption_names_both_moves() {
+        assert_eq!(
+            arrow_caption("Nf3", "Nxe5", "Mistake"),
+            "Green arrow: Nf3 was better than Nxe5 (Mistake)"
+        );
+        assert_eq!(arrow_caption("Nf3", "", ""), "Green arrow: Nf3 was better");
+        assert_eq!(arrow_caption("", "Nxe5", "Blunder"), "");
+    }
+
+    #[test]
     fn accuracy_summary_text_matches_existing_format() {
-        assert_eq!(
-            accuracy_summary_text(Some(87.4)),
-            "Accuracy 87% | Est. Elo 1900"
-        );
-        assert_eq!(
-            accuracy_summary_text(None),
-            "Accuracy pending | Est. Elo pending"
-        );
+        assert_eq!(accuracy_summary_text(Some(87.4)), "Accuracy 87%");
+        assert_eq!(accuracy_summary_text(None), "Accuracy pending");
     }
 
     #[test]
