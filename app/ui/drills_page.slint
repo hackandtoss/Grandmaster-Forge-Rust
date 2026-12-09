@@ -1,0 +1,544 @@
+import { ScrollView } from "std-widgets.slint";
+import { ChessBoard } from "board.slint";
+import { ActionButton } from "widgets.slint";
+import { PieceAssets } from "piece_assets.slint";
+
+// Drills page: Puzzle Rush, Puzzle Streak, Coordinates and Visualization.
+// All state lives in DrillsBridge; app/src/drills_ctrl.rs drives it.
+
+export struct DrillRunRow {
+    mode: string,
+    title: string,
+    detail: string,
+}
+
+export struct DrillBestRow {
+    mode: string,
+    label: string,
+    value: string,
+}
+
+export struct DrillMissRow {
+    title: string,
+    detail: string,
+}
+
+export global DrillsBridge {
+    // ---- navigation / phase
+    in-out property <string> view: "home"; // home | play | summary
+    in-out property <string> mode: ""; // rush | streak | coords | recall | follow
+    in-out property <string> phase: "";
+
+    // ---- home: configuration chosen on the cards
+    in-out property <int> cfg-recall-secs: 5;
+    in-out property <string> cfg-source: "puzzle"; // puzzle | repertoire | start
+    in-out property <int> cfg-follow-moves: 3;
+    in-out property <string> cfg-orient: "white"; // white | black | random
+    in-out property <bool> cfg-name-mode: false;
+    in-out property <[DrillRunRow]> recent-runs: [];
+    in-out property <[DrillBestRow]> bests: [];
+    in-out property <string> home-note: "";
+
+    // ---- board
+    in-out property <[string]> pieces: [];
+    in-out property <int> selected-square: -1;
+    in-out property <int> last-from: -1;
+    in-out property <int> last-to: -1;
+    in-out property <int> hint-square: -1;
+    in-out property <string> arrow: "";
+    in-out property <[bool]> legal-targets: [];
+    in-out property <bool> flipped: false;
+    in-out property <bool> promotion-open: false;
+    in-out property <bool> promotion-white: true;
+    in-out property <bool> board-interactive: false;
+    in-out property <bool> show-coords: true;
+    in-out property <color> highlight: #fcd34d;
+
+    // ---- play HUD
+    in-out property <string> title: "";
+    in-out property <string> score-label: "SCORE";
+    in-out property <int> score: 0;
+    in-out property <bool> show-strikes: false;
+    in-out property <int> strikes: 0;
+    in-out property <bool> show-timer: false;
+    in-out property <string> time-text: "";
+    in-out property <float> time-frac: 1.0;
+    in-out property <bool> show-bar: false;
+    in-out property <string> best-text: "";
+    in-out property <string> prompt: "";
+    in-out property <bool> big-prompt: false;
+    in-out property <string> sub-text: "";
+    in-out property <string> status: "";
+    in-out property <string> status-kind: "";
+    in-out property <[string]> choices: [];
+    in-out property <bool> show-palette: false;
+    in-out property <bool> can-skip: false;
+    in-out property <string> action-label: "";
+
+    // ---- summary
+    in-out property <string> summary-title: "";
+    in-out property <string> summary-score: "";
+    in-out property <string> summary-detail: "";
+    in-out property <bool> new-best: false;
+    in-out property <[DrillMissRow]> misses: [];
+    in-out property <string> miss-detail: "";
+
+    callback page-opened();
+    callback start-rush(string);
+    callback start-streak();
+    callback start-coords();
+    callback start-recall();
+    callback start-follow();
+    callback board-clicked(int);
+    callback promotion-chosen(string);
+    callback choice-clicked(string);
+    callback piece-chosen(string);
+    callback action-pressed();
+    callback skip-pressed();
+    callback end-run();
+    callback go-home();
+    callback play-again();
+    callback view-miss(int);
+}
+
+component Chip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback clicked;
+    height: 28px;
+    horizontal-stretch: 0;
+    preferred-width: lbl.preferred-width + 24px;
+    min-width: lbl.preferred-width + 24px;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: root.selected ? #8b5cf6 : (area.has-hover ? #52525b : #3f3f46);
+    background: root.selected ? #6d28d9 : (area.has-hover ? #323238 : #27272a);
+    animate background { duration: 100ms; }
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+    lbl := Text {
+        text: root.label;
+        color: root.selected ? #ffffff : #d4d4d8;
+        font-size: 12px;
+        font-weight: root.selected ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component StatTile inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <color> accent: #e4e4e7;
+    horizontal-stretch: 1;
+    height: 56px;
+    border-radius: 10px;
+    background: #1a1a1e;
+    border-width: 1px;
+    border-color: #27272a;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 2px;
+        alignment: center;
+        Text { text: root.label; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; }
+        Text { text: root.value; color: root.accent; font-size: 22px; font-weight: 800; horizontal-alignment: center; }
+    }
+}
+
+component DrillCard inherits Rectangle {
+    in property <string> title;
+    in property <string> blurb;
+    in property <string> mode;
+    in property <string> mode2: "~";
+    horizontal-stretch: 1;
+    background: #1a1a1e;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: #27272a;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+        alignment: start;
+        Text { text: root.title; color: #ffffff; font-size: 17px; font-weight: 700; }
+        Text { text: root.blurb; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
+        @children
+        Rectangle { height: 1px; background: #27272a; }
+        Text { text: "PERSONAL BESTS"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+        VerticalLayout {
+            spacing: 2px;
+            for b in DrillsBridge.bests : HorizontalLayout {
+                height: (b.mode == root.mode || b.mode == root.mode2) ? 18px : 0px;
+                visible: b.mode == root.mode || b.mode == root.mode2;
+                Text { text: b.label; color: #d4d4d8; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: b.value; color: #fbbf24; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+            }
+        }
+        Text { text: "LAST 10 RUNS"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+        VerticalLayout {
+            spacing: 1px;
+            for r in DrillsBridge.recent-runs : HorizontalLayout {
+                height: (r.mode == root.mode || r.mode == root.mode2) ? 17px : 0px;
+                visible: r.mode == root.mode || r.mode == root.mode2;
+                spacing: 8px;
+                Text { text: r.title; color: #e4e4e7; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: r.detail; color: #71717a; font-size: 11px; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+component HomeView inherits ScrollView {
+    VerticalLayout {
+        padding: 18px;
+        spacing: 14px;
+        alignment: start;
+        Text { text: "Drills"; color: #ffffff; font-size: 22px; font-weight: 700; }
+        Text {
+            text: "Short, fast training games. Results here never change your puzzle rating or review schedule.";
+            color: #a1a1aa;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if (DrillsBridge.home-note != "") : Text { text: DrillsBridge.home-note; color: #fbbf24; font-size: 12px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 14px;
+            DrillCard {
+                mode: "rush";
+                title: "Puzzle Rush";
+                blurb: "Solve as many puzzles as you can. Starts about 600 below your puzzle rating and climbs. Three strikes end the run.";
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    ActionButton { has-icon: false; label: "3 minutes"; variant: "primary"; clicked => { DrillsBridge.start-rush("3min"); } }
+                    ActionButton { has-icon: false; label: "5 minutes"; variant: "primary"; clicked => { DrillsBridge.start-rush("5min"); } }
+                    ActionButton { has-icon: false; label: "Survival"; variant: "secondary"; clicked => { DrillsBridge.start-rush("survival"); } }
+                }
+            }
+            DrillCard {
+                mode: "streak";
+                title: "Puzzle Streak";
+                blurb: "No clock. Every solve makes the next puzzle harder. The run ends at your first mistake; you get one skip.";
+                HorizontalLayout {
+                    alignment: start;
+                    ActionButton { has-icon: false; label: "Start streak"; variant: "primary"; clicked => { DrillsBridge.start-streak(); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 14px;
+            DrillCard {
+                mode: "coords";
+                title: "Coordinates";
+                blurb: "A square name appears; click it as fast as you can. 30-second rounds, no board labels.";
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Chip { label: "White"; selected: DrillsBridge.cfg-orient == "white"; clicked => { DrillsBridge.cfg-orient = "white"; } }
+                    Chip { label: "Black"; selected: DrillsBridge.cfg-orient == "black"; clicked => { DrillsBridge.cfg-orient = "black"; } }
+                    Chip { label: "Random"; selected: DrillsBridge.cfg-orient == "random"; clicked => { DrillsBridge.cfg-orient = "random"; } }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Chip { label: "Find the square"; selected: !DrillsBridge.cfg-name-mode; clicked => { DrillsBridge.cfg-name-mode = false; } }
+                    Chip { label: "Name the square"; selected: DrillsBridge.cfg-name-mode; clicked => { DrillsBridge.cfg-name-mode = true; } }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    ActionButton { has-icon: false; label: "Start 30 s round"; variant: "primary"; clicked => { DrillsBridge.start-coords(); } }
+                }
+            }
+            DrillCard {
+                mode: "recall";
+                mode2: "follow";
+                title: "Visualization";
+                blurb: "Blindfold training. Recall: memorize a position, then answer five questions about it. Follow the moves: track pieces through moves shown only as text.";
+                Text { text: "POSITION SOURCE"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Chip { label: "Puzzle"; selected: DrillsBridge.cfg-source == "puzzle"; clicked => { DrillsBridge.cfg-source = "puzzle"; } }
+                    Chip { label: "Repertoire"; selected: DrillsBridge.cfg-source == "repertoire"; clicked => { DrillsBridge.cfg-source = "repertoire"; } }
+                    Chip { label: "Start position"; selected: DrillsBridge.cfg-source == "start"; clicked => { DrillsBridge.cfg-source = "start"; } }
+                }
+                Text { text: "RECALL: SECONDS TO MEMORIZE"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    Chip { label: "3 s"; selected: DrillsBridge.cfg-recall-secs == 3; clicked => { DrillsBridge.cfg-recall-secs = 3; } }
+                    Chip { label: "5 s"; selected: DrillsBridge.cfg-recall-secs == 5; clicked => { DrillsBridge.cfg-recall-secs = 5; } }
+                    Chip { label: "10 s"; selected: DrillsBridge.cfg-recall-secs == 10; clicked => { DrillsBridge.cfg-recall-secs = 10; } }
+                    ActionButton { has-icon: false; label: "Start Recall"; variant: "primary"; clicked => { DrillsBridge.start-recall(); } }
+                }
+                Text { text: "FOLLOW THE MOVES: NUMBER OF MOVES"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    for n in [2, 3, 4, 5, 6] : Chip {
+                        label: "" + n;
+                        selected: DrillsBridge.cfg-follow-moves == n;
+                        clicked => { DrillsBridge.cfg-follow-moves = n; }
+                    }
+                    ActionButton { has-icon: false; label: "Start Follow"; variant: "primary"; clicked => { DrillsBridge.start-follow(); } }
+                }
+            }
+        }
+    }
+}
+
+component PlayView inherits HorizontalLayout {
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> board-max-size: 480px;
+
+    padding: 14px;
+    spacing: 24px;
+
+    ChessBoard {
+        max-board-size: root.board-max-size;
+        pieces: DrillsBridge.pieces;
+        selected-square: DrillsBridge.selected-square;
+        last-move-from: DrillsBridge.last-from;
+        last-move-to: DrillsBridge.last-to;
+        hint-square: DrillsBridge.hint-square;
+        hint-arrow-commands: DrillsBridge.arrow;
+        legal-targets: DrillsBridge.legal-targets;
+        flipped: DrillsBridge.flipped;
+        show-promotion: DrillsBridge.promotion-open;
+        promotion-white: DrillsBridge.promotion-white;
+        highlight-color: DrillsBridge.highlight;
+        interactive: DrillsBridge.board-interactive;
+        show-coordinates: DrillsBridge.show-coords;
+        board-theme: root.board-theme;
+        piece-set: root.piece-set;
+        square-clicked(index) => { DrillsBridge.board-clicked(index); }
+        promotion-selected(piece) => { DrillsBridge.promotion-chosen(piece); }
+    }
+
+    ScrollView {
+        width: 360px;
+        VerticalLayout {
+            spacing: 12px;
+            alignment: start;
+
+            // ---------------- playing
+            if (DrillsBridge.view == "play") : VerticalLayout {
+                spacing: 12px;
+                alignment: start;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: DrillsBridge.title; color: #ffffff; font-size: 18px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    ActionButton { has-icon: false; label: "End run"; variant: "ghost"; clicked => { DrillsBridge.end-run(); } }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    StatTile { label: DrillsBridge.score-label; value: "" + DrillsBridge.score; accent: #ffffff; }
+                    if (DrillsBridge.show-strikes) : Rectangle {
+                        horizontal-stretch: 1;
+                        height: 56px;
+                        border-radius: 10px;
+                        background: #1a1a1e;
+                        border-width: 1px;
+                        border-color: #27272a;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 6px;
+                            alignment: center;
+                            Text { text: "STRIKES"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; horizontal-alignment: center; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: center;
+                                for i in 3 : Rectangle {
+                                    width: 18px;
+                                    height: 18px;
+                                    border-radius: 9px;
+                                    background: i < DrillsBridge.strikes ? #f43f5e : #3f3f46;
+                                    Text {
+                                        text: i < DrillsBridge.strikes ? "X" : "";
+                                        color: #ffffff;
+                                        font-size: 11px;
+                                        font-weight: 800;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (DrillsBridge.show-timer) : StatTile { label: "TIME"; value: DrillsBridge.time-text; accent: DrillsBridge.time-frac < 0.2 && DrillsBridge.show-bar ? #f87171 : #e4e4e7; }
+                    if (DrillsBridge.best-text != "") : StatTile { label: "BEST"; value: DrillsBridge.best-text; accent: #fbbf24; }
+                }
+                if (DrillsBridge.show-bar) : Rectangle {
+                    height: 6px;
+                    border-radius: 3px;
+                    background: #27272a;
+                    Rectangle {
+                        x: 0px;
+                        width: parent.width * max(0.0, min(1.0, DrillsBridge.time-frac));
+                        height: parent.height;
+                        border-radius: 3px;
+                        background: DrillsBridge.time-frac < 0.2 ? #f43f5e : #8b5cf6;
+                    }
+                }
+                if (DrillsBridge.sub-text != "") : Rectangle {
+                    border-radius: 8px;
+                    background: #1a1a1e;
+                    border-width: 1px;
+                    border-color: #27272a;
+                    VerticalLayout {
+                        padding: 10px;
+                        Text { text: DrillsBridge.sub-text; color: #fbbf24; font-size: 15px; font-weight: 600; wrap: word-wrap; }
+                    }
+                }
+                if (DrillsBridge.prompt != "") : Text {
+                    text: DrillsBridge.prompt;
+                    color: #ffffff;
+                    font-size: DrillsBridge.big-prompt ? 60px : 17px;
+                    font-weight: 800;
+                    horizontal-alignment: DrillsBridge.big-prompt ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+                    wrap: word-wrap;
+                }
+                if (DrillsBridge.status != "") : Text {
+                    text: DrillsBridge.status;
+                    color: DrillsBridge.status-kind == "good" ? #4ade80 : DrillsBridge.status-kind == "bad" ? #f87171 : #a1a1aa;
+                    font-size: 13px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if (DrillsBridge.choices.length > 0) : Rectangle {
+                    height: ceil(DrillsBridge.choices.length / 2) * 60px;
+                    for c[i] in DrillsBridge.choices : Rectangle {
+                        x: mod(i, 2) * (parent.width / 2);
+                        y: floor(i / 2) * 60px;
+                        width: parent.width / 2 - 4px;
+                        height: 54px;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        border-color: choice-area.has-hover ? #a78bfa : #3f3f46;
+                        background: choice-area.pressed ? #5b21b6 : choice-area.has-hover ? #323238 : #27272a;
+                        choice-area := TouchArea {
+                            mouse-cursor: MouseCursor.pointer;
+                            clicked => { DrillsBridge.choice-clicked(c); }
+                        }
+                        Text { text: c; color: #ffffff; font-size: 24px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                    }
+                }
+                if (DrillsBridge.show-palette) : VerticalLayout {
+                    spacing: 6px;
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for code in ["K", "Q", "R", "B", "N", "P"] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 50px;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: w-area.has-hover ? #a78bfa : #3f3f46;
+                            background: w-area.has-hover ? #323238 : #27272a;
+                            w-area := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { DrillsBridge.piece-chosen(code); } }
+                            Image {
+                                width: 40px;
+                                height: 40px;
+                                source: PieceAssets.piece-image(root.piece-set, code);
+                                image-fit: contain;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        for code in ["k", "q", "r", "b", "n", "p"] : Rectangle {
+                            horizontal-stretch: 1;
+                            height: 50px;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: b-area.has-hover ? #a78bfa : #3f3f46;
+                            background: b-area.has-hover ? #323238 : #27272a;
+                            b-area := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { DrillsBridge.piece-chosen(code); } }
+                            Image {
+                                width: 40px;
+                                height: 40px;
+                                source: PieceAssets.piece-image(root.piece-set, code);
+                                image-fit: contain;
+                            }
+                        }
+                    }
+                    ActionButton { has-icon: false; label: "Empty square"; variant: "secondary"; clicked => { DrillsBridge.piece-chosen("empty"); } }
+                }
+                if (DrillsBridge.action-label != "") : ActionButton {
+                    has-icon: false;
+                    label: DrillsBridge.action-label;
+                    variant: "primary";
+                    clicked => { DrillsBridge.action-pressed(); }
+                }
+                if (DrillsBridge.can-skip) : ActionButton {
+                    has-icon: false;
+                    label: "Skip this puzzle (one per run)";
+                    variant: "secondary";
+                    clicked => { DrillsBridge.skip-pressed(); }
+                }
+            }
+
+            // ---------------- summary
+            if (DrillsBridge.view == "summary") : VerticalLayout {
+                spacing: 12px;
+                alignment: start;
+                Text { text: DrillsBridge.summary-title; color: #ffffff; font-size: 18px; font-weight: 700; wrap: word-wrap; }
+                Text { text: DrillsBridge.summary-score; color: #ffffff; font-size: 52px; font-weight: 800; }
+                if (DrillsBridge.new-best) : HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        height: 24px;
+                        width: best-lbl.preferred-width + 20px;
+                        border-radius: 12px;
+                        background: #f59e0b33;
+                        best-lbl := Text { x: 10px; text: "New personal best!"; color: #fbbf24; font-size: 12px; font-weight: 700; vertical-alignment: center; }
+                    }
+                }
+                Text { text: DrillsBridge.summary-detail; color: #a1a1aa; font-size: 13px; wrap: word-wrap; }
+                if (DrillsBridge.misses.length > 0) : VerticalLayout {
+                    spacing: 6px;
+                    Text { text: "MISSES - CLICK ONE TO SEE THE SOLUTION"; color: #71717a; font-size: 10px; font-weight: 700; letter-spacing: 1px; wrap: word-wrap; }
+                    for m[i] in DrillsBridge.misses : Rectangle {
+                        height: 40px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: miss-area.has-hover ? #a78bfa : #3f3f46;
+                        background: miss-area.has-hover ? #323238 : #27272a;
+                        miss-area := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { DrillsBridge.view-miss(i); } }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 8px;
+                            Text { text: m.title; color: #e4e4e7; font-size: 12px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                            Text { text: m.detail; color: #a1a1aa; font-size: 11px; vertical-alignment: center; }
+                        }
+                    }
+                }
+                if (DrillsBridge.miss-detail != "") : Text { text: DrillsBridge.miss-detail; color: #fbbf24; font-size: 13px; wrap: word-wrap; }
+                ActionButton { has-icon: false; label: "Play again"; variant: "primary"; clicked => { DrillsBridge.play-again(); } }
+                ActionButton { has-icon: false; label: "Back to Drills"; variant: "secondary"; clicked => { DrillsBridge.go-home(); } }
+            }
+        }
+    }
+}
+
+export component DrillsPage inherits Rectangle {
+    in property <string> board-theme: "classic";
+    in property <string> piece-set: "classic";
+    in property <length> board-max-size: 480px;
+
+    init => { DrillsBridge.page-opened(); }
+
+    if (DrillsBridge.view == "home") : HomeView {
+        width: parent.width;
+        height: parent.height;
+    }
+    if (DrillsBridge.view != "home") : PlayView {
+        width: parent.width;
+        height: parent.height;
+        board-theme: root.board-theme;
+        piece-set: root.piece-set;
+        board-max-size: root.board-max-size;
+    }
+}

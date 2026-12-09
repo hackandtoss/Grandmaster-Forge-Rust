@@ -8,6 +8,7 @@ mod console_win;
 mod course_catalog;
 mod course_ctrl;
 mod dashboard_ctrl;
+mod drills_ctrl;
 mod endgame_ctrl;
 mod engine_ctrl;
 mod live_ctrl;
@@ -323,6 +324,7 @@ fn main() {
     sync_ctrl::wire(&app, &ctx);
     puzzle_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
+    drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);
     play_ctrl::wire(&app, &ctx);
