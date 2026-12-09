@@ -420,6 +420,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shakmaty::Color;
 
     #[test]
     fn begin_play_game_consumes_the_pending_start() {
