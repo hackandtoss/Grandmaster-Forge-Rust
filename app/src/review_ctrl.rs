@@ -431,6 +431,17 @@ pub(crate) fn review_stat_entries(classes: &[&str]) -> Vec<ReviewStatEntry> {
         .collect()
 }
 
+/// "Running Deep Game Review (depth 24, up to 10 s a move)..."
+fn deep_review_status(depth: u32) -> String {
+    match forge_core::service::review_time_cap_ms(depth) {
+        Some(ms) => format!(
+            "Running Deep Game Review (depth {depth}, up to {} s a move)...",
+            ms / 1000
+        ),
+        None => format!("Running Deep Game Review (depth {depth})..."),
+    }
+}
+
 pub fn wire(app: &AppWindow, ctx: &AppCtx) {
     let state = ctx.state.clone();
     let app_weak = app.as_weak();
@@ -497,9 +508,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .unwrap_or_default()
             };
             let depth = app.get_deep_review_depth().clamp(14, 26) as u32;
-            app.set_review_status(slint::SharedString::from(format!(
-                "Running Deep Game Review (depth {depth})..."
-            )));
+            app.set_review_status(slint::SharedString::from(deep_review_status(depth)));
             analyze_game_in_background_with_depth(
                 &state,
                 &app_weak,
@@ -1740,9 +1749,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .unwrap_or_default()
             };
             let depth = app.get_deep_review_depth().clamp(14, 26) as u32;
-            app.set_review_status(slint::SharedString::from(format!(
-                "Running Deep Game Review (depth {depth})..."
-            )));
+            app.set_review_status(slint::SharedString::from(deep_review_status(depth)));
             analyze_game_in_background_with_depth(
                 &state,
                 &app_weak,

@@ -77,6 +77,35 @@ pub struct AnalysisConfig {
     pub multipv: u32,
 }
 
+/// Extra limits for one search on top of [`AnalysisConfig`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SearchLimits {
+    /// Stop after this many milliseconds even if the depth was not reached.
+    pub movetime_ms: Option<u64>,
+    /// Search only these root moves (UCI), e.g. to score the move that was played.
+    pub searchmoves: Vec<String>,
+}
+
+/// The `go` command for a search: `go depth D [movetime T] [searchmoves m1 m2 ...]`.
+pub fn go_command(depth: u32, limits: &SearchLimits) -> Result<String, String> {
+    let mut cmd = format!("go depth {}", depth.max(1));
+    if let Some(ms) = limits.movetime_ms.filter(|ms| *ms > 0) {
+        cmd.push_str(&format!(" movetime {ms}"));
+    }
+    if !limits.searchmoves.is_empty() {
+        if limits
+            .searchmoves
+            .iter()
+            .any(|m| m.is_empty() || !m.chars().all(|c| c.is_ascii_alphanumeric()))
+        {
+            return Err("invalid searchmoves".to_string());
+        }
+        cmd.push_str(" searchmoves ");
+        cmd.push_str(&limits.searchmoves.join(" "));
+    }
+    Ok(cmd)
+}
+
 impl Default for AnalysisConfig {
     fn default() -> Self {
         Self {
@@ -243,6 +272,19 @@ impl StockfishEngine {
         self.analyze_position_cmd(&format!("position fen {fen}"), cfg)
     }
 
+    /// [`Self::analyze_fen`] with a time cap and/or restricted root moves.
+    pub fn analyze_fen_limited(
+        &mut self,
+        fen: &str,
+        cfg: AnalysisConfig,
+        limits: &SearchLimits,
+    ) -> Result<AnalysisResult, String> {
+        if fen.chars().any(|c| c.is_control()) {
+            return Err("invalid FEN containing newline".to_string());
+        }
+        self.analyze_position_limited(&format!("position fen {fen}"), cfg, limits)
+    }
+
     /// Analyze a position reached from the standard starting position by `moves_uci`.
     /// Passing full move history preserves repetition detection during live bot games.
     pub fn analyze_moves(
@@ -270,15 +312,24 @@ impl StockfishEngine {
         position_cmd: &str,
         cfg: AnalysisConfig,
     ) -> Result<AnalysisResult, String> {
+        self.analyze_position_limited(position_cmd, cfg, &SearchLimits::default())
+    }
+
+    fn analyze_position_limited(
+        &mut self,
+        position_cmd: &str,
+        cfg: AnalysisConfig,
+        limits: &SearchLimits,
+    ) -> Result<AnalysisResult, String> {
         let multipv = cfg.multipv.max(1);
-        let depth = cfg.depth.max(1);
+        let go = go_command(cfg.depth, limits)?;
         self.drain_pending();
         self.send_command(&format!("setoption name MultiPV value {multipv}"))?;
         self.send_command("isready")?;
         self.wait_for_line_exact("readyok")?;
 
         self.send_command(position_cmd)?;
-        self.send_command(&format!("go depth {depth}"))?;
+        self.send_command(&go)?;
 
         let mut bestmove = String::new();
         // Group variations by search depth so MultiPV lines are always taken from
@@ -1083,6 +1134,25 @@ fn parse_info_line(line: &str) -> Option<VariationBuilder> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn go_command_adds_time_cap_and_root_moves() {
+        let none = super::SearchLimits::default();
+        assert_eq!(super::go_command(24, &none).unwrap(), "go depth 24");
+        let capped = super::SearchLimits {
+            movetime_ms: Some(9000),
+            searchmoves: vec!["e2e4".into(), "e7e8q".into()],
+        };
+        assert_eq!(
+            super::go_command(20, &capped).unwrap(),
+            "go depth 20 movetime 9000 searchmoves e2e4 e7e8q"
+        );
+        let bad = super::SearchLimits {
+            searchmoves: vec!["e2e4 quit".into()],
+            ..Default::default()
+        };
+        assert!(super::go_command(20, &bad).is_err());
+    }
+
     use super::*;
 
     #[test]

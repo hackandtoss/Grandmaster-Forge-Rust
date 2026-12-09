@@ -119,8 +119,11 @@ pub fn budget_for(hw: &HwInfo, s: &PerfSettings, ram_mb: u64) -> Budget {
 pub enum EngineRole {
     /// Short one-off checks (endgame/puzzle validation, quick eval refresh).
     Quick,
-    /// Long-lived live analysis and single-game review analysis.
+    /// Long-lived live analysis.
     Analysis,
+    /// Reviewing one game while you wait: asks for the whole budget (the pool still
+    /// only grants what other engines leave free).
+    Review,
     /// The opponent bot during a game.
     Bot,
     /// One worker of a parallel batch analysis, with its exact thread count.
@@ -133,6 +136,7 @@ impl EngineRole {
         let cap = cap.max(1);
         match self {
             EngineRole::Analysis => (cap * 3).div_ceil(5),
+            EngineRole::Review => cap,
             EngineRole::Bot | EngineRole::Quick => cap.div_ceil(4),
             EngineRole::Batch { threads } => threads.max(1),
         }
@@ -384,6 +388,7 @@ mod tests {
     #[test]
     fn role_shares() {
         assert_eq!(EngineRole::Analysis.wanted_threads(8), 5);
+        assert_eq!(EngineRole::Review.wanted_threads(14), 14);
         assert_eq!(EngineRole::Bot.wanted_threads(8), 2);
         assert_eq!(EngineRole::Analysis.wanted_threads(1), 1);
         assert_eq!(EngineRole::Batch { threads: 99 }.wanted_threads(4), 4);

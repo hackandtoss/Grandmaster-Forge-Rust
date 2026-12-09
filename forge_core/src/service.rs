@@ -10,7 +10,7 @@ use db_manager::{
     TrainingEventRecord, TrainingStore,
 };
 use engine_controller::{
-    AnalysisConfig, MoveClass, MoveClassificationContext, Score, StockfishEngine,
+    AnalysisConfig, MoveClass, MoveClassificationContext, Score, SearchLimits, StockfishEngine,
 };
 use serde::{Deserialize, Serialize};
 use shakmaty::fen::Fen;
@@ -96,6 +96,16 @@ pub fn is_book_move(
                 .any(|edge| edge.uci == played_move)
         }),
     }
+}
+
+/// Depth used for book moves in a game review (they only feed the eval graph).
+const BOOK_PLY_DEPTH: u32 = 14;
+
+/// Per-move time cap for game reviews, like chess.com's "max time": a deep search
+/// stops at its depth or at this cap, whichever comes first, so one sharp position
+/// can't stall the review. Shallow reviews have no cap.
+pub fn review_time_cap_ms(depth: u32) -> Option<u64> {
+    (depth >= 18).then(|| 4_000 + u64::from(depth - 18) * 1_000)
 }
 
 pub fn find_stockfish_path() -> String {
@@ -1399,13 +1409,17 @@ impl ForgeService {
         }
 
         let depth = depth.clamp(1, 30);
-        // Whole-game analysis is a long task: ask for the Analysis share of the thread budget
-        // (batch workers override this with `engine_controller::budget::with_role`).
+        // You wait for this review: ask for the whole thread budget (batch workers
+        // override the role with `engine_controller::budget::with_role`).
         let mut sf = engine_controller::budget::with_role(
             engine_controller::budget::role_override()
-                .unwrap_or(engine_controller::budget::EngineRole::Analysis),
+                .unwrap_or(engine_controller::budget::EngineRole::Review),
             || StockfishEngine::new(&self.stockfish_path),
         )?;
+        let limits = SearchLimits {
+            movetime_ms: review_time_cap_ms(depth),
+            ..Default::default()
+        };
         let user_side = tree::user_side_for_game(&game.white, &game.black);
         struct PlyOutcome {
             loss: Option<i32>,
@@ -1443,8 +1457,21 @@ impl ForgeService {
                 .map(|p| Fen::from_position(p.clone(), EnPassantMode::Legal).to_string())
                 .unwrap_or_else(|| pos.fen.clone());
 
-            let Ok(analysis) = sf.analyze_fen(&pos.fen, AnalysisConfig { depth, multipv: 3 })
-            else {
+            // Book moves only feed the eval graph, so a shallow search is plenty.
+            let ply_depth = if is_book {
+                depth.min(BOOK_PLY_DEPTH)
+            } else {
+                depth
+            };
+            // Two lines: the best move and the runner-up (for Great / Miss / only-move).
+            let Ok(analysis) = sf.analyze_fen_limited(
+                &pos.fen,
+                AnalysisConfig {
+                    depth: ply_depth,
+                    multipv: 2,
+                },
+                &limits,
+            ) else {
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1490,23 +1517,60 @@ impl ForgeService {
                 {
                     (Some(v.score.to_cp_side_to_move()), true)
                 } else {
-                    let s = match pos_after.as_ref() {
-                        Some(played_chess) if played_chess.is_checkmate() => Some(10_000),
+                    match pos_after.as_ref() {
+                        Some(played_chess) if played_chess.is_checkmate() => (Some(10_000), false),
                         Some(played_chess)
                             if played_chess.is_stalemate()
                                 || played_chess.is_insufficient_material() =>
                         {
-                            Some(0)
+                            (Some(0), false)
                         }
-                        Some(_) => sf
-                            .analyze_fen(&post_fen, AnalysisConfig { depth, multipv: 1 })
-                            .ok()
-                            .and_then(|na| {
-                                na.variations.first().map(|v| -v.score.to_cp_side_to_move())
-                            }),
-                        None => None,
-                    };
-                    (s, false)
+                        Some(_) => {
+                            // Score the played move from the same position, searching only
+                            // that move: it reuses the hash from the search just done.
+                            let restricted = sf
+                                .analyze_fen_limited(
+                                    &pos.fen,
+                                    AnalysisConfig {
+                                        depth: ply_depth,
+                                        multipv: 1,
+                                    },
+                                    &SearchLimits {
+                                        searchmoves: vec![pos.played_move.clone()],
+                                        // One root move on a warm hash: half the time is plenty.
+                                        movetime_ms: limits.movetime_ms.map(|ms| ms / 2),
+                                    },
+                                )
+                                .ok()
+                                .and_then(|na| {
+                                    na.variations
+                                        .first()
+                                        .filter(|v| v.pv.first() == Some(&pos.played_move))
+                                        .map(|v| v.score.to_cp_side_to_move())
+                                });
+                            match restricted {
+                                Some(cp) => (Some(cp), true),
+                                // Engines that ignore `searchmoves`: search the position
+                                // after the move instead.
+                                None => (
+                                    sf.analyze_fen_limited(
+                                        &post_fen,
+                                        AnalysisConfig {
+                                            depth: ply_depth,
+                                            multipv: 1,
+                                        },
+                                        &limits,
+                                    )
+                                    .ok()
+                                    .and_then(|na| {
+                                        na.variations.first().map(|v| -v.score.to_cp_side_to_move())
+                                    }),
+                                    false,
+                                ),
+                            }
+                        }
+                        None => (None, false),
+                    }
                 };
 
             let Some(played_score) = played_score else {
