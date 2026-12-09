@@ -1,8 +1,8 @@
-mod puzzle_sources;
 pub mod drills;
+mod puzzle_sources;
 pub use drills::{DrillBest, DrillRun};
-mod line_extras;
 pub mod curation;
+mod line_extras;
 
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
