@@ -15,4 +15,4 @@ members = [
 # Add any common workspace settings here
 
 [profile.release]
-opt-level = "z"
+opt-level = 3

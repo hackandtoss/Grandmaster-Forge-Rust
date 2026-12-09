@@ -15,6 +15,7 @@ mod insights_ctrl;
 mod line_extras_ctrl;
 mod live_ctrl;
 mod own_puzzles_ctrl;
+mod perf_ctrl;
 mod play_ctrl;
 mod puzzle_ctrl;
 mod puzzle_library_ctrl;
@@ -49,6 +50,7 @@ const DEFAULT_DB_PATH: &str = "forge.db";
 
 fn main() {
     dotenvy::dotenv().ok();
+    engine_controller::hw::start_background_detect();
     let stockfish_path = find_stockfish_path();
     let maia_install = engine_controller::maia::discover_maia();
     let maia_status_str = engine_controller::maia::maia_status_summary(maia_install.as_ref());
@@ -321,6 +323,7 @@ fn main() {
 
     (ctx.refresh_data)();
 
+    perf_ctrl::wire(&app, &ctx);
     dashboard_ctrl::wire(&app, &ctx);
     course_ctrl::wire(&app, &ctx);
     repertoire_ctrl::wire(&app, &ctx);

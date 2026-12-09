@@ -1,0 +1,201 @@
+import { Slider } from "std-widgets.slint";
+
+// State shared between the Settings "Performance" tab and `app/src/perf_ctrl.rs`.
+export global PerfBridge {
+    in-out property <string> hw-summary: "Detecting hardware…";
+    in-out property <string> profile: "balanced";   // light | balanced | max | custom
+    in-out property <string> budget-text: "";       // e.g. "8 engine threads · 512 MB hash"
+    in-out property <int> custom-threads: 4;
+    in-out property <int> max-threads: 1;
+    in-out property <bool> gpu-available: false;
+    in-out property <bool> gpu-enabled: false;
+    in-out property <string> gpu-note: "No compatible GPU detected";
+    in-out property <string> maia-line: "";
+    in-out property <bool> batch-busy: false;
+    in-out property <string> batch-text: "";
+    in-out property <float> batch-progress: 0;
+    in-out property <string> batch-unanalyzed: "";
+    callback set-profile(string);
+    callback set-custom-threads(int);
+    callback toggle-gpu();
+    callback start-batch();
+    callback cancel-batch();
+}
+
+component ProfileChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected: false;
+    callback chosen();
+    horizontal-stretch: 1;
+    height: 34px;
+    border-radius: 8px;
+    background: root.selected ? #4c1d95 : (area.has-hover ? #252a38 : #1b1e27);
+    border-width: 1px;
+    border-color: root.selected ? #8b5cf6 : #282c38;
+    area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.chosen(); }
+    }
+    Text {
+        text: root.label;
+        color: root.selected ? #ffffff : #d4d4d8;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component PerfButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 32px;
+    min-width: 120px;
+    border-radius: 8px;
+    background: !root.enabled ? #1b1e27 : (area.has-hover ? #6d28d9 : #5b21b6);
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+    Text {
+        text: root.label;
+        color: root.enabled ? #ffffff : #71717a;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component PerformanceSection inherits VerticalLayout {
+    spacing: 10px;
+    alignment: start;
+
+    Rectangle {
+        border-radius: 10px;
+        background: #1b1e27;
+        border-width: 1px;
+        border-color: #282c38;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 4px;
+            Text { text: "Detected hardware"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+            Text { text: PerfBridge.hw-summary; color: #a1a1aa; font-size: 11px; wrap: word-wrap; }
+        }
+    }
+
+    Rectangle {
+        border-radius: 10px;
+        background: #1b1e27;
+        border-width: 1px;
+        border-color: #282c38;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            Text { text: "Performance profile"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+            HorizontalLayout {
+                spacing: 6px;
+                ProfileChip { label: "Light"; selected: PerfBridge.profile == "light"; chosen => { PerfBridge.set-profile("light"); } }
+                ProfileChip { label: "Balanced"; selected: PerfBridge.profile == "balanced"; chosen => { PerfBridge.set-profile("balanced"); } }
+                ProfileChip { label: "Max"; selected: PerfBridge.profile == "max"; chosen => { PerfBridge.set-profile("max"); } }
+                ProfileChip { label: "Custom"; selected: PerfBridge.profile == "custom"; chosen => { PerfBridge.set-profile("custom"); } }
+            }
+            if (PerfBridge.profile == "custom") : HorizontalLayout {
+                spacing: 10px;
+                Text {
+                    text: "Threads: " + PerfBridge.custom-threads + " (max " + PerfBridge.max-threads + ")";
+                    color: #d4d4d8; font-size: 12px; vertical-alignment: center; min-width: 140px;
+                }
+                Slider {
+                    minimum: 1;
+                    maximum: max(2, PerfBridge.max-threads);
+                    value: PerfBridge.custom-threads;
+                    enabled: PerfBridge.max-threads > 1;
+                    changed(v) => { PerfBridge.set-custom-threads(Math.round(v)); }
+                }
+            }
+            Text { text: PerfBridge.budget-text; color: #a1a1aa; font-size: 11px; wrap: word-wrap; }
+            Text {
+                text: "One core is always left free for the interface. Live analysis, the bot and batch analysis share this budget.";
+                color: #71717a; font-size: 10px; wrap: word-wrap;
+            }
+        }
+    }
+
+    Rectangle {
+        border-radius: 10px;
+        background: #1b1e27;
+        border-width: 1px;
+        border-color: #282c38;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text { text: "Use GPU for neural bot (Maia / lc0)"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+                    Text {
+                        text: PerfBridge.gpu-available ? PerfBridge.gpu-note : "No compatible GPU detected";
+                        color: #9ca3af; font-size: 11px; wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: 44px; height: 24px; border-radius: 12px;
+                    background: !PerfBridge.gpu-available ? #27272a : (PerfBridge.gpu-enabled ? #7c3aed : #3f3f46);
+                    TouchArea {
+                        enabled: PerfBridge.gpu-available;
+                        mouse-cursor: PerfBridge.gpu-available ? MouseCursor.pointer : MouseCursor.default;
+                        clicked => { PerfBridge.toggle-gpu(); }
+                    }
+                    Rectangle {
+                        width: 18px; height: 18px; border-radius: 9px; y: 3px;
+                        x: PerfBridge.gpu-enabled && PerfBridge.gpu-available ? 23px : 3px;
+                        background: PerfBridge.gpu-available ? #ffffff : #52525b;
+                        animate x { duration: 120ms; }
+                    }
+                }
+            }
+            Text { text: PerfBridge.maia-line; color: #71717a; font-size: 10px; wrap: word-wrap; }
+        }
+    }
+
+    Rectangle {
+        border-radius: 10px;
+        background: #1b1e27;
+        border-width: 1px;
+        border-color: #282c38;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 6px;
+            Text { text: "Batch analysis"; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+            Text {
+                text: "Analyze every game that has no engine review yet, several games at once within the thread budget.";
+                color: #9ca3af; font-size: 11px; wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                PerfButton {
+                    label: PerfBridge.batch-busy ? "Analyzing…" : "Analyze unreviewed games";
+                    enabled: !PerfBridge.batch-busy;
+                    clicked => { PerfBridge.start-batch(); }
+                }
+                if (PerfBridge.batch-busy) : PerfButton {
+                    label: "Cancel";
+                    clicked => { PerfBridge.cancel-batch(); }
+                }
+            }
+            if (PerfBridge.batch-busy) : Rectangle {
+                height: 6px; border-radius: 3px; background: #27272a;
+                Rectangle {
+                    x: 0; height: parent.height; border-radius: 3px; background: #8b5cf6;
+                    width: parent.width * PerfBridge.batch-progress;
+                }
+            }
+            Text { text: PerfBridge.batch-text; color: #a1a1aa; font-size: 11px; wrap: word-wrap; }
+        }
+    }
+}

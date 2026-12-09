@@ -969,9 +969,14 @@ pub(crate) fn trigger_bot_turn(
                             None => true,
                         };
                         if needs_spawn {
-                            *guard = MaiaEngine::new(&install.lc0_path, &weight.path)
-                                .ok()
-                                .map(|eng| (weight.elo, eng));
+                            let backend = engine_controller::maia::current_backend_choice(install);
+                            *guard = MaiaEngine::new_with_backend(
+                                &install.lc0_path,
+                                &weight.path,
+                                backend.name.as_deref(),
+                            )
+                            .ok()
+                            .map(|eng| (weight.elo, eng));
                         }
                         match guard.as_mut() {
                             Some((_, eng)) => match eng.best_move_from_start(
