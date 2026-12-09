@@ -13,7 +13,7 @@ use forge_core::tablebase::{
 };
 use forge_core::tree;
 use shakmaty::fen::Fen;
-use shakmaty::{Chess, Color, EnPassantMode, Position};
+use shakmaty::{Chess, EnPassantMode, Position};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -420,6 +420,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use shakmaty::Color;
 
     #[test]
     fn begin_play_game_consumes_the_pending_start() {

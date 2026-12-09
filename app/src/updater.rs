@@ -181,7 +181,7 @@ pub fn wire(app: &AppWindow, _ctx: &AppCtx) {
     }
     // Quiet check shortly after startup; the sidebar shows a chip if main moved on.
     let app_weak = app.as_weak();
-    let _ = slint::Timer::single_shot(std::time::Duration::from_secs(8), move || {
+    slint::Timer::single_shot(std::time::Duration::from_secs(8), move || {
         start_check(app_weak)
     });
 }
