@@ -11,8 +11,10 @@ import { ImportPage } from "import_page.slint";
 import { PlayPage } from "play_page.slint";
 import { PuzzlePage } from "puzzle_page.slint";
 import { EndgamePage, EndgameEntry } from "endgame_page.slint";
+import { DrillsPage } from "drills_page.slint";
 
 // Rust-facing structs: re-exported so `slint::include_modules!()` generates them.
+export { DrillsBridge, DrillRunRow, DrillBestRow, DrillMissRow } from "drills_page.slint";
 export { GameEntry, OpeningLineEntry, CourseDetailEntry, CourseTargetEntry, HistoryEntry, ReviewStatEntry, LiveLineEntry, ExplorerMoveEntry, EvalGraphMarker, BotPersonaEntry, MovePairEntry, EndgameEntry, PuzzleThemeRow }
 
 export component AppWindow inherits Window {
@@ -744,6 +746,13 @@ export component AppWindow inherits Window {
                         clicked => { root.select-screen("puzzles"); }
                     }
                     SidebarButton {
+                        text: "Drills";
+                        has-icon: true;
+                        icon: @image-url("icons/nav/drills.svg");
+                        active: root.active-screen == "drills";
+                        clicked => { root.select-screen("drills"); }
+                    }
+                    SidebarButton {
                         text: "Endgame Trainer";
                         has-icon: true;
                         icon: @image-url("icons/nav/endgames.svg");
@@ -1257,6 +1266,14 @@ export component AppWindow inherits Window {
             puzzle-choose-promotion(a0) => { root.puzzle-choose-promotion(a0); }
             puzzle-click-square(a0) => { root.puzzle-click-square(a0); }
             puzzle-show-solution() => { root.puzzle-show-solution(); }
+        }
+
+        if (root.active-screen == "drills") : DrillsPage {
+            width: parent.width;
+            height: parent.height;
+            board-theme: root.board-theme;
+            piece-set: root.piece-set;
+            board-max-size: root.board-size-px * 1px;
         }
 
         if (root.active-screen == "endgames") : EndgamePage {

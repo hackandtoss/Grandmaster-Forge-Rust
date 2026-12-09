@@ -2,6 +2,7 @@ pub mod accuracy;
 pub mod bot;
 pub mod clock;
 pub mod coach;
+pub mod drills;
 pub mod endgame;
 pub mod explorer;
 pub mod fsrs;
