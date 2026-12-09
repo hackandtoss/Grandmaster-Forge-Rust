@@ -4,6 +4,7 @@ mod analysis_worker;
 mod backup;
 mod board_ui;
 mod builder_ctrl;
+mod study_import_ctrl;
 mod console_win;
 mod course_catalog;
 mod course_ctrl;
@@ -328,6 +329,7 @@ fn main() {
     drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);
+    study_import_ctrl::wire(&app, &ctx);
     play_ctrl::wire(&app, &ctx);
     line_extras_ctrl::wire(&app, &ctx);
     play_ctrl::init_personas(&app, &state);
