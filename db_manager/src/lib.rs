@@ -1,5 +1,6 @@
 pub mod drills;
 pub use drills::{DrillBest, DrillRun};
+mod line_extras;
 
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
@@ -3613,6 +3614,7 @@ impl TrainingStore for SqliteStore {
         self.ensure_drill_tables()?;
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
+        self.init_line_extras()?;
         Ok(())
     }
 

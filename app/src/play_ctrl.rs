@@ -159,28 +159,33 @@ pub(crate) fn build_bot_game_pgn_for_opponent(
     opponent_name: &str,
     opponent_elo: Option<u32>,
     bot_id: Option<&str>,
+    start_fen: Option<&str>,
 ) -> Option<String> {
     if moves.is_empty() {
         return None;
     }
-    let mut pos = Chess::default();
-    let mut san_moves: Vec<String> = Vec::new();
-    for uci_str in moves {
+    let mut pos = start_fen
+        .and_then(forge_core::tablebase::chess_from_fen)
+        .unwrap_or_default();
+    let mut movetext = String::new();
+    for (i, uci_str) in moves.iter().enumerate() {
         let Ok(uci) = uci_str.parse::<Uci>() else {
             break;
         };
         let Ok(m) = uci.to_move(&pos) else { break };
-        san_moves.push(San::from_move(&pos, &m).to_string());
+        let san = San::from_move(&pos, &m).to_string();
+        if pos.turn() == Color::White {
+            movetext.push_str(&format!("{}. ", pos.fullmoves()));
+        } else if i == 0 {
+            movetext.push_str(&format!("{}... ", pos.fullmoves()));
+        }
+        movetext.push_str(&san);
+        movetext.push(' ');
         pos.play_unchecked(&m);
     }
-    let mut movetext = String::new();
-    for (i, san) in san_moves.iter().enumerate() {
-        if i % 2 == 0 {
-            movetext.push_str(&format!("{}. ", i / 2 + 1));
-        }
-        movetext.push_str(san);
-        movetext.push(' ');
-    }
+    let setup_hdr = start_fen
+        .map(forge_core::line_notes::start_fen_headers)
+        .unwrap_or_default();
     let user_name = std::env::var("LICHESS_USERNAME")
         .or_else(|_| std::env::var("CHESSCOM_USERNAME"))
         .unwrap_or_else(|_| "You".to_string());
@@ -214,7 +219,7 @@ pub(crate) fn build_bot_game_pgn_for_opponent(
     let pgn_date = now.format("%Y.%m.%d").to_string();
     let pgn_time = now.format("%H:%M:%S").to_string();
     Some(format!(
-        "[Event \"Bot Game\"]\n[White \"{w}\"]\n[Black \"{b}\"]\n{elo_hdr}{bot_hdr}[Result \"{result_tag}\"]\n[Date \"{pgn_date}\"]\n[StartTime \"{pgn_time}\"]\n[Round \"{}\"]\n\n{movetext}{result_tag}",
+        "[Event \"Bot Game\"]\n[White \"{w}\"]\n[Black \"{b}\"]\n{elo_hdr}{bot_hdr}[Result \"{result_tag}\"]\n[Date \"{pgn_date}\"]\n[StartTime \"{pgn_time}\"]\n{setup_hdr}[Round \"{}\"]\n\n{movetext}{result_tag}",
         uuid_now()
     ))
 }
@@ -222,7 +227,7 @@ pub(crate) fn build_bot_game_pgn_for_opponent(
 /// Rebuild a bot game's PGN (SAN movetext) from its recorded UCI moves.
 #[allow(dead_code)]
 pub(crate) fn build_bot_game_pgn(moves: &[String], side: &str, result_tag: &str) -> Option<String> {
-    build_bot_game_pgn_for_opponent(moves, side, result_tag, "Forge Bot", None, None)
+    build_bot_game_pgn_for_opponent(moves, side, result_tag, "Forge Bot", None, None, None)
 }
 
 fn category_ui_label(cat: BotCategory) -> &'static str {
@@ -609,7 +614,11 @@ fn spawn_play_eval_refresh(req: PlayEvalRefreshReq) {
                 multipv: 1,
             };
             match guard.as_mut() {
-                Some(engine) => match engine.analyze_moves(&req.moves_uci, cfg) {
+                Some(engine) => match engine.analyze_moves_from(
+                    crate::line_extras_ctrl::play_start_fen().as_deref(),
+                    &req.moves_uci,
+                    cfg,
+                ) {
                     Ok(res) => res
                         .variations
                         .first()
@@ -965,7 +974,10 @@ pub(crate) fn trigger_bot_turn(
                                 .map(|eng| (weight.elo, eng));
                         }
                         match guard.as_mut() {
-                            Some((_, eng)) => match eng.best_move_from(&moves_uci) {
+                            Some((_, eng)) => match eng.best_move_from_start(
+                                crate::line_extras_ctrl::play_start_fen().as_deref(),
+                                &moves_uci,
+                            ) {
                                 Ok(uci) => Some(uci),
                                 Err(_) => {
                                     *guard = None;
@@ -1039,7 +1051,11 @@ pub(crate) fn trigger_bot_turn(
             };
 
             match guard.as_mut() {
-                Some(engine) => match engine.analyze_moves(&moves_uci, cfg) {
+                Some(engine) => match engine.analyze_moves_from(
+                    crate::line_extras_ctrl::play_start_fen().as_deref(),
+                    &moves_uci,
+                    cfg,
+                ) {
                     Ok(res) => {
                         if res.variations.len() >= 2 {
                             let c1 = res.variations[0].score.to_cp_side_to_move();
@@ -1272,6 +1288,7 @@ pub(crate) fn finish_play_game(
         opp_name,
         opp_elo,
         opp_bot_id,
+        crate::line_extras_ctrl::play_start_fen().as_deref(),
     )
 }
 
@@ -1440,11 +1457,17 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 None
             };
             let course_title = app.get_play_course_title().to_string();
+            // "Play from here" games start from a repertoire position instead of the initial one.
+            let start_fen = crate::line_extras_ctrl::begin_play_game();
+            let start_chess = start_fen
+                .as_deref()
+                .and_then(forge_core::tablebase::chess_from_fen)
+                .unwrap_or_default();
 
             let (old_engine, old_maia, clock_snapshot, motif_banner) = {
                 let mut st = lock_state(&state);
                 st.play_generation = st.play_generation.wrapping_add(1);
-                st.play_chess = Chess::default();
+                st.play_chess = start_chess.clone();
                 st.play_moves_uci.clear();
                 st.play_eval_history = vec![Some(0)];
                 st.play_side = actual_color.clone();
@@ -1548,11 +1571,13 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             app.set_play_book_state(slint::SharedString::from(initial_banner));
             app.set_play_last_move_from(-1);
             app.set_play_last_move_to(-1);
+            let start_board =
+                Fen::from_position(start_chess.clone(), EnPassantMode::Legal).to_string();
             app.set_play_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-                fen_to_pieces("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"),
+                fen_to_pieces(&start_board),
             ))));
-            sync_play_captured_pieces(&app, "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR");
-            if actual_color == "Black" {
+            sync_play_captured_pieces(&app, &start_board);
+            if (start_chess.turn() == Color::White) != (actual_color == "White") {
                 trigger_bot_turn(&state, &app_weak, &refresh_data);
             } else if was_random {
                 app.set_play_status(slint::SharedString::from("Random chose White — your move."));
@@ -1640,7 +1665,8 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 let best_uci = engine_controller::StockfishEngine::new(&sf_path)
                     .ok()
                     .and_then(|mut eng| {
-                        eng.analyze_moves(
+                        eng.analyze_moves_from(
+                            crate::line_extras_ctrl::play_start_fen().as_deref(),
                             &moves_uci,
                             engine_controller::AnalysisConfig {
                                 depth: 10,
@@ -1710,7 +1736,15 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let user_turn = (st.play_chess.turn() == Color::White) == (st.play_side == "White");
             // Pop 2 plies when it's currently the user's turn (undo bot reply + user move),
             // or 1 ply if user moved last. For Black on move 1, keep White's opening move.
-            let min_plies = if st.play_side == "Black" { 1 } else { 0 };
+            let start_is_white = crate::line_extras_ctrl::play_start_fen()
+                .as_deref()
+                .and_then(forge_core::tablebase::chess_from_fen)
+                .is_none_or(|c| c.turn() == Color::White);
+            let min_plies = if start_is_white != (st.play_side == "White") {
+                1
+            } else {
+                0
+            };
             let target_len = if user_turn {
                 st.play_moves_uci.len().saturating_sub(2).max(min_plies)
             } else {
@@ -1725,7 +1759,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             st.play_pending_promo = None;
 
             // Rebuild board position and last-move highlight from remaining history.
-            let mut rebuilt = Chess::default();
+            let mut rebuilt = crate::line_extras_ctrl::play_start_fen()
+                .as_deref()
+                .and_then(forge_core::tablebase::chess_from_fen)
+                .unwrap_or_default();
             let mut last_from = -1i32;
             let mut last_to = -1i32;
             let mut last_cap = None;
