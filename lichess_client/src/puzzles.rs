@@ -126,6 +126,114 @@ impl LichessClient {
     }
 }
 
+/// One line of `GET /api/puzzle/activity` (ndjson, newest first).
+#[derive(Debug, Deserialize, Clone)]
+pub struct PuzzleActivityEntry {
+    /// Epoch milliseconds of the attempt.
+    pub date: i64,
+    pub win: bool,
+    pub puzzle: ActivityPuzzle,
+}
+
+#[derive(Debug, Deserialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct ActivityPuzzle {
+    pub id: String,
+    /// Position to solve (solver to move), after Lichess's `lastMove`.
+    pub fen: String,
+    pub rating: i32,
+    pub solution: Vec<String>,
+    #[serde(default)]
+    pub themes: Vec<String>,
+}
+
+/// Why a puzzle-activity request failed (the token scope is the common case).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ActivityError {
+    /// 401: no token or an invalid one.
+    Unauthorized,
+    /// 403: the token lacks the `puzzle:read` scope.
+    MissingScope,
+    /// 429: wait before retrying.
+    RateLimited,
+    Other(String),
+}
+
+impl std::fmt::Display for ActivityError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Unauthorized => write!(
+                f,
+                "Lichess rejected the token (401). Set a valid LICHESS_API_KEY in .env."
+            ),
+            Self::MissingScope => write!(
+                f,
+                "The Lichess token lacks the puzzle:read scope. Create a new personal token with 'Read your puzzle activity' (puzzle:read) ticked and put it in LICHESS_API_KEY."
+            ),
+            Self::RateLimited => write!(f, "Lichess rate limit hit (429)."),
+            Self::Other(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+/// `https://lichess.org/api/puzzle/activity?max=..[&before=..][&since=..]`.
+pub fn puzzle_activity_url(max: u32, before: Option<i64>, since: Option<i64>) -> String {
+    let mut url = format!(
+        "https://lichess.org/api/puzzle/activity?max={}",
+        max.clamp(1, 1000)
+    );
+    if let Some(b) = before {
+        url.push_str(&format!("&before={b}"));
+    }
+    if let Some(s) = since {
+        url.push_str(&format!("&since={s}"));
+    }
+    url
+}
+
+/// Parse an ndjson body, skipping blank or unreadable lines.
+pub fn parse_activity_ndjson(body: &str) -> Vec<PuzzleActivityEntry> {
+    body.lines()
+        .filter_map(|l| serde_json::from_str::<PuzzleActivityEntry>(l.trim()).ok())
+        .collect()
+}
+
+impl LichessClient {
+    /// One page of the user's puzzle history, newest first. Needs the
+    /// `puzzle:read` scope. Page with `before` = the oldest `date` received.
+    pub async fn fetch_puzzle_activity(
+        &self,
+        max: u32,
+        before: Option<i64>,
+        since: Option<i64>,
+    ) -> Result<Vec<PuzzleActivityEntry>, ActivityError> {
+        let url = puzzle_activity_url(max, before, since);
+        let resp = self
+            .get(&url)
+            .header("Accept", "application/x-ndjson")
+            .send()
+            .await
+            .map_err(|e| ActivityError::Other(format!("request failed: {e}")))?;
+        match resp.status() {
+            s if s.is_success() => {}
+            reqwest::StatusCode::UNAUTHORIZED => return Err(ActivityError::Unauthorized),
+            reqwest::StatusCode::FORBIDDEN => return Err(ActivityError::MissingScope),
+            reqwest::StatusCode::TOO_MANY_REQUESTS => return Err(ActivityError::RateLimited),
+            _ => {
+                return Err(ActivityError::Other(Self::format_http_error(
+                    "Lichess API error",
+                    &resp,
+                )))
+            }
+        }
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| ActivityError::Other(format!("read error: {e}")))?;
+        Ok(parse_activity_ndjson(&body))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -199,6 +307,28 @@ mod tests {
             puzzle_batch_url("mate/../x", Some("bogus"), 0),
             "https://lichess.org/api/puzzle/batch/matex?nb=1"
         );
+    }
+
+    #[test]
+    fn activity_url_and_ndjson_parse() {
+        assert_eq!(
+            puzzle_activity_url(500, Some(1700000000000), Some(5)),
+            "https://lichess.org/api/puzzle/activity?max=500&before=1700000000000&since=5"
+        );
+        assert_eq!(
+            puzzle_activity_url(0, None, None),
+            "https://lichess.org/api/puzzle/activity?max=1"
+        );
+        let body = r#"{"date":1796166880580,"win":false,"puzzle":{"id":"1XuvU","rating":2187,"plays":26463,"solution":["e3h3","c4d3","h3d3"],"themes":["middlegame","short","crushing"],"fen":"r4r2/1pp2p1k/p2p3p/b2n1P2/2qP2Q1/2P1R3/P4PPP/2R4K w - - 1 1","lastMove":"f4d5"}}
+
+not json
+{"date":5,"win":true,"puzzle":{"id":"abcde","rating":900,"plays":1,"solution":["a1a2"],"themes":[],"fen":"8/8/8/8/8/8/8/K6k w - - 0 1","lastMove":"h2h1"}}
+"#;
+        let rows = parse_activity_ndjson(body);
+        assert_eq!(rows.len(), 2);
+        assert!(!rows[0].win);
+        assert_eq!(rows[0].puzzle.solution.len(), 3);
+        assert_eq!(rows[1].puzzle.id, "abcde");
     }
 
     #[test]

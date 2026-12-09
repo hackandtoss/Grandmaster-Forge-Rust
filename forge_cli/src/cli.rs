@@ -632,6 +632,65 @@ fn dispatch(
             }
             Ok(())
         }
+        "import-puzzle-db" => {
+            use forge_core::puzzle_import::{
+                default_puzzle_db_path, import_puzzle_db, ImportOptions,
+            };
+            let file = flag_value(sub, "--file")
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(default_puzzle_db_path);
+            let mut o = ImportOptions::default();
+            if let Some(v) = parse_flag::<usize>(sub, "--max")? {
+                o.max_total = v;
+            }
+            if let Some(v) = parse_flag::<usize>(sub, "--per-bucket")? {
+                o.per_bucket = v;
+            }
+            if let Some(v) = parse_flag::<i32>(sub, "--min-rating")? {
+                o.min_rating = v;
+            }
+            if let Some(v) = parse_flag::<i32>(sub, "--max-rating")? {
+                o.max_rating = v;
+            }
+            if let Some(t) = flag_value(sub, "--themes") {
+                o.themes = t
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect();
+            }
+            let quiet = opts.json;
+            let mut last = String::new();
+            let summary = import_puzzle_db(&mut svc.db, &file, &o, &mut |p| {
+                let line = p.status_line();
+                if !quiet && line != last {
+                    eprint!("\r{line:<100}");
+                    last = line;
+                }
+            })?;
+            if !quiet {
+                eprintln!();
+            }
+            if opts.json {
+                print_json(&serde_json::json!({
+                    "rows_scanned": summary.rows_scanned,
+                    "passed_filter": summary.passed_filter,
+                    "already_stored": summary.already_stored,
+                    "strata": summary.strata,
+                    "unreadable": summary.unreadable,
+                    "inserted": summary.inserted,
+                    "seconds": summary.elapsed.as_secs_f64(),
+                    "by_primary_theme": summary.by_theme,
+                }))?;
+            } else {
+                println!("{}", summary.describe());
+                println!("  themes covered: {}", summary.by_theme.len());
+                for (src, n) in svc.db.puzzle_source_counts()? {
+                    println!("  library: {src:<10} {n}");
+                }
+            }
+            Ok(())
+        }
         "puzzles" => {
             let subcmd = positional(sub, 0).unwrap_or("next");
             match subcmd {
@@ -945,6 +1004,12 @@ fn positional(args: &[String], n: usize) -> Option<&str> {
                 | "--depth"
                 | "--multipv"
                 | "--max-difficulty"
+                | "--file"
+                | "--max"
+                | "--per-bucket"
+                | "--min-rating"
+                | "--max-rating"
+                | "--themes"
                 | "--elapsed"
                 | "--exclude"
                 | "--move"
@@ -995,6 +1060,8 @@ fn print_help() {
            review-game <GAME_ID>                           Show per-ply review & tactical motifs\n\
            evaluate <FEN> [--depth N] [--multipv N]        Stockfish MultiPV evaluation\n\
            scrutinize <FEN> <PLAYED_UCI> <BEST_UCI>        Deterministic tactical motif diagnosis\n\
+           import-puzzle-db [--file PATH] [--max N] [--per-bucket N] [--min-rating R] [--max-rating R] [--themes a,b]\n\
+                                                           Import a stratified sample of the Lichess puzzle database (.csv/.csv.zst)\n\
            puzzles status                                  FSRS puzzle queue: due/new/learning/mature, next due\n\
            puzzles next [--max-difficulty N] [--exclude ID,ID] [--weakness-matched]\n\
                                                            Next puzzle by FSRS schedule (reason/due/stability/reps)\n\
