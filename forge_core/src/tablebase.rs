@@ -11,7 +11,7 @@
 use serde::Deserialize;
 use shakmaty::fen::Fen;
 use shakmaty::uci::Uci;
-use shakmaty::{CastlingMode, Chess, Position};
+use shakmaty::{CastlingMode, Chess};
 
 /// Largest piece count the Lichess standard tablebase covers.
 pub const MAX_TABLEBASE_PIECES: usize = 7;
@@ -220,7 +220,7 @@ impl TbPosition {
         let mut text = wdl.label().to_string();
         let mut extras = Vec::new();
         if let Some(dtm) = self.dtm.filter(|d| *d != 0) {
-            let moves = (dtm.unsigned_abs() + 1) / 2;
+            let moves = dtm.unsigned_abs().div_ceil(2);
             extras.push(if dtm > 0 {
                 format!("mate in {moves}")
             } else {
