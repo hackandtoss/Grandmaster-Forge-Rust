@@ -1,5 +1,9 @@
 pub mod own_puzzles;
 pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
+pub mod drills;
+pub use drills::{DrillBest, DrillRun};
+mod line_extras;
+pub mod curation;
 
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
@@ -3611,9 +3615,11 @@ impl TrainingStore for SqliteStore {
                 }
             }
         }
+        self.ensure_drill_tables()?;
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
         self.init_own_puzzles()?;
+        self.init_line_extras()?;
         Ok(())
     }
 

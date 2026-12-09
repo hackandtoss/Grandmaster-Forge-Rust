@@ -1,0 +1,26 @@
+import { LineEdit } from "std-widgets.slint";
+import { ActionButton } from "widgets.slint";
+
+export global StudyImportBridge {
+    in-out property <string> status: "";
+    callback import-study(string, string);
+}
+
+// Card on the Import page: Lichess study id/URL or a local .pgn path -> one course.
+export component StudyImportCard inherits VerticalLayout {
+    in property <string> side: "White";
+    spacing: 6px;
+    Text { text: "Import Lichess study"; color: #ffffff; font-size: 16px; font-weight: 700; }
+    Text {
+        text: "Study id, study URL or a .pgn file path. One course; one chapter per study chapter; one line per variation.";
+        color: #a1a1aa; font-size: 12px; wrap: word-wrap;
+    }
+    study-input := LineEdit { placeholder-text: "e.g. abcd1234 or https://lichess.org/study/abcd1234"; }
+    ActionButton {
+        has-icon: false;
+        label: "Import study (side: " + root.side + ")";
+        variant: "secondary";
+        clicked => { StudyImportBridge.import-study(study-input.text, root.side); }
+    }
+    Text { text: StudyImportBridge.status; color: #a78bfa; font-size: 13px; wrap: word-wrap; }
+}
