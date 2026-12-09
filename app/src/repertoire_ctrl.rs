@@ -183,6 +183,7 @@ fn sync_progress(st: &AppState, app: &AppWindow) {
         st.run_hints,
         queue,
     )));
+    crate::line_extras_ctrl::refresh_note(st, app);
     app.set_drill_mistakes(st.run_mistakes as i32);
     app.set_drill_streak(st.drill_streak as i32);
     app.set_drill_streak_round_best(st.drill_streak_round_best as i32);
@@ -584,6 +585,7 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
         let prev_line_id = app.get_drill_line_id();
         drill_advance(state, app);
         sync_progress(state, app);
+        crate::line_extras_ctrl::show_note_in_coach(state, app, &edge);
         let dirty = std::mem::take(&mut state.run_dirty);
         dirty || !app.get_drill_active() || app.get_drill_line_id() != prev_line_id
     } else {
@@ -612,6 +614,7 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                     "That is not the lesson move — play {}.",
                     expected.san
                 )));
+                crate::line_extras_ctrl::show_note_in_coach(state, app, &expected);
             }
             sync_progress(state, app);
             return false;
@@ -636,6 +639,9 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                     "Good repertoire move ({played_san}), but this line practices {expected_san}. Press Try Again to reset the piece."
                 );
                 show_drill_wrong_move(state, app, &m, &played_uci, &msg);
+                if let Some(expected) = state.drill_expected.first().cloned() {
+                    crate::line_extras_ctrl::show_note_in_coach(state, app, &expected);
+                }
                 sync_progress(state, app);
                 return false;
             }
@@ -675,6 +681,8 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                 expected.comment.as_deref(),
             );
             app.set_drill_coach_guidance(slint::SharedString::from(dev));
+            let expected = expected.clone();
+            crate::line_extras_ctrl::show_note_in_coach(state, app, &expected);
         }
         show_drill_wrong_move(
             state,

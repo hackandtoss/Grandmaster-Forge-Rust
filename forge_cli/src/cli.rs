@@ -3,6 +3,7 @@
 //! Supports both human-readable output and `--json` for scripts/automation,
 //! plus `forge mcp` to start the JSON-RPC 2.0 MCP stdio server directly.
 
+use crate::curate_cmds;
 use crate::mcp;
 use forge_core::service::ForgeService;
 use serde::Serialize;
@@ -91,6 +92,9 @@ fn dispatch(
     cmd: &str,
     sub: &[String],
 ) -> Result<(), String> {
+    if let Some(result) = curate_cmds::dispatch(svc, opts.json, cmd, sub) {
+        return result;
+    }
     match cmd {
         "mcp" => mcp::serve_stdio(svc),
         "status" => {
@@ -879,7 +883,7 @@ fn read_pgn_source(path: &str) -> Result<String, String> {
             .map_err(|e| format!("failed reading stdin: {e}"))?;
         Ok(buf)
     } else {
-        std::fs::read_to_string(path).map_err(|e| format!("failed reading '{path}': {e}"))
+        forge_core::textfix::read_text_file(std::path::Path::new(path))
     }
 }
 
@@ -974,6 +978,9 @@ fn positional(args: &[String], n: usize) -> Option<&str> {
                 | "--exclude"
                 | "--move"
                 | "--chapter"
+                | "--title"
+                | "--index"
+                | "--pgn-dir"
         ) {
             i += 2;
             continue;
@@ -1014,6 +1021,11 @@ fn print_help() {
            due [--side ...] [--mistakes-only] [--limit N]  List due FSRS moves\n\
            drill-grade <MOVE_ID> --rating again|hard|good|easy  Grade a move via FSRS\n\
            import-repertoire <PGN|-> --side White|Black [--chapter-id ID]\n\
+           import-study <ID|URL|FILE.pgn> [--side White|Black|auto] [--title T]  Lichess study -> one course\n\
+           import-study-dir <DIR> [--index FILE.json]      Import every study PGN in a folder\n\
+           repair-text [--pgn-dir DIR]... [--dry-run]      Fix damaged accents/dashes in course text\n\
+           curate-report [--out FILE]                      Write docs/content/course-reconciliation.md\n\
+           curate-apply [--dry-run|--undo]                 Fill gaps, add bulk-only courses, tag duplicates\n\
            games [--limit N]                               List stored games\n\
            import-game <PGN|-> [--analyze] [--depth N]     Import (and optionally analyze) a game\n\
            analyze-game <GAME_ID> [--depth N]              Run Stockfish + Tactical Scrutinizer + Mistake Tree\n\

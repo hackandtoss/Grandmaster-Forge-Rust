@@ -2,6 +2,7 @@ import { ScrollView, LineEdit } from "std-widgets.slint";
 import { OpeningLineEntry, CourseDetailEntry } from "structs.slint";
 import { ChessBoard } from "board.slint";
 import { CoachAvatar, ActionButton, CapturedPiecesStrip } from "widgets.slint";
+import { LineExtrasBridge, LineNotePanel } from "line_extras.slint";
 import { CourseCard, LineRow, ChapterHeader, GroupHeader, SortControl, AvatarPicker, CourseImage, SideChip } from "repertoire_widgets.slint";
 
 component TrackBar inherits Rectangle {
@@ -480,6 +481,9 @@ export component RepertoirePage inherits HorizontalLayout {
                 }
             }
         }
+
+        // Personal note for the move the line view is on (stepper inside the panel).
+        if (root.selected-course-id != "" && LineExtrasBridge.note-available) : LineNotePanel { }
     }
 
     // Confirm overlay for resets
@@ -812,6 +816,12 @@ export component RepertoirePage inherits HorizontalLayout {
                         HorizontalLayout {
                             spacing: 8px;
                             ActionButton {
+                                icon: @image-url("icons/bot.svg");
+                                label: "Play it out";
+                                variant: "ghost";
+                                clicked => { LineExtrasBridge.play-from-here(); }
+                            }
+                            ActionButton {
                                 icon: @image-url("icons/practice_again.svg");
                                 label: "Practice Again";
                                 variant: "secondary";
@@ -898,6 +908,12 @@ export component RepertoirePage inherits HorizontalLayout {
                                 label: "Repeat Lesson";
                                 variant: "primary";
                                 clicked => { root.drill-practice-again(); }
+                            }
+                            if (root.drill-complete-kind == "practice-clean") : ActionButton {
+                                icon: @image-url("icons/bot.svg");
+                                label: "Play it out";
+                                variant: "ghost";
+                                clicked => { LineExtrasBridge.play-from-here(); }
                             }
                             if (root.drill-complete-kind == "practice-clean" || root.drill-complete-kind == "practice-retry") : ActionButton {
                                 icon: @image-url("icons/practice_again.svg");
@@ -1092,6 +1108,12 @@ export component RepertoirePage inherits HorizontalLayout {
                 clicked => { root.drill-request-hint(); }
             }
             Rectangle { horizontal-stretch: 1; }
+            if (root.line-loaded) : ActionButton {
+                icon: @image-url("icons/bot.svg");
+                label: "Play from here";
+                variant: "ghost";
+                clicked => { LineExtrasBridge.play-from-here(); }
+            }
             if (root.line-loaded && !root.run-complete) : ActionButton {
                 icon: @image-url("icons/practice_again.svg");
                 label: "Restart";
