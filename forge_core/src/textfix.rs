@@ -193,6 +193,15 @@ pub fn repair_database_text(
     sources: &SourceTexts,
     dry_run: bool,
 ) -> Result<RepairReport, String> {
+    // One transaction: a failure part-way leaves the database untouched.
+    db.run_in_savepoint(|db| repair_database_text_inner(db, sources, dry_run))
+}
+
+fn repair_database_text_inner(
+    db: &mut SqliteStore,
+    sources: &SourceTexts,
+    dry_run: bool,
+) -> Result<RepairReport, String> {
     let mut report = RepairReport::default();
     let specs: [(&str, &str, &str); 8] = [
         ("courses", "title", "id"),
@@ -344,5 +353,32 @@ mod tests {
                 .total(),
             0
         );
+    }
+
+    #[test]
+    fn repair_is_all_or_nothing() {
+        let mut db = SqliteStore::new_in_memory().unwrap();
+        for stmt in db_manager::schema_bootstrap_statements() {
+            db.conn.execute_batch(stmt).unwrap();
+        }
+        db.conn
+            .execute(
+                "INSERT INTO courses (id, title, description, side, source) VALUES ('c1', 'G\u{FFFD}ring', 'R\u{FFFD}ti', 'White', 'chessreps')",
+                [],
+            )
+            .unwrap();
+        // the description update (second step) fails
+        db.conn
+            .execute_batch(
+                "CREATE TRIGGER boom BEFORE UPDATE OF description ON courses
+                 BEGIN SELECT RAISE(ABORT, 'boom'); END;",
+            )
+            .unwrap();
+        assert!(repair_database_text(&mut db, &SourceTexts::default(), false).is_err());
+        let title: String = db
+            .conn
+            .query_row("SELECT title FROM courses WHERE id='c1'", [], |r| r.get(0))
+            .unwrap();
+        assert!(title.contains(REPLACEMENT), "title must be rolled back");
     }
 }

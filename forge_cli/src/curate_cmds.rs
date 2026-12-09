@@ -207,6 +207,12 @@ fn print_study(r: &study_import::StudyImportResult) {
         "{} ({}): {} chapter(s), {} line(s) ({} new), {} new move edge(s) -> course {}",
         r.title, r.side, r.chapters, r.lines, r.new_lines, r.new_edges, r.course_id
     );
+    if r.removed_chapters + r.removed_lines > 0 {
+        println!(
+            "  removed {} chapter(s) and {} line(s) no longer in the study",
+            r.removed_chapters, r.removed_lines
+        );
+    }
     for s in &r.skipped {
         println!("  skipped: {s}");
     }

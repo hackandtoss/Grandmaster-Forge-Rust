@@ -8,6 +8,7 @@ use shakmaty::fen::Fen;
 use shakmaty::san::San;
 use shakmaty::uci::Uci;
 use shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -498,6 +499,25 @@ pub struct StudyImportResult {
     pub new_lines: usize,
     pub new_edges: u32,
     pub skipped: Vec<String>,
+    /// Chapters / lines of this study course that vanished from the study.
+    pub removed_chapters: usize,
+    pub removed_lines: usize,
+}
+
+/// Tag recording which study a course was imported from, so a re-import can
+/// tell its own course apart from an unrelated course with the same id.
+fn import_key_tag(key: &str) -> String {
+    format!("import-key:{key}")
+}
+
+/// True when `course` was created by an earlier import of the study `key`.
+fn owned_by_import(course: &CourseRecord, key: &str) -> bool {
+    course.source == "lichess_study"
+        && (course.tags.split(',').any(|t| t.trim() == import_key_tag(key))
+            // courses imported before the marker existed
+            || (course.id == key
+                && course.description.starts_with("Imported study with ")
+                && !course.tags.contains("import-key:")))
 }
 
 fn slug(s: &str, max: usize) -> String {
@@ -605,10 +625,26 @@ pub fn import_study_pgn(
         .map(str::to_string)
         .or_else(|| chapters.iter().find_map(|c| c.study_name.clone()))
         .unwrap_or_else(|| default_title.to_string());
-    let course_id = opts
+    let import_key = opts
         .course_id
         .clone()
         .unwrap_or_else(|| format!("study-{}", slug(&title, 40)));
+    // Reuse only a course this study created; never overwrite anything else.
+    let mut course_id = import_key.clone();
+    let mut existing: Option<CourseRecord> = None;
+    for n in 1.. {
+        if n > 1 {
+            course_id = format!("{import_key}-{n}");
+        }
+        match db.get_course(&course_id)? {
+            None => break,
+            Some(c) if owned_by_import(&c, &import_key) => {
+                existing = Some(c);
+                break;
+            }
+            Some(_) => {}
+        }
+    }
     let line_total: usize = chapters
         .iter()
         .map(|c| c.leaf_count().min(MAX_LINES_PER_CHAPTER))
@@ -631,7 +667,17 @@ pub fn import_study_pgn(
         ..Default::default()
     };
 
-    let existing_tags = db.get_course(&course_id)?.map(|c| c.tags);
+    let mut tags = existing
+        .map(|c| c.tags)
+        .unwrap_or_else(|| "lichess-study".to_string());
+    if !tags
+        .split(',')
+        .any(|t| t.trim() == import_key_tag(&import_key))
+    {
+        tags = format!("{tags},{}", import_key_tag(&import_key));
+    }
+    let mut kept_chapters: HashSet<String> = HashSet::new();
+    let mut kept_lines: HashSet<String> = HashSet::new();
     db.run_in_savepoint(|db| {
         db.insert_course(&CourseRecord {
             id: course_id.clone(),
@@ -639,7 +685,7 @@ pub fn import_study_pgn(
             description: description.clone(),
             side: course_side.to_string(),
             source: "lichess_study".to_string(),
-            tags: existing_tags.unwrap_or_else(|| "lichess-study".to_string()),
+            tags: tags.clone(),
             thumbnail_fen: START_FEN.to_string(),
         })?;
         for (ci, ch) in chapters.iter().enumerate() {
@@ -653,6 +699,7 @@ pub fn import_study_pgn(
                     format!("{note} {chapter_description}")
                 };
             }
+            kept_chapters.insert(chapter_id.clone());
             db.insert_course_chapter(&CourseChapterRecord {
                 id: chapter_id.clone(),
                 course_id: course_id.clone(),
@@ -669,7 +716,7 @@ pub fn import_study_pgn(
                     path.ucis.join("-")
                 );
                 let existed = db.get_course_line(&line_id_probe)?.is_some();
-                tree::import_course_line_detailed(
+                let line_id = tree::import_course_line_detailed(
                     db,
                     &ch.start_fen,
                     &path.ucis,
@@ -681,11 +728,27 @@ pub fn import_study_pgn(
                     li as i32,
                     Some(path.pgn),
                 )?;
+                kept_lines.insert(line_id);
                 result.lines += 1;
                 if !existed {
                     result.new_lines += 1;
                 }
                 result.new_edges += db.repertoire_move_count()?.saturating_sub(edges_before);
+            }
+        }
+        // Reconcile: drop rows of this course that the study no longer has.
+        for old in db.get_course_chapters(&course_id)? {
+            if !kept_chapters.contains(&old.id) {
+                result.removed_lines += db.get_course_lines(&old.id)?.len();
+                db.delete_course_chapter(&old.id)?;
+                result.removed_chapters += 1;
+                continue;
+            }
+            for line in db.get_course_lines(&old.id)? {
+                if !kept_lines.contains(&line.id) {
+                    db.delete_course_line(&line.id)?;
+                    result.removed_lines += 1;
+                }
             }
         }
         Ok(())
@@ -1062,5 +1125,70 @@ mod tests {
         assert_eq!(res.title, "Queen's Gambit Study");
         assert_eq!(res.side, "White");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn import_never_overwrites_a_foreign_course_with_the_same_id() {
+        let mut db = store();
+        db.insert_course(&CourseRecord {
+            id: "study-mine".into(),
+            title: "My own course".into(),
+            description: "hand made".into(),
+            side: "White".into(),
+            source: "user".into(),
+            tags: "x".into(),
+            thumbnail_fen: START_FEN.into(),
+        })
+        .unwrap();
+        let opts = StudyImportOptions {
+            side: "auto".into(),
+            course_id: Some("study-mine".into()),
+            ..Default::default()
+        };
+        let a = import_study_pgn(&mut db, STUDY, &opts, "f").unwrap();
+        assert_eq!(a.course_id, "study-mine-2");
+        let mine = db.get_course("study-mine").unwrap().unwrap();
+        assert_eq!(mine.title, "My own course");
+        assert_eq!(mine.source, "user");
+        assert!(db.get_course_chapters("study-mine").unwrap().is_empty());
+        // re-import reuses its own course
+        let b = import_study_pgn(&mut db, STUDY, &opts, "f").unwrap();
+        assert_eq!(b.course_id, "study-mine-2");
+        assert_eq!(b.new_lines, 0);
+    }
+
+    #[test]
+    fn reimport_removes_vanished_chapters_and_lines_only_in_its_course() {
+        let mut db = store();
+        let opts = StudyImportOptions {
+            side: "auto".into(),
+            ..Default::default()
+        };
+        let a = import_study_pgn(&mut db, STUDY, &opts, "f").unwrap();
+        assert_eq!(a.lines, 4);
+        let other = import_study_pgn(
+            &mut db,
+            STUDY,
+            &StudyImportOptions {
+                side: "auto".into(),
+                course_id: Some("other".into()),
+                ..Default::default()
+            },
+            "f",
+        )
+        .unwrap();
+        // the study loses the endgame chapter and two variations
+        let smaller = "[StudyName \"Test Study\"]
+[ChapterName \"Intro\"]
+[Orientation \"white\"]
+
+1. e4 e5 2. Nf3 Nc6 3. Bc4 *
+";
+        let b = import_study_pgn(&mut db, smaller, &opts, "f").unwrap();
+        assert_eq!(b.course_id, a.course_id);
+        assert_eq!(b.removed_chapters, 1);
+        assert!(b.removed_lines >= 3, "{}", b.removed_lines);
+        assert_eq!(db.get_course_chapters(&a.course_id).unwrap().len(), 1);
+        assert_eq!(db.get_course_chapters(&other.course_id).unwrap().len(), 2);
     }
 }
