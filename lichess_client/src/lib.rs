@@ -2,6 +2,7 @@ pub mod explorer;
 pub mod games;
 pub mod puzzles;
 pub mod studies;
+pub mod tablebase;
 
 use std::time::Duration;
 

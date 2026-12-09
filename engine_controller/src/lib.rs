@@ -153,6 +153,28 @@ pub(crate) fn configure_hidden_window(cmd: &mut Command) {
 #[cfg(not(windows))]
 pub(crate) fn configure_hidden_window(_cmd: &mut Command) {}
 
+/// Builds a UCI `position` command for a game that starts at `start_fen` (or the standard
+/// start) followed by `moves_uci`. Rejects input containing line breaks.
+pub fn position_command(start_fen: Option<&str>, moves_uci: &[String]) -> Result<String, String> {
+    if moves_uci.iter().any(|m| m.contains(['\n', '\r'])) {
+        return Err("invalid UCI move containing newline".to_string());
+    }
+    let base = match start_fen {
+        Some(fen) => {
+            if fen.contains(['\n', '\r']) {
+                return Err("invalid FEN containing newline".to_string());
+            }
+            format!("position fen {fen}")
+        }
+        None => "position startpos".to_string(),
+    };
+    Ok(if moves_uci.is_empty() {
+        base
+    } else {
+        format!("{base} moves {}", moves_uci.join(" "))
+    })
+}
+
 impl StockfishEngine {
     pub fn new(binary_path: &str) -> Result<Self, String> {
         let mut cmd = Command::new(binary_path);
@@ -213,16 +235,18 @@ impl StockfishEngine {
         moves_uci: &[String],
         cfg: AnalysisConfig,
     ) -> Result<AnalysisResult, String> {
-        for mv in moves_uci {
-            if mv.contains(['\n', '\r']) {
-                return Err("invalid UCI move containing newline".to_string());
-            }
-        }
-        let pos_cmd = if moves_uci.is_empty() {
-            "position startpos".to_string()
-        } else {
-            format!("position startpos moves {}", moves_uci.join(" "))
-        };
+        self.analyze_moves_from(None, moves_uci, cfg)
+    }
+
+    /// Like [`Self::analyze_moves`], but the game may start from `start_fen` instead of the
+    /// standard starting position (e.g. a bot game played out from a repertoire line).
+    pub fn analyze_moves_from(
+        &mut self,
+        start_fen: Option<&str>,
+        moves_uci: &[String],
+        cfg: AnalysisConfig,
+    ) -> Result<AnalysisResult, String> {
+        let pos_cmd = position_command(start_fen, moves_uci)?;
         self.analyze_position_cmd(&pos_cmd, cfg)
     }
 

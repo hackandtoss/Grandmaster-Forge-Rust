@@ -1,3 +1,8 @@
+pub mod drills;
+pub use drills::{DrillBest, DrillRun};
+mod line_extras;
+pub mod curation;
+
 pub const SQLITE_SCHEMA: &[&str] = &[
     r#"
 PRAGMA foreign_keys = ON;
@@ -3610,9 +3615,11 @@ impl TrainingStore for SqliteStore {
                 }
             }
         }
+        self.ensure_drill_tables()?;
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
         self.ensure_progress_tables()?;
+        self.init_line_extras()?;
         Ok(())
     }
 
