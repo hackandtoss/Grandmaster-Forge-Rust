@@ -715,6 +715,43 @@ fn dispatch(
             }
             Ok(())
         }
+        "make-game-puzzles" => {
+            let limit = parse_flag::<usize>(sub, "--limit")?;
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            let human = !opts.json;
+            let mut last = String::new();
+            let summary = svc.make_game_puzzles(
+                &forge_core::game_puzzles::MakeOptions {
+                    limit,
+                    ..Default::default()
+                },
+                &cancel,
+                |p| {
+                    if human && p.message != last {
+                        eprintln!("[{}/{}] {}", p.games_done, p.games_total, p.message);
+                        last = p.message.clone();
+                    }
+                },
+            )?;
+            if opts.json {
+                print_json(&summary)?;
+            } else {
+                println!("{}", summary.status_line());
+                println!(
+                    "  games considered {} | scanned now {} (analyzed {}) | already scanned {} | user side unknown {}",
+                    summary.games_considered,
+                    summary.games_scanned,
+                    summary.games_analyzed,
+                    summary.games_already_scanned,
+                    summary.games_no_side
+                );
+                println!(
+                    "  candidates {} | new puzzles {} | own puzzles total {}",
+                    summary.candidates, summary.new_puzzles, summary.total_own_puzzles
+                );
+            }
+            Ok(())
+        }
         "puzzles" => {
             let subcmd = positional(sub, 0).unwrap_or("next");
             match subcmd {
@@ -1149,6 +1186,10 @@ fn print_help() {
                                                            Check & record an FSRS attempt (>30s = Hard)\n\
            gaps [--side White|Black] [--course ID] [--min-pct 5] [--max-requests 200] [--rating N] [--top 10]\n\
                                                            Opening Insights: unprepared frequent opponent moves (Lichess explorer)\n\
+            }
+            Ok(())
+        }
+           make-game-puzzles [--limit N]                   Turn your own blunders into puzzles (analyzes new games; N = newest games)
            explore [<FEN>|startpos] [--side White|Black]   Opening explorer: master stats merged with repertoire\n\
            adopt --side White|Black --move UCI [--chapter ID] [UCI_PATH...]\n\
                                                            Adopt an explored move; UCI_PATH = moves from the start\n\
@@ -1291,6 +1332,8 @@ mod tests {
         )
         .is_err());
         assert!(run(&mut svc, "puzzles", &["bogus"]).is_err());
+        assert!(run(&mut svc, "make-game-puzzles", &["--limit", "5"]).is_ok());
+        assert!(run(&mut svc, "make-game-puzzles", &["--limit", "x"]).is_err());
         assert!(run(&mut svc, "explore", &["startpos", "--side", "White"]).is_ok());
         assert!(run(&mut svc, "explore", &["startpos", "--side", "Purple"]).is_err());
         assert!(

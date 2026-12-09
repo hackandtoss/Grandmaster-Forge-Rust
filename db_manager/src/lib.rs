@@ -1,3 +1,5 @@
+pub mod own_puzzles;
+pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
 pub mod drills;
 mod puzzle_sources;
 pub mod insights;
@@ -1853,6 +1855,7 @@ impl SqliteStore {
             "ALTER TABLE line_progress ADD COLUMN review_passes INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE line_progress ADD COLUMN mistakes_total INTEGER NOT NULL DEFAULT 0",
             "ALTER TABLE line_progress ADD COLUMN last_mistakes INTEGER NOT NULL DEFAULT 0",
+            "ALTER TABLE puzzles ADD COLUMN source TEXT NOT NULL DEFAULT 'lichess'",
         ];
         for sql in &table_migrations {
             if let Err(e) = self.conn.execute(sql, []) {
@@ -3619,6 +3622,7 @@ impl TrainingStore for SqliteStore {
         self.ensure_drill_tables()?;
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
+        self.init_own_puzzles()?;
         self.init_line_extras()?;
         Ok(())
     }

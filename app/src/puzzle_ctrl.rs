@@ -138,6 +138,9 @@ fn current_filter(app: &AppWindow) -> PuzzleFilter {
         level: app.get_puzzle_level().to_string(),
         theme: (!theme.trim().is_empty()).then_some(theme),
         max_difficulty: None,
+        source: crate::own_puzzles_ctrl::source_filter(
+            &app.global::<OwnPuzzlesBridge>().get_source(),
+        ),
     }
 }
 
@@ -401,16 +404,20 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     .db
                     .get_puzzle(&sched.puzzle.id)?
                     .ok_or_else(|| format!("puzzle {} vanished", sched.puzzle.id))?;
-                Ok((sched, record, svc.puzzle_stats().ok()))
+                let origin = svc.db.get_own_puzzle_origin(&record.id).ok().flatten();
+                Ok((sched, record, svc.puzzle_stats().ok(), origin))
             });
-            let (sched, puzzle, stats) = match picked {
+            let (sched, puzzle, stats, origin) = match picked {
                 Ok(p) => p,
                 Err(e) => {
                     app.set_puzzle_active(false);
                     app.set_puzzle_pick_reason(slint::SharedString::from(""));
                     app.set_puzzle_pick_kind(slint::SharedString::from(""));
                     app.set_puzzle_status(slint::SharedString::from(
-                        if let Some(t) =
+                        if e.contains("from your games") {
+                            "No puzzles from your games yet — press “Make puzzles from my games”."
+                                .to_string()
+                        } else if let Some(t) =
                             filter.theme.as_deref().filter(|_| e.contains("no puzzles"))
                         {
                             format!(
@@ -472,11 +479,18 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             app.set_puzzle_last_move_to(-1);
             app.set_puzzle_legal_targets(empty_legal_targets());
             app.set_puzzle_board_flipped(side_to_move_label(&puzzle.fen) == "Black");
-            app.set_puzzle_meta(slint::SharedString::from(format!(
+            let mut meta = format!(
                 "{} • rated {}",
                 themes_display(&puzzle.theme),
                 puzzle.difficulty
-            )));
+            );
+            if let Some(o) = &origin {
+                meta.push_str(&format!(
+                    " • {}",
+                    crate::own_puzzles_ctrl::origin_text(&o.white, &o.black, o.ply)
+                ));
+            }
+            app.set_puzzle_meta(slint::SharedString::from(meta));
             app.set_puzzle_pick_reason(slint::SharedString::from(pick_reason_text(
                 &sched,
                 &forge_core::tree::local_now_str(),

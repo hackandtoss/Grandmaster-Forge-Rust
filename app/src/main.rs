@@ -14,6 +14,7 @@ mod engine_ctrl;
 mod insights_ctrl;
 mod line_extras_ctrl;
 mod live_ctrl;
+mod own_puzzles_ctrl;
 mod play_ctrl;
 mod puzzle_ctrl;
 mod puzzle_library_ctrl;
@@ -328,6 +329,7 @@ fn main() {
     sync_ctrl::wire(&app, &ctx);
     puzzle_ctrl::wire(&app, &ctx);
     puzzle_library_ctrl::wire(&app, &ctx);
+    own_puzzles_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);
     insights_ctrl::wire(&app, &ctx);
     drills_ctrl::wire(&app, &ctx);
