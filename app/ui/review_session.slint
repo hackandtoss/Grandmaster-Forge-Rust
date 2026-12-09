@@ -1,0 +1,298 @@
+import { TextEdit } from "std-widgets.slint";
+import { ActionButton } from "widgets.slint";
+
+// Your own review of a game (separate from engine analysis): status, the
+// "find the better move" checklist, a takeaway note, the game-list filter, and the
+// Dashboard "From your reviews" card. review_session.rs fills this bridge.
+
+export struct TakeawayItem {
+    game-id: string,
+    title: string,
+    text: string,
+}
+
+export struct PatternItem {
+    label: string,
+    count: int,
+}
+
+export global ReviewSessionBridge {
+    // Current game: "none" | "started" | "reviewed"
+    in property <string> status: "none";
+    in property <string> checklist-text: "";
+    in property <bool> has-mistakes: false;
+    in-out property <string> takeaway: "";
+    in property <string> saved-takeaway: "";
+    in property <string> message: "";
+    callback toggle-reviewed();
+    callback start-checklist();
+    callback save-takeaway(string);
+
+    // Game list filter: "all" | "todo" | "reviewed"
+    in-out property <string> filter: "todo";
+    in property <int> count-all: 0;
+    in property <int> count-todo: 0;
+    in property <int> count-reviewed: 0;
+    callback set-filter(string);
+
+    // Dashboard card
+    in property <int> reviewed-games: 0;
+    in property <int> total-games: 0;
+    in property <[PatternItem]> patterns: [];
+    in property <string> patterns-note: "";
+    in property <[TakeawayItem]> takeaways: [];
+    in property <int> queued-puzzles: 0;
+    callback open-game(string);
+    callback open-puzzles();
+}
+
+component FilterChip inherits Rectangle {
+    in property <string> label;
+    in property <int> count;
+    in property <bool> active;
+    callback clicked();
+    height: 24px;
+    horizontal-stretch: 1;
+    border-radius: 12px;
+    background: root.active ? #eab30826 : chip-area.has-hover ? #262a35 : #1b1e26;
+    border-width: 1px;
+    border-color: root.active ? #eab308aa : #2d313e;
+    chip-area := TouchArea {
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { root.clicked(); }
+    }
+    Text {
+        text: root.label + " · " + root.count;
+        color: root.active ? #fde047 : #a1a1aa;
+        font-size: 11px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// "To review · Reviewed · All" chips above the game list.
+export component GameListFilter inherits HorizontalLayout {
+    spacing: 6px;
+    FilterChip {
+        label: "To review";
+        count: ReviewSessionBridge.count-todo;
+        active: ReviewSessionBridge.filter == "todo";
+        clicked => { ReviewSessionBridge.set-filter("todo"); }
+    }
+    FilterChip {
+        label: "Reviewed";
+        count: ReviewSessionBridge.count-reviewed;
+        active: ReviewSessionBridge.filter == "reviewed";
+        clicked => { ReviewSessionBridge.set-filter("reviewed"); }
+    }
+    FilterChip {
+        label: "All";
+        count: ReviewSessionBridge.count-all;
+        active: ReviewSessionBridge.filter == "all";
+        clicked => { ReviewSessionBridge.set-filter("all"); }
+    }
+}
+
+// Card in Game Review's right column for the selected game.
+export component ReviewSessionCard inherits Rectangle {
+    in property <bool> game-selected: false;
+    private property <bool> reviewed: ReviewSessionBridge.status == "reviewed";
+    private property <bool> dirty: ReviewSessionBridge.takeaway != ReviewSessionBridge.saved-takeaway;
+
+    visible: root.game-selected;
+    height: root.game-selected ? lay.preferred-height : 0px;
+    background: #171a21;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: root.reviewed ? #10b98166 : #272a33;
+
+    lay := VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+
+        HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                height: 20px;
+                width: status-text.preferred-width + 14px;
+                border-radius: 10px;
+                background: root.reviewed ? #10b98126
+                    : ReviewSessionBridge.status == "started" ? #f59e0b22 : #64748b22;
+                status-text := Text {
+                    text: root.reviewed ? "Reviewed"
+                        : ReviewSessionBridge.status == "started" ? "Review in progress" : "Not reviewed";
+                    color: root.reviewed ? #6ee7b7
+                        : ReviewSessionBridge.status == "started" ? #fbbf24 : #cbd5e1;
+                    font-size: 10px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            ActionButton {
+                icon: @image-url("icons/check.svg");
+                label: root.reviewed ? "Reopen" : "Mark reviewed";
+                tooltip: root.reviewed ? "Mark this game as not reviewed" : "Mark this game as reviewed";
+                variant: root.reviewed ? "ghost" : "secondary";
+                button-height: 26px;
+                icon-size: 14px;
+                clicked => { ReviewSessionBridge.toggle-reviewed(); }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: ReviewSessionBridge.checklist-text;
+                color: #a1a1aa;
+                font-size: 11px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if (ReviewSessionBridge.has-mistakes) : ActionButton {
+                icon: @image-url("icons/retry.svg");
+                label: "Checklist";
+                tooltip: "Find the better move for each of your mistakes";
+                variant: "warning";
+                button-height: 26px;
+                icon-size: 14px;
+                clicked => { ReviewSessionBridge.start-checklist(); }
+            }
+        }
+
+        Text {
+            text: "WHAT I LEARNED";
+            color: #71717a;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+        TextEdit {
+            height: 58px;
+            font-size: 12px;
+            wrap: word-wrap;
+            text <=> ReviewSessionBridge.takeaway;
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: ReviewSessionBridge.message;
+                color: #86efac;
+                font-size: 10.5px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            ActionButton {
+                has-icon: false;
+                label: root.dirty ? "Save note" : "Saved";
+                variant: root.dirty ? "primary" : "ghost";
+                enabled: root.dirty;
+                button-height: 26px;
+                clicked => { ReviewSessionBridge.save-takeaway(ReviewSessionBridge.takeaway); }
+            }
+        }
+    }
+}
+
+// Dashboard card: what your reviews say.
+export component ReviewInsightsCard inherits Rectangle {
+    background: #16181d;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: #2a2d36;
+    height: lay.preferred-height;
+
+    lay := VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: "FROM YOUR REVIEWS";
+                color: #10b981;
+                font-size: 11px;
+                font-weight: 800;
+                letter-spacing: 1px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: ReviewSessionBridge.reviewed-games + " of " + ReviewSessionBridge.total-games + " games reviewed";
+                color: #94a3b8;
+                font-size: 11px;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            if (ReviewSessionBridge.queued-puzzles > 0) : ActionButton {
+                has-icon: false;
+                label: "Drill " + ReviewSessionBridge.queued-puzzles + " puzzle" + (ReviewSessionBridge.queued-puzzles == 1 ? "" : "s");
+                tooltip: "Puzzles from the mistakes in your reviewed games";
+                variant: "secondary";
+                button-height: 24px;
+                clicked => { ReviewSessionBridge.open-puzzles(); }
+            }
+        }
+
+        if (ReviewSessionBridge.patterns.length == 0) : Text {
+            text: ReviewSessionBridge.patterns-note;
+            color: #a1a1aa;
+            font-size: 12px;
+            wrap: word-wrap;
+        }
+        if (ReviewSessionBridge.patterns.length > 0) : HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            Text {
+                text: "Repeated mistakes:";
+                color: #a1a1aa;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            for p in ReviewSessionBridge.patterns : Rectangle {
+                height: 22px;
+                width: pat-text.preferred-width + 16px;
+                border-radius: 11px;
+                background: #f43f5e22;
+                border-width: 1px;
+                border-color: #f43f5e66;
+                pat-text := Text {
+                    text: p.label + " ×" + p.count;
+                    color: #fda4af;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+
+        for t in ReviewSessionBridge.takeaways : Rectangle {
+            height: tk-lay.preferred-height;
+            border-radius: 6px;
+            background: tk-area.has-hover ? #20242d : #1b1e26;
+            tk-area := TouchArea {
+                mouse-cursor: MouseCursor.pointer;
+                clicked => { ReviewSessionBridge.open-game(t.game-id); }
+            }
+            tk-lay := VerticalLayout {
+                padding: 8px;
+                spacing: 2px;
+                Text {
+                    text: "\"" + t.text + "\"";
+                    color: #e4e4e7;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: t.title;
+                    color: #71717a;
+                    font-size: 10px;
+                }
+            }
+        }
+    }
+}

@@ -321,6 +321,25 @@ impl ForgeService {
             }
         }
         let theme = filter.theme.as_deref().filter(|t| !t.trim().is_empty());
+        // Puzzles queued by a finished game review come first (unless a theme is
+        // chosen or only Lichess puzzles are wanted).
+        if theme.is_none() && filter.source.as_deref() != Some("lichess") {
+            let queue = self.db.review_puzzle_queue().unwrap_or_default();
+            if let Some(c) = queue.iter().find_map(|id| {
+                cands
+                    .iter()
+                    .find(|c| &c.record.id == id && !exclude_ids.contains(id))
+            }) {
+                return Ok(ScheduledPuzzle {
+                    puzzle: puzzle_view(c.record.clone()),
+                    reason: "review".to_string(),
+                    due_date: c.card.as_ref().map(|k| k.due_date.clone()),
+                    stability: c.card.as_ref().map(|k| k.stability),
+                    reps: c.card.as_ref().map_or(0, |k| k.reps),
+                    target_rating: target,
+                });
+            }
+        }
         let params = SelectParams {
             today: &today,
             rating: target,
@@ -399,6 +418,8 @@ impl ForgeService {
                 created_at: now_ts.clone(),
             })
         })?;
+        // Attempted once: FSRS schedules it from here on.
+        self.db.dequeue_review_puzzle(&puzzle.id)?;
         // get_review_events_for_target is newest-first; replay needs oldest-first.
         let history: Vec<(String, Rating)> = self
             .db

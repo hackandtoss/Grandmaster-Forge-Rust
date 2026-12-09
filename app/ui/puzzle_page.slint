@@ -228,13 +228,15 @@ export component PuzzlePage inherits HorizontalLayout {
                     height: 22px;
                     width: reason-text.preferred-width + 20px;
                     background: root.puzzle-pick-kind == "due" ? #f59e0b33
-                        : root.puzzle-pick-kind == "weakness" ? #f43f5e33 : #6d28d933;
+                        : root.puzzle-pick-kind == "weakness" ? #f43f5e33
+                        : root.puzzle-pick-kind == "review" ? #10b98133 : #6d28d933;
                     border-radius: 11px;
                     reason-text := Text {
                         x: 10px;
                         text: root.puzzle-pick-reason;
                         color: root.puzzle-pick-kind == "due" ? #fbbf24
-                            : root.puzzle-pick-kind == "weakness" ? #fb7185 : #c4b5fd;
+                            : root.puzzle-pick-kind == "weakness" ? #fb7185
+                            : root.puzzle-pick-kind == "review" ? #6ee7b7 : #c4b5fd;
                         font-size: 11px;
                         font-weight: 700;
                         vertical-alignment: center;

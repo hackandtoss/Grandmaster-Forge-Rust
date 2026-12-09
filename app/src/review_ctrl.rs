@@ -520,6 +520,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            crate::review_session::begin_load();
             let (game, positions, (white_prior, black_prior)) = {
                 let mut st = lock_state(&state);
                 st.review_retry_pending_promo = None;
@@ -528,9 +529,6 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.review_retry_solved = false;
                 let game = st.db.get_game_by_id(&game_id).ok().flatten();
                 let positions = st.db.get_positions_for_game(&game_id).unwrap_or_default();
-                if game.is_some() {
-                    let _ = st.db.mark_game_user_reviewed(&game_id);
-                }
                 let priors = game
                     .as_ref()
                     .map(|g| {
@@ -826,6 +824,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             ))));
             sync_review_captured_pieces(&app, start_fen);
             crate::live_ctrl::review_cursor_changed(start_fen.to_string());
+            crate::review_session::game_opened(&app, &state);
         });
     }
 
@@ -1097,6 +1096,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 update_review_eval_bar(&app, idx);
                 update_review_arrows(&app);
             }
+            crate::review_session::move_viewed(&app, &state, idx);
         });
     }
 

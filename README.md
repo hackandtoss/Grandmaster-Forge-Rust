@@ -95,6 +95,13 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Move timeline displays SAN notation, post-move board visualization (auto-flipped for Black), Best Continuation, and Tactical Motif / Coach Note
 - Worst user eval drop (>= 60 cp) generates a corrective repertoire tree and attaches a named, drillable line under `Game Mistakes (White/Black)`
 
+### Your own reviews
+- Engine analysis and your review are tracked apart: a game is "In progress" once you open it and "Reviewed" when you have stepped onto each of your mistakes and reached the last move, finished the checklist, or pressed Mark reviewed (Reopen undoes it)
+- The game list filters To review / Reviewed / All, with counts
+- The review card's Checklist walks your Misses, Mistakes and Blunders and asks for a better move before showing it; the result (found first time, without a hint) is stored with the game
+- A "What I learned" note per game; the Dashboard's "From your reviews" card lists recent notes and the mistake themes that repeat across reviewed games
+- Finishing a review puts that game's own puzzles first in the Puzzle Trainer (tagged "From your game review"), making them from the game first if it was never scanned
+
 ### Mistake Trees
 - Recurring blunders are grouped by the position they occur in, not treated as one-off errors
 - Each mistake position becomes a corrective node in the repertoire tree so the fix is drilled like any other line

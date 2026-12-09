@@ -1,4 +1,6 @@
+pub mod game_reviews;
 pub mod own_puzzles;
+pub use game_reviews::{GameReview, ReviewStatus, ReviewedMistake, TakeawayRow};
 pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
 pub mod drills;
 pub mod insights;
@@ -846,46 +848,6 @@ impl SqliteStore {
             )
             .map_err(|e| e.to_string())?;
         Ok(())
-    }
-
-    /// Games the user has not opened in Game Review yet. Engine analysis alone
-    /// (batch analysis, puzzles from games) does not count as a review.
-    pub fn get_unreviewed_games_count(&self) -> Result<u32, String> {
-        let count: u32 = self
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM games WHERE user_reviewed_at IS NULL",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(count)
-    }
-
-    /// Record that the user opened this game in Game Review (first time only).
-    pub fn mark_game_user_reviewed(&self, game_id: &str) -> Result<(), String> {
-        self.conn
-            .execute(
-                "UPDATE games SET user_reviewed_at = strftime('%Y-%m-%dT%H:%M:%SZ','now')
-                 WHERE id = ?1 AND user_reviewed_at IS NULL",
-                [game_id],
-            )
-            .map_err(|e| e.to_string())?;
-        Ok(())
-    }
-
-    /// Ids of games the user has opened in Game Review.
-    pub fn user_reviewed_game_ids(&self) -> Result<std::collections::HashSet<String>, String> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT id FROM games WHERE user_reviewed_at IS NOT NULL")
-            .map_err(|e| e.to_string())?;
-        let ids = stmt
-            .query_map([], |r| r.get::<_, String>(0))
-            .map_err(|e| e.to_string())?
-            .collect::<Result<_, _>>()
-            .map_err(|e| e.to_string())?;
-        Ok(ids)
     }
 
     /// `(ply, fen_before, eval_cp_after_white_pov, centipawn_loss)` for every stored
@@ -3678,6 +3640,7 @@ impl TrainingStore for SqliteStore {
         self.migrate_sm2_to_fsrs()?;
         self.backfill_uncategorized_course_lines()?;
         self.init_own_puzzles()?;
+        self.init_game_reviews()?;
         self.ensure_progress_tables()?;
         self.init_line_extras()?;
         Ok(())

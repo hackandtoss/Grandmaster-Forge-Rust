@@ -513,10 +513,10 @@ pub fn make_refresh_data(
             st.top_weakness_motif = wr.top_tactical_motif.as_ref().map(|(m, _)| m.clone());
 
             let games = st.db.get_games().unwrap_or_default();
-            // (engine-analysed games -> accuracy, games the user opened in Game Review)
+            // (engine-analysed games -> accuracy, the user's own review status)
             let reviewed_map = (
                 st.db.get_reviewed_games_map().unwrap_or_default(),
-                st.db.user_reviewed_game_ids().unwrap_or_default(),
+                st.db.review_statuses().unwrap_or_default(),
             );
             let courses = st.db.get_courses().unwrap_or_default();
             let progress_map = st.db.all_courses_progress(&today).unwrap_or_default();
@@ -677,7 +677,9 @@ pub fn make_refresh_data(
                 );
                 let analysed_entry = reviewed_map.0.get(&g.id);
                 let analysed = analysed_entry.is_some();
-                let reviewed = reviewed_map.1.contains(&g.id);
+                let review = reviewed_map.1.get(&g.id).copied();
+                let reviewed = review == Some(db_manager::ReviewStatus::Reviewed);
+                let in_progress = review == Some(db_manager::ReviewStatus::Started);
                 let accuracy_text = analysed_entry
                     .and_then(|opt| *opt)
                     .map(|acc| format!("{:.0}%", acc))
@@ -694,14 +696,14 @@ pub fn make_refresh_data(
                     avatar_id: slint::SharedString::from(avatar_id),
                     outcome_kind: slint::SharedString::from(outcome_kind),
                     reviewed,
+                    in_progress,
                     analysed,
                     accuracy_text: slint::SharedString::from(accuracy_text),
                 }
             })
             .collect();
-        app.set_games(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-            game_entries,
-        ))));
+        crate::review_session::set_game_list(&app, game_entries);
+        crate::review_session::refresh_insights(&app, &lock_state(&state).db);
 
         let line_entries = {
             let st = lock_state(&state);

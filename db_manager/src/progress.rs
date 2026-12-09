@@ -305,34 +305,6 @@ impl SqliteStore {
             .map_err(|e| e.to_string())
     }
 
-    /// The newest game the user has not opened in Game Review: (id, white, black, date).
-    pub fn latest_unreviewed_game(
-        &self,
-    ) -> Result<Option<(String, String, String, String)>, String> {
-        match self.conn.query_row(
-            "SELECT g.id, g.white, g.black, COALESCE(g.played_at, '') FROM games g
-             WHERE g.user_reviewed_at IS NULL
-             ORDER BY g.played_at DESC, g.id DESC LIMIT 1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        ) {
-            Ok(v) => Ok(Some(v)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.to_string()),
-        }
-    }
-
-    /// True when the user has opened the game in Game Review.
-    pub fn game_is_user_reviewed(&self, game_id: &str) -> bool {
-        self.conn
-            .query_row(
-                "SELECT 1 FROM games WHERE id = ?1 AND user_reviewed_at IS NOT NULL",
-                [game_id],
-                |_| Ok(()),
-            )
-            .is_ok()
-    }
-
     /// True when the game has at least one analysed position.
     pub fn game_is_analysed(&self, game_id: &str) -> bool {
         self.conn
@@ -578,6 +550,8 @@ mod tests {
         s.insert_position(&pos("g2", 1, None, Some(10))).unwrap();
         assert_eq!(s.latest_unreviewed_game().unwrap().unwrap().0, "g2");
         assert_eq!(s.get_unreviewed_games_count().unwrap(), 3);
+        s.start_game_review("g2").unwrap();
+        assert!(!s.game_is_user_reviewed("g2"));
         s.mark_game_user_reviewed("g2").unwrap();
         assert!(s.game_is_user_reviewed("g2"));
         assert!(s.user_reviewed_game_ids().unwrap().contains("g2"));

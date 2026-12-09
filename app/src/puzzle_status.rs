@@ -49,6 +49,7 @@ pub(crate) fn pick_reason_text(s: &ScheduledPuzzle, today: &str) -> String {
             format!("New · closest to your level ({})", s.target_rating)
         }
         "new" => "New puzzle".to_string(),
+        "review" => "From your game review".to_string(),
         other => other.to_string(),
     }
 }

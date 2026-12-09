@@ -9,7 +9,8 @@ export struct GameEntry {
     is-bot: bool,
     avatar-id: string,
     outcome-kind: string, // "win" | "loss" | "draw" | ""
-    reviewed: bool,  // the user opened it in Game Review
+    reviewed: bool,  // the user finished reviewing it
+    in-progress: bool,  // the user opened it in Game Review but has not finished
     analysed: bool,  // the engine has analysed it
     accuracy-text: string,
 }

@@ -25,7 +25,7 @@ pub fn recommend_next_action(snapshot: &UserSnapshot) -> NextAction {
         return NextAction {
             mode: TrainingMode::ReviewRecentGame,
             reason: format!(
-                "Review {} unanalyzed game(s) to uncover mistakes and generate improvement lines.",
+                "You have {} game(s) you have not reviewed yet. Step through your mistakes and note what you learned.",
                 snapshot.unreviewed_games
             ),
         };

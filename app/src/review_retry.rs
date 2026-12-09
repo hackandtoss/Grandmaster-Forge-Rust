@@ -177,6 +177,11 @@ pub(crate) fn handle_review_retry_move(st: &mut AppState, app: &AppWindow, uci_t
     let is_correct = (!st.review_retry_best_uci.is_empty()
         && played_uci.eq_ignore_ascii_case(&st.review_retry_best_uci))
         || next_pos.is_checkmate();
+    crate::review_session::checklist_attempt(
+        app.get_retry_mistake_ply_index(),
+        is_correct,
+        st.review_hint_level > 0,
+    );
 
     if is_correct {
         let before_pos = st.review_retry_chess.clone();
@@ -310,9 +315,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let start = if cur < 0 { 0 } else { (cur + 1) as usize };
             let side_filter = st.review_retry_side_filter.clone();
             if !enter_retry_mistake_from(&mut st, &app, start, false, side_filter.as_deref()) {
-                app.set_retry_mistake_status(slint::SharedString::from(
-                    "All mistakes reviewed! Click Exit to return to the game timeline.",
-                ));
+                let msg = crate::review_session::checklist_done(&app, &st).unwrap_or_else(|| {
+                    "All mistakes reviewed! Click Exit to return to the game timeline.".to_string()
+                });
+                app.set_retry_mistake_status(slint::SharedString::from(msg));
             }
         });
     }
@@ -385,6 +391,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.review_retry_side_filter = None;
                 clear_review_hints(&mut st, &app);
             }
+            crate::review_session::checklist_cancel();
             let idx = app.get_selected_move_index();
             app.set_retry_mistake_active(false);
             app.set_retry_mistake_wrong_attempt(false);

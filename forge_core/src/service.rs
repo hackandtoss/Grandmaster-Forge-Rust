@@ -2276,6 +2276,57 @@ mod tests {
     }
 
     #[test]
+    fn review_queue_puzzle_is_served_first_then_scheduled() {
+        let mut svc = test_service();
+        svc.db
+            .insert_game(&db_manager::GameRecord {
+                id: "g1".into(),
+                source: "t".into(),
+                white: "You".into(),
+                black: "Bot".into(),
+                result: None,
+                eco: None,
+                pgn: String::new(),
+                played_at: None,
+            })
+            .unwrap();
+        for (id, own) in [("lichess_x", false), ("own_g1_12", true)] {
+            let p = db_manager::PuzzleRecord {
+                id: id.into(),
+                fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1".into(),
+                solution_uci: "a1a8".into(),
+                theme: "mateIn1".into(),
+                difficulty: 1500,
+            };
+            if own {
+                svc.db.insert_own_puzzle(&p, "g1", 12).unwrap();
+            } else {
+                svc.db.insert_puzzle(&p).unwrap();
+            }
+        }
+        svc.db.queue_review_puzzles("g1", None).unwrap();
+        let first = svc
+            .next_filtered_puzzle(&crate::puzzle_sched::PuzzleFilter::default(), &[])
+            .unwrap();
+        assert_eq!(
+            (first.puzzle.id.as_str(), first.reason.as_str()),
+            ("own_g1_12", "review")
+        );
+        // A theme filter or the Lichess source skips the queue.
+        let lichess = crate::puzzle_sched::PuzzleFilter {
+            source: Some("lichess".into()),
+            ..Default::default()
+        };
+        assert_ne!(
+            svc.next_filtered_puzzle(&lichess, &[]).unwrap().reason,
+            "review"
+        );
+        svc.record_puzzle_attempt("own_g1_12", true, Some(5))
+            .unwrap();
+        assert!(svc.db.review_puzzle_queue().unwrap().is_empty());
+    }
+
+    #[test]
     fn create_rename_delete_course_chapter_and_export_pgn() {
         let mut svc = test_service();
 

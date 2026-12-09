@@ -457,6 +457,8 @@ pub fn build_puzzle(
 pub struct MakeOptions {
     /// Only look at the newest N games (None = all).
     pub limit: Option<usize>,
+    /// Only this game (None = every game).
+    pub game_id: Option<String>,
     /// Depth used to analyze games that have no evals yet.
     pub analyze_depth: u32,
     /// Depth of the MultiPV verification searches.
@@ -468,6 +470,7 @@ impl Default for MakeOptions {
     fn default() -> Self {
         Self {
             limit: None,
+            game_id: None,
             analyze_depth: 10,
             verify_depth: 14,
             config: PuzzleConfig::default(),
@@ -542,6 +545,9 @@ impl ForgeService {
     ) -> Result<MakeSummary, String> {
         self.db.init_own_puzzles()?;
         let mut games = self.db.get_games()?;
+        if let Some(id) = &opts.game_id {
+            games.retain(|g| &g.id == id);
+        }
         if let Some(n) = opts.limit {
             games.truncate(n);
         }

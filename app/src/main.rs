@@ -26,6 +26,7 @@ mod repertoire_ctrl;
 mod review_analysis;
 mod review_ctrl;
 mod review_retry;
+mod review_session;
 mod sound;
 mod state;
 mod study_import_ctrl;
@@ -356,6 +357,7 @@ fn main() {
     insights_ctrl::wire(&app, &ctx);
     progress_ctrl::wire(&app, &ctx);
     plan_ctrl::wire(&app, &ctx);
+    review_session::wire(&app, &ctx);
     drills_ctrl::wire(&app, &ctx);
     endgame_ctrl::refresh_endgame_list(&state, &app);
     builder_ctrl::wire(&app, &ctx);

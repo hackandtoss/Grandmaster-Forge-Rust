@@ -4,6 +4,7 @@ import { ChessBoard } from "board.slint";
 import { LiveAnalysisPanel } from "analysis_panel.slint";
 import { ActionButton, MoveRatingBadge, MoveRatingIcon, CoachAvatar, OpponentAvatar, CapturedPiecesStrip } from "widgets.slint";
 import { Theme } from "theme.slint";
+import { GameListFilter, ReviewSessionCard } from "review_session.slint";
 
 // ReviewPage: Chess.com-style Game Review with tight eval bar, continuous area/line
 // evaluation graph, compact SVG transport controls, and auto-capped board sizing (no scrollbar).
@@ -163,11 +164,12 @@ export component ReviewPage inherits HorizontalLayout {
 
         // Game List
         Text {
-            text: "Reviewed Games";
+            text: "Your Games";
             color: #ffffff;
             font-size: 15px;
             font-weight: 700;
         }
+        GameListFilter {}
 
         Rectangle {
             background: #1a1a1e;
@@ -272,19 +274,19 @@ export component ReviewPage inherits HorizontalLayout {
                                         vertical-alignment: center;
                                     }
 
-                                    if (game.reviewed || game.analysed) : VerticalLayout {
+                                    if (game.reviewed || game.in-progress || game.analysed) : VerticalLayout {
                                         alignment: center;
                                         Rectangle {
                                             height: 15px;
                                             width: rev-tag-lbl.preferred-width + 8px;
                                             border-radius: 4px;
-                                            background: game.reviewed ? #10b98124 : #64748b24;
+                                            background: game.reviewed ? #10b98124 : game.in-progress ? #f59e0b22 : #64748b24;
                                             border-width: 1px;
-                                            border-color: game.reviewed ? #10b98188 : #64748b88;
+                                            border-color: game.reviewed ? #10b98188 : game.in-progress ? #f59e0b88 : #64748b88;
                                             rev-tag-lbl := Text {
-                                                text: (game.reviewed ? "Reviewed" : "Analysed")
+                                                text: (game.reviewed ? "Reviewed" : game.in-progress ? "In progress" : "Analysed")
                                                     + (game.accuracy-text != "" ? " · " + game.accuracy-text : "");
-                                                color: game.reviewed ? #6ee7b7 : #cbd5e1;
+                                                color: game.reviewed ? #6ee7b7 : game.in-progress ? #fbbf24 : #cbd5e1;
                                                 font-size: 9px;
                                                 font-weight: 800;
                                                 horizontal-alignment: center;
@@ -338,7 +340,7 @@ export component ReviewPage inherits HorizontalLayout {
                                     animate background { duration: 100ms; }
 
                                     Text {
-                                        text: game.reviewed ? "Re-Review" : "Review";
+                                        text: game.reviewed ? "Re-Review" : game.in-progress ? "Continue" : "Review";
                                         color: rev-btn-touch.has-hover || root.selected-game-id == game.id ? #ffffff
                                             : game.reviewed ? #6ee7b7 : #fde047;
                                         font-size: 9.5px;
@@ -1610,6 +1612,7 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
             Text { text: root.review-status; color: #94a3b8; font-size: 11px; wrap: word-wrap; }
+            ReviewSessionCard { game-selected: root.selected-game-id != ""; }
             if (root.engine-notice != "") : Text { text: root.engine-notice; color: #f59e0b; font-size: 11px; wrap: word-wrap; }
 
             // Chess.com-style Two-Column Move Table
