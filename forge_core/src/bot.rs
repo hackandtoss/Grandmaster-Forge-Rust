@@ -397,6 +397,89 @@ pub fn select_weakness_book_move<'a>(
     moves.get(idx).map(|(rec, _)| rec)
 }
 
+/// Select a Maia policy move that steers toward known weakness positions without leaving
+/// Maia's plausible policy set. Steering candidates are sampled in proportion to policy.
+pub fn select_weakness_maia_move(
+    candidates: &[engine_controller::maia::MaiaCandidate],
+    pos: &Chess,
+    profile: &WeaknessSparProfile,
+    seed: u64,
+) -> Option<String> {
+    let mut legal = Vec::new();
+    for candidate in candidates {
+        if !candidate.probability.is_finite() || !(0.0..=1.0).contains(&candidate.probability) {
+            continue;
+        }
+        let Ok(uci) = candidate.uci.parse::<Uci>() else {
+            continue;
+        };
+        if uci.to_move(pos).is_ok() {
+            legal.push(candidate);
+        }
+    }
+    let top = legal
+        .iter()
+        .map(|candidate| candidate.probability)
+        .fold(0.0_f64, f64::max);
+    if legal.is_empty() || top <= 0.0 {
+        return None;
+    }
+
+    let plausible_floor = 0.05_f64.max(top * 0.5);
+    let cur_key = position_key_4(pos);
+    let normalized_deviations: HashSet<String> = profile
+        .user_deviation_keys
+        .iter()
+        .map(|key| normalize_fen_key_4(key))
+        .collect();
+    let targeted_ucis: HashSet<String> = profile
+        .target_opponent_ucis
+        .iter()
+        .filter(|(key, _)| **key == cur_key || normalize_fen_key_4(key) == cur_key)
+        .flat_map(|(_, ucis)| ucis.iter().map(|uci| uci.trim().to_ascii_lowercase()))
+        .collect();
+
+    let mut steering = Vec::new();
+    for candidate in legal
+        .iter()
+        .copied()
+        .filter(|c| c.probability >= plausible_floor)
+    {
+        let uci_text = candidate.uci.trim().to_ascii_lowercase();
+        let targets_uci = targeted_ucis.contains(&uci_text);
+        let reaches_deviation = if normalized_deviations.is_empty() {
+            false
+        } else {
+            candidate
+                .uci
+                .parse::<Uci>()
+                .ok()
+                .and_then(|uci| uci.to_move(pos).ok())
+                .is_some_and(|mv| {
+                    let mut next = pos.clone();
+                    next.play_unchecked(&mv);
+                    normalized_deviations.contains(&position_key_4(&next))
+                })
+        };
+        if targets_uci || reaches_deviation {
+            steering.push(candidate);
+        }
+    }
+
+    if steering.is_empty() {
+        return legal
+            .iter()
+            .find(|candidate| candidate.probability == top)
+            .map(|candidate| candidate.uci.clone());
+    }
+    let weights: Vec<f64> = steering
+        .iter()
+        .map(|candidate| candidate.probability)
+        .collect();
+    let index = weighted_pick_index(&weights, seed)?;
+    steering.get(index).map(|candidate| candidate.uci.clone())
+}
+
 /// Sample a legal opening move from a Lichess rating-bracket Explorer response.
 /// Returns `(uci, san)` when at least one legal candidate is present.
 pub fn sample_lichess_explorer_move(
@@ -1887,6 +1970,63 @@ mod tests {
         assert!(
             panic_non_pv1 > calm_non_pv1 + 60,
             "time-pressure penalty should noticeably raise non-PV1 rate: panic={panic_non_pv1}/400 vs calm={calm_non_pv1}/400"
+        );
+    }
+
+    #[test]
+    fn maia_spar_selects_plausible_weakness_target_deterministically() {
+        let pos = chess_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        let candidates = vec![
+            engine_controller::maia::MaiaCandidate {
+                uci: "e2e4".into(),
+                probability: 0.60,
+            },
+            engine_controller::maia::MaiaCandidate {
+                uci: "d2d4".into(),
+                probability: 0.35,
+            },
+            engine_controller::maia::MaiaCandidate {
+                uci: "g1f3".into(),
+                probability: 0.05,
+            },
+        ];
+        let mut profile = WeaknessSparProfile::default();
+        profile
+            .target_opponent_ucis
+            .insert(position_key_4(&pos), vec!["d2d4".into()]);
+        let first = select_weakness_maia_move(&candidates, &pos, &profile, 47)
+            .expect("candidate should be chosen");
+        let second = select_weakness_maia_move(&candidates, &pos, &profile, 47)
+            .expect("candidate should be chosen");
+        assert_eq!(first, "d2d4");
+        assert_eq!(first, second);
+        assert!(candidates.iter().any(|candidate| candidate.uci == first));
+    }
+
+    #[test]
+    fn maia_spar_ignores_below_floor_steering_candidate() {
+        let pos = chess_from_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        let candidates = vec![
+            engine_controller::maia::MaiaCandidate {
+                uci: "e2e4".into(),
+                probability: 0.60,
+            },
+            engine_controller::maia::MaiaCandidate {
+                uci: "d2d4".into(),
+                probability: 0.35,
+            },
+            engine_controller::maia::MaiaCandidate {
+                uci: "g1f3".into(),
+                probability: 0.05,
+            },
+        ];
+        let mut profile = WeaknessSparProfile::default();
+        profile
+            .target_opponent_ucis
+            .insert(position_key_4(&pos), vec!["g1f3".into()]);
+        assert_eq!(
+            select_weakness_maia_move(&candidates, &pos, &profile, 3).as_deref(),
+            Some("e2e4")
         );
     }
 

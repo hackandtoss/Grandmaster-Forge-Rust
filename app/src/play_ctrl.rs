@@ -7,8 +7,9 @@ use db_manager::SqliteStore;
 use engine_controller::maia::{select_nearest_weights, MaiaEngine};
 use forge_core::bot::{
     last_move_capture_square, offline_elo_book_move, runtime_seed, sample_lichess_explorer_move,
-    select_human_move_with_options, select_weakness_book_move, select_weighted_book_move, BotMode,
-    BotSelectionOptions, BotStyle, EloProfile, EndgameSpecialty, WeaknessSparProfile,
+    select_human_move_with_options, select_weakness_book_move, select_weakness_maia_move,
+    select_weighted_book_move, BotMode, BotSelectionOptions, BotStyle, EloProfile,
+    EndgameSpecialty, WeaknessSparProfile,
 };
 use forge_core::clock::{
     format_clock_ms, simulated_bot_think_ms, time_pressure_elo_penalty, ChessClock, TimeControl,
@@ -979,16 +980,36 @@ pub(crate) fn trigger_bot_turn(
                             .map(|eng| (weight.elo, eng));
                         }
                         match guard.as_mut() {
-                            Some((_, eng)) => match eng.best_move_from_start(
-                                crate::line_extras_ctrl::play_start_fen().as_deref(),
-                                &moves_uci,
-                            ) {
-                                Ok(uci) => Some(uci),
-                                Err(_) => {
-                                    *guard = None;
-                                    None
+                            Some((_, eng)) => {
+                                if bot_mode == BotMode::SparWeaknesses {
+                                    match eng.candidate_moves_from_start(
+                                        crate::line_extras_ctrl::play_start_fen().as_deref(),
+                                        &moves_uci,
+                                    ) {
+                                        Ok(candidates) => select_weakness_maia_move(
+                                            &candidates,
+                                            &chess_snapshot,
+                                            &weakness_profile,
+                                            seed,
+                                        ),
+                                        Err(_) => {
+                                            *guard = None;
+                                            None
+                                        }
+                                    }
+                                } else {
+                                    match eng.best_move_from_start(
+                                        crate::line_extras_ctrl::play_start_fen().as_deref(),
+                                        &moves_uci,
+                                    ) {
+                                        Ok(uci) => Some(uci),
+                                        Err(_) => {
+                                            *guard = None;
+                                            None
+                                        }
+                                    }
                                 }
-                            },
+                            }
                             None => None,
                         }
                     };
