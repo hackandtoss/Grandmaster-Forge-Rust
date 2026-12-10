@@ -351,6 +351,16 @@ pub struct AnalysisSummary {
     pub engine_notice: Option<String>,
 }
 
+fn clear_stale_analysis(position: &mut PositionRecord, run_id: &str) {
+    position.centipawn_loss = None;
+    position.mistake_class = None;
+    position.best_move = None;
+    position.tactical_theme = None;
+    position.tactical_note = None;
+    position.eval_cp = None;
+    position.analysis_run_id = Some(run_id.to_string());
+}
+
 #[derive(Debug, Clone)]
 pub struct AnalysisPlyProgress {
     pub ply_index: usize,
@@ -1390,6 +1400,7 @@ impl ForgeService {
                     tactical_theme: None,
                     tactical_note: None,
                     eval_cp: None,
+                    analysis_run_id: None,
                 })?;
             }
             Ok(())
@@ -1431,6 +1442,31 @@ impl ForgeService {
             movetime_ms: review_time_cap_ms(depth),
             ..Default::default()
         };
+        let run_started_at = tree::utc_timestamp_str();
+        static ANALYSIS_RUN_SEQUENCE: std::sync::atomic::AtomicU64 =
+            std::sync::atomic::AtomicU64::new(0);
+        let run_id = format!(
+            "analysis_{}_{}_{}",
+            game_id,
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
+            ANALYSIS_RUN_SEQUENCE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        self.db.start_analysis_run(&db_manager::AnalysisRun {
+            id: run_id.clone(),
+            game_id: game_id.to_string(),
+            engine_name: sf.engine_name().to_string(),
+            engine_id: sf.engine_id().map(str::to_string),
+            depth,
+            multipv: 2,
+            movetime_cap_ms: limits.movetime_ms,
+            started_at: run_started_at,
+            finished_at: None,
+            plies_total: 0,
+            plies_failed: 0,
+        })?;
         let user_side = tree::user_side_for_game(&game.white, &game.black);
         struct PlyOutcome {
             loss: Option<i32>,
@@ -1439,6 +1475,7 @@ impl ForgeService {
             is_book: bool,
         }
         let total_plies = positions.len();
+        let mut failed_plies = 0u32;
         let mut eval_outcomes: Vec<PlyOutcome> = Vec::with_capacity(total_plies);
 
         for (ply_index, pos) in positions.iter().enumerate() {
@@ -1483,6 +1520,10 @@ impl ForgeService {
                 },
                 &limits,
             ) else {
+                failed_plies += 1;
+                let mut stale = pos.clone();
+                clear_stale_analysis(&mut stale, &run_id);
+                self.db.insert_position(&stale)?;
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1500,6 +1541,10 @@ impl ForgeService {
                 continue;
             };
             let Some(top_var) = analysis.variations.first() else {
+                failed_plies += 1;
+                let mut stale = pos.clone();
+                clear_stale_analysis(&mut stale, &run_id);
+                self.db.insert_position(&stale)?;
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1585,6 +1630,10 @@ impl ForgeService {
                 };
 
             let Some(played_score) = played_score else {
+                failed_plies += 1;
+                let mut stale = pos.clone();
+                clear_stale_analysis(&mut stale, &run_id);
+                self.db.insert_position(&stale)?;
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1696,6 +1745,7 @@ impl ForgeService {
             updated.tactical_theme = diagnosis.as_ref().map(|d| d.primary_motif.to_string());
             updated.tactical_note = Some(coach_note);
             updated.eval_cp = Some(white_eval_cp);
+            updated.analysis_run_id = Some(run_id.clone());
             self.db.insert_position(&updated)?;
             self.db.set_position_motifs(
                 &updated.id,
@@ -1711,6 +1761,13 @@ impl ForgeService {
                 class_name,
             });
         }
+
+        self.db.finish_analysis_run(
+            &run_id,
+            &tree::utc_timestamp_str(),
+            total_plies as u32,
+            failed_plies,
+        )?;
 
         let acc_input: Vec<accuracy::EvalMove> = positions
             .iter()
@@ -2347,6 +2404,32 @@ impl ForgeService {
 mod tests {
     use super::*;
 
+    #[test]
+    fn failed_analysis_clears_stale_position_fields_and_tags_attempt() {
+        let mut position = PositionRecord {
+            id: "p1".into(),
+            game_id: "g1".into(),
+            ply: 1,
+            fen: "fen".into(),
+            played_move: "e2e4".into(),
+            centipawn_loss: Some(120),
+            mistake_class: Some("Blunder".into()),
+            best_move: Some("d2d4".into()),
+            tactical_theme: Some("fork".into()),
+            tactical_note: Some("old note".into()),
+            eval_cp: Some(-200),
+            analysis_run_id: None,
+        };
+        clear_stale_analysis(&mut position, "new-run");
+        assert_eq!(position.centipawn_loss, None);
+        assert_eq!(position.mistake_class, None);
+        assert_eq!(position.best_move, None);
+        assert_eq!(position.tactical_theme, None);
+        assert_eq!(position.tactical_note, None);
+        assert_eq!(position.eval_cp, None);
+        assert_eq!(position.analysis_run_id.as_deref(), Some("new-run"));
+    }
+
     fn test_service() -> ForgeService {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
@@ -2847,14 +2930,6 @@ mod tests {
                 }
             }
         }
-        let manifest_mock = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("..")
-            .join("target")
-            .join("debug")
-            .join(mock_bin);
-        if manifest_mock.is_file() {
-            return Some(manifest_mock.to_string_lossy().to_string());
-        }
         engine_controller::discover_stockfish().map(|p| p.to_string_lossy().to_string())
     }
 
@@ -2884,6 +2959,16 @@ mod tests {
         let expected_ucis = ["e2e4", "e7e5", "g1f3", "b8c6"];
         assert_eq!(summary.total_plies, expected_ucis.len());
         assert_eq!(progress_events.len(), expected_ucis.len());
+        let run = svc.db.latest_analysis_run(&game_id).unwrap().unwrap();
+        assert_eq!(run.depth, 1);
+        assert!(!run.engine_name.is_empty());
+        assert!(run.engine_id.as_deref().is_some_and(|id| !id.is_empty()));
+        assert_eq!(run.plies_total as usize, expected_ucis.len());
+        assert_eq!(run.plies_failed, 0);
+        let stored = svc.db.get_positions_for_game(&game_id).unwrap();
+        assert!(stored
+            .iter()
+            .all(|p| p.analysis_run_id.as_deref() == Some(run.id.as_str())));
 
         let mut expected_board = Chess::default();
         for (i, (ev, &expected_uci)) in progress_events.iter().zip(expected_ucis.iter()).enumerate()

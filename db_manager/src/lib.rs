@@ -1,8 +1,10 @@
+pub mod analysis_runs;
 pub mod game_reviews;
 pub mod own_puzzles;
 pub mod player_stats;
 pub mod position_motifs;
 pub mod practice_stats;
+pub use analysis_runs::{AnalysisDepthCount, AnalysisRun};
 pub use game_reviews::{GameReview, ReviewStatus, ReviewedMistake, TakeawayRow};
 pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
 pub use player_stats::{PlatformRating, ReviewedMove, ThemeStat};
@@ -60,6 +62,7 @@ CREATE TABLE IF NOT EXISTS positions (
     tactical_theme TEXT,
     tactical_note TEXT,
     eval_cp INTEGER,
+    analysis_run_id TEXT,
     FOREIGN KEY(game_id) REFERENCES games(id)
 );
 "#,
@@ -438,6 +441,7 @@ pub struct PositionRecord {
     pub tactical_theme: Option<String>,
     pub tactical_note: Option<String>,
     pub eval_cp: Option<i32>,
+    pub analysis_run_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -771,7 +775,7 @@ impl SqliteStore {
             .conn
             .prepare(
                 "SELECT id, game_id, ply, fen, played_move, centipawn_loss, mistake_class,
-                        best_move, tactical_theme, tactical_note, eval_cp
+                        best_move, tactical_theme, tactical_note, eval_cp, analysis_run_id
                  FROM positions WHERE game_id = ?1 ORDER BY ply ASC",
             )
             .map_err(|e| e.to_string())?;
@@ -789,6 +793,7 @@ impl SqliteStore {
                     tactical_theme: row.get(8)?,
                     tactical_note: row.get(9)?,
                     eval_cp: row.get(10)?,
+                    analysis_run_id: row.get(11)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -1764,6 +1769,9 @@ impl SqliteStore {
     }
 
     pub fn insert_opening_node(&mut self, node: &OpeningNode) -> Result<(), String> {
+        let mut canonical_node = node.clone();
+        canonical_node.fen = normalize_fen(&node.fen);
+        let node = &canonical_node;
         self.conn
             .execute(
                 "INSERT INTO opening_tree
@@ -3700,6 +3708,7 @@ impl TrainingStore for SqliteStore {
             "ALTER TABLE positions ADD COLUMN tactical_theme TEXT",
             "ALTER TABLE positions ADD COLUMN tactical_note TEXT",
             "ALTER TABLE positions ADD COLUMN eval_cp INTEGER",
+            "ALTER TABLE positions ADD COLUMN analysis_run_id TEXT",
             "ALTER TABLE puzzles ADD COLUMN source TEXT NOT NULL DEFAULT 'lichess'",
         ] {
             if let Err(e) = self.conn.execute(stmt, []) {
@@ -3716,6 +3725,7 @@ impl TrainingStore for SqliteStore {
         self.init_game_reviews()?;
         self.init_practice_stats()?;
         self.init_position_motifs()?;
+        self.init_analysis_runs()?;
         self.init_player_stats()?;
         self.ensure_progress_tables()?;
         self.init_line_extras()?;
@@ -3761,8 +3771,8 @@ impl TrainingStore for SqliteStore {
             .execute(
                 "INSERT INTO positions
                  (id, game_id, ply, fen, played_move, centipawn_loss, mistake_class,
-                  best_move, tactical_theme, tactical_note, eval_cp)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                  best_move, tactical_theme, tactical_note, eval_cp, analysis_run_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT(id) DO UPDATE SET
                     fen = excluded.fen,
                     played_move = excluded.played_move,
@@ -3771,7 +3781,8 @@ impl TrainingStore for SqliteStore {
                     best_move = excluded.best_move,
                     tactical_theme = excluded.tactical_theme,
                     tactical_note = excluded.tactical_note,
-                    eval_cp = excluded.eval_cp",
+                    eval_cp = excluded.eval_cp,
+                    analysis_run_id = COALESCE(excluded.analysis_run_id, positions.analysis_run_id)",
                 rusqlite::params![
                     position.id,
                     position.game_id,
@@ -3783,7 +3794,8 @@ impl TrainingStore for SqliteStore {
                     position.best_move,
                     position.tactical_theme,
                     position.tactical_note,
-                    position.eval_cp
+                    position.eval_cp,
+                    position.analysis_run_id
                 ],
             )
             .map_err(|e| e.to_string())?;
@@ -3822,6 +3834,17 @@ pub fn parse_line_uci(line: &str) -> Vec<String> {
 
 /// Normalize a FEN for transposition keys: keep board/side/castling/ep, zero the clocks.
 pub fn normalize_fen(fen: &str) -> String {
+    use shakmaty::{CastlingMode, Chess, EnPassantMode};
+
+    if let Ok(parsed) = fen.parse::<shakmaty::fen::Fen>() {
+        if let Ok(position) = parsed.into_position::<Chess>(CastlingMode::Standard) {
+            let legal_fen =
+                shakmaty::fen::Fen::from_position(position, EnPassantMode::Legal).to_string();
+            let fields: Vec<&str> = legal_fen.split_whitespace().take(4).collect();
+            return format!("{} 0 1", fields.join(" "));
+        }
+    }
+    // Keep this key helper tolerant of legacy/test placeholders that are not FENs.
     let fields: Vec<&str> = fen.split_whitespace().take(4).collect();
     format!("{} 0 1", fields.join(" "))
 }
@@ -3873,6 +3896,7 @@ mod tests {
             tactical_theme: None,
             tactical_note: None,
             eval_cp: None,
+            analysis_run_id: None,
         };
         store.insert_position(&pos).unwrap();
 
@@ -3957,6 +3981,13 @@ mod tests {
     }
 
     #[test]
+    fn normalize_fen_removes_uncapturable_en_passant_square() {
+        let after_e4_ep = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        let after_e4_no_ep = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
+        assert_eq!(normalize_fen(after_e4_ep), normalize_fen(after_e4_no_ep));
+    }
+
+    #[test]
     fn repertoire_tree_insert_and_lookup() {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
@@ -3971,6 +4002,13 @@ mod tests {
         assert_eq!(store.ensure_repertoire_node(start, "White").unwrap(), root);
         // same fen, other side is a different node
         assert_ne!(store.ensure_repertoire_node(start, "Black").unwrap(), root);
+        let after_e4_phantom_ep = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        assert_eq!(
+            store
+                .ensure_repertoire_node(after_e4_phantom_ep, "White")
+                .unwrap(),
+            child
+        );
 
         let (edge, was_new) = store
             .insert_repertoire_move(root, child, "e2e4", "e4", true, "manual")
@@ -5216,6 +5254,7 @@ mod tests {
             tactical_theme: None,
             tactical_note: None,
             eval_cp: Some(35),
+            analysis_run_id: None,
         };
         store.insert_position(&pos).unwrap();
         let fetched = store.get_positions_for_game("g_eval").unwrap();
@@ -5613,7 +5652,7 @@ mod tests {
             draws: 0,
             black_wins: 0,
         };
-        let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        let after_e4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1";
         store
             .insert_opening_node(&mk("r1", None, "e2e4", after_e4, 10))
             .unwrap();

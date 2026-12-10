@@ -143,6 +143,8 @@ pub struct StockfishEngine {
     stdin: ChildStdin,
     lines: Receiver<String>,
     name: String,
+    /// Exact non-empty `id name` identity reported during the UCI handshake, when available.
+    engine_id: Option<String>,
     /// Thread-budget lease; released when the engine is dropped.
     _lease: Option<budget::ThreadLease>,
 }
@@ -243,6 +245,7 @@ impl StockfishEngine {
             stdin,
             lines: spawn_reader(stdout),
             name: file_stem_of(binary_path),
+            engine_id: None,
             _lease: None,
         };
 
@@ -405,6 +408,11 @@ impl StockfishEngine {
         &self.name
     }
 
+    /// Engine identity from the UCI `id name` handshake line, if the engine supplied one.
+    pub fn engine_id(&self) -> Option<&str> {
+        self.engine_id.as_deref()
+    }
+
     /// Streaming search. Runs `go infinite` (or `go depth max_depth`), calls `on_update`
     /// once per completed depth (all MultiPV lines of that depth), and returns promptly
     /// once `stop` is set by sending `stop` and draining to `bestmove`, leaving the engine
@@ -547,6 +555,7 @@ impl StockfishEngine {
                 let name = name.trim();
                 if !name.is_empty() {
                     self.name = name.to_string();
+                    self.engine_id = Some(name.to_string());
                 }
             }
             if line == needle {
@@ -1433,6 +1442,7 @@ mod tests {
         assert_eq!(info.name, "MockStockfish");
         let eng = StockfishEngine::new(p.to_str().expect("utf8")).expect("engine");
         assert_eq!(eng.engine_name(), "MockStockfish");
+        assert_eq!(eng.engine_id(), Some("MockStockfish"));
     }
 
     #[test]

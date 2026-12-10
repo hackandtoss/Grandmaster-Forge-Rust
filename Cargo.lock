@@ -1065,6 +1065,7 @@ name = "db_manager"
 version = "0.1.0"
 dependencies = [
  "rusqlite",
+ "shakmaty",
 ]
 
 [[package]]

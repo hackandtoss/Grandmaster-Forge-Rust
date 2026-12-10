@@ -48,6 +48,7 @@ export component ReviewPage inherits HorizontalLayout {
     in-out property <[string]> selected-game-move-labels;
     in-out property <[string]> selected-game-moves;
     in-out property <string> selected-game-title;
+    in-out property <string> selected-game-provenance;
     in-out property <string> selected-move-best;
     in-out property <string> selected-move-class;
     in-out property <string> selected-move-eval;
@@ -1072,13 +1073,23 @@ export component ReviewPage inherits HorizontalLayout {
             horizontal-stretch: 1;
             spacing: 8px;
 
-            Text {
-                text: root.selected-game-title;
-                color: #ffffff;
-                font-size: 13px;
-                font-weight: 700;
-                height: 20px;
-                overflow: elide;
+            VerticalLayout {
+                spacing: 1px;
+                Text {
+                    text: root.selected-game-title;
+                    color: #ffffff;
+                    font-size: 13px;
+                    font-weight: 700;
+                    height: 20px;
+                    overflow: elide;
+                }
+                if (root.selected-game-provenance != "") : Text {
+                    text: root.selected-game-provenance;
+                    color: #94a3b8;
+                    font-size: 10px;
+                    height: 14px;
+                    overflow: elide;
+                }
             }
 
             // Coach, hints, retry and live lines sit right of the board.
