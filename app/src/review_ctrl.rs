@@ -530,7 +530,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             crate::review_session::begin_load();
-            let (game, positions, (white_prior, black_prior)) = {
+            let (game, positions, (white_prior, black_prior), provenance) = {
                 let mut st = lock_state(&state);
                 st.review_retry_pending_promo = None;
                 st.review_retry_best_uci.clear();
@@ -538,6 +538,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.review_retry_solved = false;
                 let game = st.db.get_game_by_id(&game_id).ok().flatten();
                 let positions = st.db.get_positions_for_game(&game_id).unwrap_or_default();
+                let provenance = st.db.latest_analysis_run(&game_id).ok().flatten();
                 let priors = game
                     .as_ref()
                     .map(|g| {
@@ -545,7 +546,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                         rating_priors(&app, g, typical_user_rating(&app, &all))
                     })
                     .unwrap_or((None, None));
-                (game, positions, priors)
+                (game, positions, priors, provenance)
             };
             let mut moves = Vec::new();
             let mut move_labels = Vec::new();
@@ -764,6 +765,12 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
 
             app.set_selected_game_id(game_id.clone());
             app.set_selected_game_title(slint::SharedString::from(title));
+            let provenance_text = provenance.map_or_else(String::new, |run| {
+                let engine = run.engine_id.unwrap_or(run.engine_name);
+                let date = run.started_at.get(..10).unwrap_or(&run.started_at);
+                format!("{engine} · depth {} · {date}", run.depth)
+            });
+            app.set_selected_game_provenance(slint::SharedString::from(provenance_text));
             app.set_selected_game_start_fen(slint::SharedString::from(start_fen));
             app.set_selected_game_moves(slint::ModelRc::from(Rc::new(slint::VecModel::from(
                 moves,

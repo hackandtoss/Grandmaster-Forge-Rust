@@ -26,6 +26,9 @@ pub(crate) struct StatsInputs {
     /// User's mistakes (Mistake / Blunder / Miss) and the number of analysed games.
     pub mistakes: Vec<MistakeSample>,
     pub analysed_games: usize,
+    pub games_below_depth_12: usize,
+    pub analysed_depth_games: usize,
+    pub mixed_analysis_depths: bool,
     pub user_moves: usize,
     /// Every reviewed move of the user's, for the blunder-risk tree.
     pub risk_samples: Vec<RiskSample>,
@@ -231,7 +234,14 @@ pub(crate) fn build_view(inp: &StatsInputs) -> StatsView {
         tile(
             "Games",
             at.games.to_string(),
-            format!("{} analysed", at.analysed),
+            if inp.mixed_analysis_depths && inp.analysed_depth_games > 0 {
+                format!(
+                    "{} of {} games analysed below depth 12",
+                    inp.games_below_depth_12, inp.analysed_depth_games
+                )
+            } else {
+                format!("{} analysed", at.analysed)
+            },
         ),
         tile(
             "Score",
@@ -448,6 +458,14 @@ fn gather(db_path: &str) -> Result<StatsInputs, String> {
     inp.mistakes = mistakes;
     inp.analysed_games = analysed;
     inp.user_moves = user_moves;
+    let depth_summary = db.analysis_depth_summary()?;
+    inp.mixed_analysis_depths = depth_summary.len() > 1;
+    for depth in depth_summary {
+        inp.analysed_depth_games += depth.games as usize;
+        if depth.depth < 12 {
+            inp.games_below_depth_12 += depth.games as usize;
+        }
+    }
     let progress = db.endgame_progress()?;
     let drills = forge_core::endgame::builtin_endgame_drills();
     let mastered = drills
@@ -852,6 +870,21 @@ mod tests {
         assert_eq!(rows[1][5], "1483");
         // The Forge puzzle row shows even with nothing fetched.
         assert_eq!(rating_rows(&[], Some(1500)).len(), 1);
+    }
+
+    #[test]
+    fn mixed_depth_games_show_low_depth_provenance() {
+        let inp = StatsInputs {
+            games_below_depth_12: 3,
+            analysed_depth_games: 65,
+            mixed_analysis_depths: true,
+            ..Default::default()
+        };
+        let view = build_view(&inp);
+        assert_eq!(
+            view.game_tiles[0][2],
+            "3 of 65 games analysed below depth 12"
+        );
     }
 
     #[test]

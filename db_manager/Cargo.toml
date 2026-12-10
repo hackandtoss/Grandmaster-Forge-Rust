@@ -5,5 +5,6 @@ edition = "2021"
 
 [dependencies]
 rusqlite = { version = "0.31", features = ["bundled"] }
+shakmaty = "0.26"
 
 # SQLite, DuckDB, and caching layers

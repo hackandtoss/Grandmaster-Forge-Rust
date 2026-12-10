@@ -76,6 +76,7 @@ export component AppWindow inherits Window {
     // Active game review details
     in-out property <string> selected-game-id: "";
     in-out property <string> selected-game-title: "No Game Selected";
+    in-out property <string> selected-game-provenance: "";
     in-out property <string> selected-game-start-fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
     in-out property <[string]> selected-game-moves: [];
     in-out property <[string]> selected-game-move-labels: [];
@@ -1092,6 +1093,7 @@ export component AppWindow inherits Window {
             selected-game-move-labels <=> root.selected-game-move-labels;
             selected-game-moves <=> root.selected-game-moves;
             selected-game-title <=> root.selected-game-title;
+            selected-game-provenance <=> root.selected-game-provenance;
             selected-move-best <=> root.selected-move-best;
             selected-move-class <=> root.selected-move-class;
             selected-move-eval <=> root.selected-move-eval;

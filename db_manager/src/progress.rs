@@ -474,6 +474,7 @@ mod tests {
             tactical_theme: None,
             tactical_note: None,
             eval_cp: None,
+            analysis_run_id: None,
         }
     }
 
