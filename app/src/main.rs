@@ -268,6 +268,8 @@ fn main() {
             .map(|v| v == "true" || v == "1")
             .unwrap_or(false);
         app.set_show_drill_arrows(drill_arrows_on);
+        app.set_drill_hesitation_secs(forge_core::fsrs::drill_hesitation_secs(&st.db) as i32);
+        app.set_puzzle_hesitation_secs(forge_core::fsrs::puzzle_hesitation_secs(&st.db) as i32);
         if let Ok(Some(sort)) = st.db.get_setting("course_sort") {
             if matches!(sort.as_str(), "recent" | "oldest" | "name" | "due") {
                 app.set_course_sort(slint::SharedString::from(sort));
@@ -475,6 +477,34 @@ fn main() {
                 let _ = lock_state(&state)
                     .db
                     .set_setting("show_drill_arrows", if next { "true" } else { "false" });
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app.as_weak();
+        app.on_adjust_drill_hesitation(move |delta: i32| {
+            if let Some(app) = app_weak.upgrade() {
+                let next =
+                    forge_core::fsrs::step_hesitation_secs(app.get_drill_hesitation_secs(), delta);
+                app.set_drill_hesitation_secs(next);
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting(forge_core::fsrs::DRILL_HESITATION_KEY, &next.to_string());
+            }
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app.as_weak();
+        app.on_adjust_puzzle_hesitation(move |delta: i32| {
+            if let Some(app) = app_weak.upgrade() {
+                let next =
+                    forge_core::fsrs::step_hesitation_secs(app.get_puzzle_hesitation_secs(), delta);
+                app.set_puzzle_hesitation_secs(next);
+                let _ = lock_state(&state)
+                    .db
+                    .set_setting(forge_core::fsrs::PUZZLE_HESITATION_KEY, &next.to_string());
             }
         });
     }

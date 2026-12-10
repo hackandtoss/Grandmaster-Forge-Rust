@@ -604,7 +604,7 @@ pub fn apply_activity(
                 user_id: USER.to_string(),
                 target_type: "puzzle".to_string(),
                 target_id: pid,
-                rating: fsrs::puzzle_rating(e.win, None) as i32,
+                rating: fsrs::puzzle_rating(e.win, None, fsrs::PUZZLE_HESITATION_SECS) as i32,
                 source: "lichess_history".to_string(),
                 course_id: None,
                 line_id: None,

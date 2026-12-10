@@ -8,14 +8,50 @@ use rs_fsrs::{Card, Parameters, State, FSRS};
 
 pub use rs_fsrs::Rating;
 
-/// Correct but slower than this many seconds grades Hard instead of Good.
+/// Default: correct but slower than this many seconds grades Hard instead of Good.
 pub const HESITATION_SECS: u64 = 15;
 
-/// Automatic FSRS rating from observed drill behavior — no self-report.
-pub fn drill_rating(correct: bool, elapsed_secs: u64) -> Rating {
+/// Settings keys for the user-configurable hesitation thresholds.
+pub const DRILL_HESITATION_KEY: &str = "drill_hesitation_secs";
+pub const PUZZLE_HESITATION_KEY: &str = "puzzle_hesitation_secs";
+/// Allowed range of a configured threshold, in seconds.
+pub const HESITATION_RANGE: std::ops::RangeInclusive<u64> = 5..=120;
+
+/// Threshold from a raw setting value: clamped to [`HESITATION_RANGE`]; a missing or
+/// unparsable value gives `default`.
+pub fn parse_hesitation_secs(raw: Option<&str>, default: u64) -> u64 {
+    raw.and_then(|v| v.trim().parse::<u64>().ok())
+        .map_or(default, |n| {
+            n.clamp(*HESITATION_RANGE.start(), *HESITATION_RANGE.end())
+        })
+}
+
+/// `current` seconds moved by `delta` and kept inside [`HESITATION_RANGE`] (settings steppers).
+pub fn step_hesitation_secs(current: i32, delta: i32) -> i32 {
+    current.saturating_add(delta).clamp(
+        *HESITATION_RANGE.start() as i32,
+        *HESITATION_RANGE.end() as i32,
+    )
+}
+
+/// The user's repertoire-drill "Hard" cut-off in seconds (default [`HESITATION_SECS`]).
+pub fn drill_hesitation_secs(db: &db_manager::SqliteStore) -> u64 {
+    let raw = db.get_setting(DRILL_HESITATION_KEY).ok().flatten();
+    parse_hesitation_secs(raw.as_deref(), HESITATION_SECS)
+}
+
+/// The user's puzzle "Hard" cut-off in seconds (default [`PUZZLE_HESITATION_SECS`]).
+pub fn puzzle_hesitation_secs(db: &db_manager::SqliteStore) -> u64 {
+    let raw = db.get_setting(PUZZLE_HESITATION_KEY).ok().flatten();
+    parse_hesitation_secs(raw.as_deref(), PUZZLE_HESITATION_SECS)
+}
+
+/// Automatic FSRS rating from observed drill behavior — no self-report. A correct
+/// answer slower than `hesitation_secs` is Hard.
+pub fn drill_rating(correct: bool, elapsed_secs: u64, hesitation_secs: u64) -> Rating {
     if !correct {
         Rating::Again
-    } else if elapsed_secs > HESITATION_SECS {
+    } else if elapsed_secs > hesitation_secs {
         Rating::Hard
     } else {
         Rating::Good
@@ -100,16 +136,16 @@ pub fn next_schedule(
     }
 }
 
-/// Puzzle solved but slower than this many seconds grades Hard instead of Good.
+/// Default: puzzle solved but slower than this many seconds grades Hard instead of Good.
 pub const PUZZLE_HESITATION_SECS: u64 = 30;
 
 /// Automatic FSRS rating for a puzzle attempt: unsolved -> Again, solved but
-/// slower than [`PUZZLE_HESITATION_SECS`] -> Hard, otherwise Good. An unknown
+/// slower than `hesitation_secs` -> Hard, otherwise Good. An unknown
 /// elapsed time is never penalised.
-pub fn puzzle_rating(solved: bool, elapsed_secs: Option<u64>) -> Rating {
+pub fn puzzle_rating(solved: bool, elapsed_secs: Option<u64>, hesitation_secs: u64) -> Rating {
     if !solved {
         Rating::Again
-    } else if elapsed_secs.is_some_and(|s| s > PUZZLE_HESITATION_SECS) {
+    } else if elapsed_secs.is_some_and(|s| s > hesitation_secs) {
         Rating::Hard
     } else {
         Rating::Good
@@ -211,12 +247,52 @@ mod tests {
 
     #[test]
     fn drill_rating_maps_correctness_and_hesitation() {
-        assert_eq!(drill_rating(false, 0), Rating::Again);
-        assert_eq!(drill_rating(false, 99), Rating::Again);
-        // Boundary: exactly HESITATION_SECS is still Good.
-        assert_eq!(drill_rating(true, HESITATION_SECS), Rating::Good);
-        assert_eq!(drill_rating(true, HESITATION_SECS + 1), Rating::Hard);
-        assert_eq!(drill_rating(true, 3), Rating::Good);
+        let h = HESITATION_SECS;
+        assert_eq!(drill_rating(false, 0, h), Rating::Again);
+        assert_eq!(drill_rating(false, 99, h), Rating::Again);
+        // Boundary: exactly the threshold is still Good.
+        assert_eq!(drill_rating(true, h, h), Rating::Good);
+        assert_eq!(drill_rating(true, h + 1, h), Rating::Hard);
+        assert_eq!(drill_rating(true, 3, h), Rating::Good);
+    }
+
+    #[test]
+    fn threshold_parameter_moves_the_boundary() {
+        assert_eq!(drill_rating(true, 20, 15), Rating::Hard);
+        assert_eq!(drill_rating(true, 20, 30), Rating::Good);
+        assert_eq!(drill_rating(true, 10, 10), Rating::Good);
+        assert_eq!(drill_rating(true, 11, 10), Rating::Hard);
+        assert_eq!(puzzle_rating(true, Some(40), 30), Rating::Hard);
+        assert_eq!(puzzle_rating(true, Some(40), 60), Rating::Good);
+        assert_eq!(puzzle_rating(true, Some(60), 60), Rating::Good);
+        assert_eq!(puzzle_rating(true, Some(61), 60), Rating::Hard);
+    }
+
+    #[test]
+    fn stepper_stays_in_range() {
+        assert_eq!(step_hesitation_secs(15, 5), 20);
+        assert_eq!(step_hesitation_secs(5, -5), 5);
+        assert_eq!(step_hesitation_secs(120, 5), 120);
+    }
+
+    #[test]
+    fn hesitation_setting_clamps_and_defaults() {
+        assert_eq!(parse_hesitation_secs(None, 15), 15);
+        assert_eq!(parse_hesitation_secs(Some("abc"), 30), 30);
+        assert_eq!(parse_hesitation_secs(Some("-4"), 30), 30);
+        assert_eq!(parse_hesitation_secs(Some(""), 15), 15);
+        assert_eq!(parse_hesitation_secs(Some("1"), 15), 5);
+        assert_eq!(parse_hesitation_secs(Some("999"), 15), 120);
+        assert_eq!(parse_hesitation_secs(Some(" 45 "), 15), 45);
+        use db_manager::TrainingStore;
+        let mut db = db_manager::SqliteStore::new_in_memory().expect("db");
+        db.bootstrap().expect("bootstrap");
+        assert_eq!(drill_hesitation_secs(&db), HESITATION_SECS);
+        assert_eq!(puzzle_hesitation_secs(&db), PUZZLE_HESITATION_SECS);
+        db.set_setting(DRILL_HESITATION_KEY, "8").expect("set");
+        db.set_setting(PUZZLE_HESITATION_KEY, "500").expect("set");
+        assert_eq!(drill_hesitation_secs(&db), 8);
+        assert_eq!(puzzle_hesitation_secs(&db), 120);
     }
 
     #[test]
@@ -274,15 +350,20 @@ mod tests {
 
     #[test]
     fn puzzle_rating_thresholds() {
-        assert_eq!(puzzle_rating(false, None), Rating::Again);
-        assert_eq!(puzzle_rating(false, Some(1)), Rating::Again);
-        assert_eq!(puzzle_rating(true, None), Rating::Good);
+        let h = PUZZLE_HESITATION_SECS;
+        assert_eq!(puzzle_rating(false, None, h), Rating::Again);
+        assert_eq!(puzzle_rating(false, Some(1), h), Rating::Again);
+        assert_eq!(puzzle_rating(true, None, h), Rating::Good);
         assert_eq!(
-            puzzle_rating(true, Some(PUZZLE_HESITATION_SECS)),
+            puzzle_rating(true, Some(PUZZLE_HESITATION_SECS), PUZZLE_HESITATION_SECS),
             Rating::Good
         );
         assert_eq!(
-            puzzle_rating(true, Some(PUZZLE_HESITATION_SECS + 1)),
+            puzzle_rating(
+                true,
+                Some(PUZZLE_HESITATION_SECS + 1),
+                PUZZLE_HESITATION_SECS
+            ),
             Rating::Hard
         );
     }

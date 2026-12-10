@@ -428,12 +428,15 @@ impl ForgeService {
             .db
             .get_puzzle(puzzle_id)?
             .ok_or_else(|| format!("puzzle not found: {puzzle_id}"))?;
-        let rating = fsrs::puzzle_rating(solved, elapsed_secs);
+        let rating =
+            fsrs::puzzle_rating(solved, elapsed_secs, fsrs::puzzle_hesitation_secs(&self.db));
         let current = self.db.get_puzzle_rating(USER)?;
         let prior_attempts = self.db.get_review_events_by_type("puzzle")?.len();
         let (new_rating, rating_delta) =
             rated_update(current, puzzle.difficulty, solved, prior_attempts);
         let now_ts = tree::utc_timestamp_str();
+        let review_id = format!("puzzle-{}-{}", puzzle.id, uuid_now());
+        let duration_ms = elapsed_secs.map(|s| s.saturating_mul(1000));
         self.db.run_in_savepoint(|db| {
             db.insert_training_event(&TrainingEventRecord {
                 id: format!("evt_{}", uuid_now()),
@@ -445,7 +448,7 @@ impl ForgeService {
                 created_at: now_ts.clone(),
             })?;
             db.insert_review_event(&ReviewEventRecord {
-                id: format!("puzzle-{}-{}", puzzle.id, uuid_now()),
+                id: review_id.clone(),
                 user_id: USER.to_string(),
                 target_type: "puzzle".to_string(),
                 target_id: puzzle.id.clone(),
@@ -455,7 +458,11 @@ impl ForgeService {
                 line_id: None,
                 move_id: None,
                 created_at: now_ts.clone(),
-            })
+            })?;
+            match duration_ms {
+                Some(ms) => db.set_review_event_duration(&review_id, ms),
+                None => Ok(()),
+            }
         })?;
         // Attempted once: FSRS schedules it from here on.
         self.db.dequeue_review_puzzle(&puzzle.id)?;
@@ -726,6 +733,19 @@ mod tests {
     }
 
     #[test]
+    fn puzzle_threshold_setting_changes_the_grade() {
+        let mut svc = svc_with(&[rec("p1", "mate", 1500), rec("p2", "mate", 1500)]);
+        // Default 30s: 40s is Hard.
+        let hard = svc.record_puzzle_attempt("p1", true, Some(40)).expect("a");
+        assert_eq!(hard.rating, "hard");
+        svc.db
+            .set_setting(fsrs::PUZZLE_HESITATION_KEY, "60")
+            .expect("set");
+        let good = svc.record_puzzle_attempt("p2", true, Some(40)).expect("b");
+        assert_eq!(good.rating, "good");
+    }
+
+    #[test]
     fn record_attempt_round_trip() {
         let mut svc = svc_with(&[rec("p1", "mate", 1500)]);
         assert_eq!(svc.puzzle_stats().expect("stats").new_available, 1);
@@ -752,6 +772,13 @@ mod tests {
             .expect("hard");
         assert_eq!(hard.rating, "hard");
         let again = svc.record_puzzle_attempt("p1", false, None).expect("again");
+        // Timed answers store their duration; untimed ones stay NULL.
+        assert_eq!(
+            svc.db
+                .review_durations_for_target("puzzle", "p1")
+                .expect("d"),
+            vec![Some(5_000), Some(99_000), None]
+        );
         assert_eq!(again.rating, "again");
         assert!(again.next_due_date < good.next_due_date);
         assert!(again.stability < good.stability);

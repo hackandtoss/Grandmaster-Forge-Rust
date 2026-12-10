@@ -302,6 +302,8 @@ export component AppWindow inherits Window {
     in-out property <bool> show-review-arrows: false;
     in-out property <bool> hints-enabled: true;
     in-out property <bool> show-drill-arrows: false;
+    in-out property <int> drill-hesitation-secs: 15;
+    in-out property <int> puzzle-hesitation-secs: 30;
     in-out property <bool> sound-enabled: true;
     in-out property <bool> console-visible: false;
     in-out property <bool> console-on-startup: false;
@@ -319,6 +321,8 @@ export component AppWindow inherits Window {
     callback toggle-show-review-arrows();
     callback toggle-hints-enabled();
     callback toggle-show-drill-arrows();
+    callback adjust-drill-hesitation(int);
+    callback adjust-puzzle-hesitation(int);
     callback toggle-sound-enabled();
     callback toggle-console();
     callback toggle-console-startup();
@@ -1422,6 +1426,8 @@ export component AppWindow inherits Window {
                 show-review-arrows: root.show-review-arrows;
                 hints-enabled: root.hints-enabled;
                 show-drill-arrows: root.show-drill-arrows;
+                drill-hesitation-secs: root.drill-hesitation-secs;
+                puzzle-hesitation-secs: root.puzzle-hesitation-secs;
                 course-sort: root.course-sort;
                 sound-enabled: root.sound-enabled;
                 console-visible: root.console-visible;
@@ -1440,6 +1446,8 @@ export component AppWindow inherits Window {
                 toggle-show-review-arrows() => { root.toggle-show-review-arrows(); }
                 toggle-hints-enabled() => { root.toggle-hints-enabled(); }
                 toggle-show-drill-arrows() => { root.toggle-show-drill-arrows(); }
+                adjust-drill-hesitation(d) => { root.adjust-drill-hesitation(d); }
+                adjust-puzzle-hesitation(d) => { root.adjust-puzzle-hesitation(d); }
                 reset-all-progress() => { root.reset-all-progress(); }
                 last-backup-label: root.last-backup-label;
                 backup-now() => { root.backup-now(); }
