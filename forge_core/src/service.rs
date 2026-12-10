@@ -4,7 +4,7 @@
 //! Uses `shakmaty` for chess legality/FEN/SAN/UCI and `engine_controller` (Stockfish)
 //! for evaluation truth — never LLMs.
 
-use crate::{accuracy, coach, fsrs, tactical, tree, weakness};
+use crate::{accuracy, coach, fsrs, phase, tactical, tree, weakness};
 use db_manager::{
     CourseChapterRecord, CourseRecord, GameRecord, PositionRecord, PuzzleRecord, SqliteStore,
     TrainingEventRecord, TrainingStore,
@@ -813,8 +813,8 @@ impl ForgeService {
                                 None => true,
                             }
                         })
-                        .map(|(ply, _, loss, class, eco, motif, _, _)| {
-                            (ply, loss, class, eco, motif)
+                        .map(|(ply, fen, loss, class, eco, motif, _, _)| {
+                            (ply, loss, class, eco, motif, phase::phase_of(&fen))
                         })
                         .collect(),
                 )
@@ -1785,7 +1785,11 @@ impl ForgeService {
             .collect();
         // Without a known user side, score White.
         let user_is_white = user_side.as_deref() != Some("Black");
-        let acc = accuracy::side_game_accuracy(&acc_input, user_is_white);
+        let phase_fens: Vec<(u32, &str)> = positions
+            .iter()
+            .map(|pos| (pos.ply, pos.fen.as_str()))
+            .collect();
+        let acc = accuracy::side_game_accuracy(&acc_input, &phase_fens, user_is_white);
         self.db.update_game_accuracy(
             game_id,
             acc.overall,

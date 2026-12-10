@@ -24,7 +24,10 @@
 //! 600..=2600.
 
 use crate::service::{fnv1a_64, side_to_move_label, ForgeService};
-use crate::{tactical, tree};
+use crate::{
+    phase::{phase_of_position, GamePhase},
+    tactical, tree,
+};
 use db_manager::PuzzleRecord;
 use engine_controller::{AnalysisConfig, Score, StockfishEngine};
 use serde::{Deserialize, Serialize};
@@ -224,26 +227,12 @@ pub fn estimate_rating(
     r.clamp(600, 2600)
 }
 
-fn non_pawn_value(pos: &Chess) -> i32 {
-    let b = pos.board();
-    [
-        (Role::Queen, 9),
-        (Role::Rook, 5),
-        (Role::Bishop, 3),
-        (Role::Knight, 3),
-    ]
-    .iter()
-    .map(|(r, v)| b.by_role(*r).count() as i32 * v)
-    .sum()
-}
-
 /// Lichess-style phase key(s): opening / middlegame / endgame (+ endgame type).
 fn phase_themes(pos: &Chess) -> Vec<&'static str> {
-    if pos.fullmoves().get() <= 10 {
-        return vec!["opening"];
-    }
-    if non_pawn_value(pos) > 24 {
-        return vec!["middlegame"];
+    match phase_of_position(pos) {
+        GamePhase::Opening => return vec!["opening"],
+        GamePhase::Middlegame => return vec!["middlegame"],
+        GamePhase::Endgame => {}
     }
     let b = pos.board();
     let has = |r: Role| b.by_role(r).any();

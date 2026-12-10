@@ -190,7 +190,8 @@ pub(crate) fn autoplay_step(classes: &[String], current: i32) -> Option<(usize, 
 
 /// Settings key/value marking that stored game accuracies use the current formula.
 pub(crate) const ACCURACY_FORMULA_KEY: &str = "accuracy_formula";
-pub(crate) const ACCURACY_FORMULA: &str = "lichess-v2";
+// Bumped when the formula or the phase rule changes, so startup recomputes once.
+pub(crate) const ACCURACY_FORMULA: &str = "lichess-v2-phase-material-v1";
 
 /// Recompute every analysed game's stored accuracy (user's side, per phase) from its
 /// stored positions with the current formula. Returns how many games were updated.
@@ -212,8 +213,15 @@ pub(crate) fn recompute_stored_accuracies(
         let side = crate::dashboard_ctrl::resolve_game_user_side(
             &g.white, &g.black, lichess_u, chesscom_u,
         );
-        let acc =
-            forge_core::accuracy::side_game_accuracy(&moves, side.as_deref() != Some("Black"));
+        let phases: Vec<(u32, &str)> = rows
+            .iter()
+            .map(|(ply, fen, _, _)| (*ply, fen.as_str()))
+            .collect();
+        let acc = forge_core::accuracy::side_game_accuracy(
+            &moves,
+            &phases,
+            side.as_deref() != Some("Black"),
+        );
         if db
             .update_game_accuracy(&g.id, acc.overall, acc.opening, acc.middlegame, acc.endgame)
             .is_ok()
@@ -651,8 +659,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 }
             }
 
-            let w_acc = forge_core::accuracy::side_game_accuracy(&eval_moves, true).overall;
-            let b_acc = forge_core::accuracy::side_game_accuracy(&eval_moves, false).overall;
+            let phases: Vec<(u32, &str)> = positions
+                .iter()
+                .map(|pos| (pos.ply, pos.fen.as_str()))
+                .collect();
+            let w_acc =
+                forge_core::accuracy::side_game_accuracy(&eval_moves, &phases, true).overall;
+            let b_acc =
+                forge_core::accuracy::side_game_accuracy(&eval_moves, &phases, false).overall;
             let w_elo = forge_core::accuracy::estimate_performance(&eval_moves, true, white_prior);
             let b_elo = forge_core::accuracy::estimate_performance(&eval_moves, false, black_prior);
             let white_name = game
