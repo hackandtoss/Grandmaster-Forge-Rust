@@ -31,14 +31,18 @@ pub(crate) struct ProgressInputs {
 #[derive(Default, Debug, Clone, PartialEq)]
 pub(crate) struct Chart {
     pub path: String,
-    /// (fraction from left, fraction from top)
-    pub dots: Vec<(f32, f32)>,
+    /// (fraction from left, fraction from top, hover text)
+    pub dots: Vec<(f32, f32, String)>,
     pub yticks: Vec<(f32, String)>,
     pub xticks: Vec<(f32, String)>,
 }
 
 #[derive(Default, Debug, Clone, PartialEq)]
 pub(crate) struct ProgressView {
+    /// Headline tiles: (label, value, sub, trend "up" | "down" | "")
+    pub kpis: Vec<[String; 4]>,
+    /// (label, fraction, caption, has data) for opening / middlegame / endgame accuracy.
+    pub acc_phases: Vec<(String, f32, String, bool)>,
     pub puzzle: Chart,
     pub puzzle_summary: String,
     pub acc_paths: [String; 4],
@@ -96,15 +100,30 @@ pub(crate) fn polyline(points: &[(f64, f64)], x: (f64, f64), y: (f64, f64)) -> S
     out.trim_end().to_string()
 }
 
-fn dots(points: &[(f64, f64)], x: (f64, f64), y: (f64, f64)) -> Vec<(f32, f32)> {
+fn dots(points: &[(f64, f64)], x: (f64, f64), y: (f64, f64)) -> Vec<(f32, f32, String)> {
     points
         .iter()
         .map(|(px, py)| {
             (
                 frac(*px, x.0, x.1) as f32,
                 (1.0 - frac(*py, y.0, y.1)) as f32,
+                String::new(),
             )
         })
+        .collect()
+}
+
+/// Dots with a hover text each (`tips` in the same order as `points`).
+fn dots_with_tips(
+    points: &[(f64, f64)],
+    x: (f64, f64),
+    y: (f64, f64),
+    tips: impl IntoIterator<Item = String>,
+) -> Vec<(f32, f32, String)> {
+    dots(points, x, y)
+        .into_iter()
+        .zip(tips)
+        .map(|((fx, fy, _), tip)| (fx, fy, tip))
         .collect()
 }
 
@@ -114,6 +133,22 @@ pub(crate) fn nice_range(min: f64, max: f64) -> (f64, f64) {
     let lo = ((min - pad) / 10.0).floor() * 10.0;
     let hi = ((max + pad) / 10.0).ceil() * 10.0;
     (lo, hi)
+}
+
+/// Range and tick count with round tick values (steps of 5, 10, 20, 25, 50, 100, …),
+/// at most five ticks, covering `min..max` with a little room.
+pub(crate) fn nice_ticks(min: f64, max: f64) -> ((f64, f64), usize) {
+    let (lo, hi) = nice_range(min, max);
+    let span = (hi - lo).max(1.0);
+    let step = [
+        5.0, 10.0, 20.0, 25.0, 50.0, 100.0, 200.0, 250.0, 500.0, 1000.0,
+    ]
+    .into_iter()
+    .find(|s| span / s <= 4.0)
+    .unwrap_or(1000.0);
+    let lo = (lo / step).floor() * step;
+    let hi = (hi / step).ceil() * step;
+    ((lo, hi), ((hi - lo) / step).round() as usize + 1)
 }
 
 fn y_ticks(lo: f64, hi: f64, n: usize, fmt: impl Fn(f64) -> String) -> Vec<(f32, String)> {
@@ -160,12 +195,23 @@ pub(crate) fn build_view(inp: &ProgressInputs, today: &str, range: Range) -> Pro
             .points
             .iter()
             .fold((f64::MAX, f64::MIN), |(a, b), p| (a.min(p.1), b.max(p.1)));
-        let yr = nice_range(mn, mx);
+        let (yr, ny) = nice_ticks(mn, mx);
         let xr = x_domain(start, Some(first.0), t);
+        let tips = pt
+            .points
+            .iter()
+            .zip(&pt.results)
+            .map(|((day, rating), ok)| {
+                format!(
+                    "{} · {rating:.0} · {}",
+                    pretty_day(day.floor() as i64),
+                    if *ok { "solved" } else { "missed" }
+                )
+            });
         v.puzzle = Chart {
             path: polyline(&pt.points, xr, yr),
-            dots: dots(&pt.points, xr, yr),
-            yticks: y_ticks(yr.0, yr.1, 4, |x| format!("{x:.0}")),
+            dots: dots_with_tips(&pt.points, xr, yr, tips),
+            yticks: y_ticks(yr.0, yr.1, ny, |x| format!("{x:.0}")),
             xticks: x_ticks(xr, 4),
         };
         let delta = pt.delta().map_or(String::new(), |d| format!(" ({d:+.0})"));
@@ -193,9 +239,20 @@ pub(crate) fn build_view(inp: &ProgressInputs, today: &str, range: Range) -> Pro
     for (i, s) in at.series.iter().enumerate() {
         v.acc_paths[i] = polyline(s, xr, yr);
     }
+    let acc_tips = at.series[0]
+        .iter()
+        .zip(&at.games_per_point)
+        .map(|((day, acc), n)| {
+            format!(
+                "{} · {} · {n} game{}",
+                pretty_day(*day as i64),
+                pct(*acc),
+                if *n == 1 { "" } else { "s" }
+            )
+        });
     v.acc = Chart {
         path: String::new(),
-        dots: dots(&at.series[0], xr, yr),
+        dots: dots_with_tips(&at.series[0], xr, yr, acc_tips),
         yticks: y_ticks(0.0, 100.0, 5, |x| format!("{x:.0}")),
         xticks: x_ticks(xr, 4),
     };
@@ -219,6 +276,14 @@ pub(crate) fn build_view(inp: &ProgressInputs, today: &str, range: Range) -> Pro
             if at.games == 1 { "" } else { "s" }
         ),
     };
+    v.acc_phases = names[1..]
+        .iter()
+        .enumerate()
+        .map(|(i, name)| match at.average[i + 1] {
+            Some(a) => (name.to_string(), (a / 100.0) as f32, pct(a), true),
+            None => (name.to_string(), 0.0, String::new(), false),
+        })
+        .collect();
     v.results = (at.wins as i32, at.draws as i32, at.losses as i32);
     v.results_summary = if at.wins + at.draws + at.losses == 0 {
         "No finished games".to_string()
@@ -239,7 +304,12 @@ pub(crate) fn build_view(inp: &ProgressInputs, today: &str, range: Range) -> Pro
                 pretty_day(day),
                 w.rate().unwrap_or(0.0) as f32,
                 if w.reviews > 0 {
-                    format!("{}/{}", w.passes, w.reviews)
+                    format!(
+                        "{} · {}/{}",
+                        pct(w.rate().unwrap_or(0.0) * 100.0),
+                        w.passes,
+                        w.reviews
+                    )
                 } else {
                     String::new()
                 },
@@ -379,6 +449,91 @@ pub(crate) fn build_view(inp: &ProgressInputs, today: &str, range: Range) -> Pro
         ),
     ];
     v.time_takeaway = prog::time_takeaway(&ts);
+
+    // Headline numbers.
+    let kpi = |label: &str, value: String, sub: String, trend: &str| {
+        [label.to_string(), value, sub, trend.to_string()]
+    };
+    let finished = at.wins + at.draws + at.losses;
+    v.kpis = vec![
+        match (pt.end_rating, pt.delta()) {
+            (Some(end), Some(d)) => kpi(
+                "Puzzle rating",
+                format!("{end:.0}"),
+                format!("{d:+.0} in this range"),
+                if d > 0.5 {
+                    "up"
+                } else if d < -0.5 {
+                    "down"
+                } else {
+                    ""
+                },
+            ),
+            (Some(end), None) => kpi("Puzzle rating", format!("{end:.0}"), String::new(), ""),
+            _ => kpi(
+                "Puzzle rating",
+                "–".into(),
+                "no puzzles in this range".into(),
+                "",
+            ),
+        },
+        kpi(
+            "Puzzles solved",
+            if pt.attempts > 0 {
+                format!("{} of {}", pt.solved, pt.attempts)
+            } else {
+                "–".into()
+            },
+            if pt.attempts > 0 {
+                format!(
+                    "{} solved",
+                    pct(f64::from(pt.solved) * 100.0 / f64::from(pt.attempts))
+                )
+            } else {
+                String::new()
+            },
+            "",
+        ),
+        kpi(
+            "Game accuracy",
+            at.average[0].map_or("–".into(), pct),
+            format!(
+                "{} analysed game{}",
+                at.analysed,
+                if at.analysed == 1 { "" } else { "s" }
+            ),
+            "",
+        ),
+        kpi(
+            "Game score",
+            if finished > 0 {
+                pct((f64::from(at.wins) + 0.5 * f64::from(at.draws)) * 100.0 / f64::from(finished))
+            } else {
+                "–".into()
+            },
+            format!("{}W {}D {}L", at.wins, at.draws, at.losses),
+            "",
+        ),
+        kpi(
+            "Repertoire recall",
+            if total > 0 {
+                pct(f64::from(passed) * 100.0 / f64::from(total))
+            } else {
+                "–".into()
+            },
+            format!("{passed} of {total} reviews"),
+            "",
+        ),
+        kpi(
+            "Training time",
+            format!("{total_min:.0} min"),
+            format!(
+                "streak {current} day{} · best {best}",
+                if current == 1 { "" } else { "s" }
+            ),
+            "",
+        ),
+    ];
     v
 }
 
@@ -464,10 +619,14 @@ fn tick_model(t: &[(f32, String)]) -> ModelRc<ChartTick> {
     )))
 }
 
-fn dot_model(d: &[(f32, f32)]) -> ModelRc<ChartDot> {
+fn dot_model(d: &[(f32, f32, String)]) -> ModelRc<ChartDot> {
     ModelRc::from(Rc::new(VecModel::from(
         d.iter()
-            .map(|(x, y)| ChartDot { fx: *x, fy: *y })
+            .map(|(x, y, tip)| ChartDot {
+                fx: *x,
+                fy: *y,
+                tip: tip.as_str().into(),
+            })
             .collect::<Vec<_>>(),
     )))
 }
@@ -480,7 +639,30 @@ fn apply(app: &AppWindow, v: &ProgressView) {
     b.set_puzzle_xticks(tick_model(&v.puzzle.xticks));
     b.set_puzzle_summary(v.puzzle_summary.as_str().into());
 
-    let paths: Vec<SharedString> = v.acc_paths.iter().map(|p| p.as_str().into()).collect();
+    b.set_kpis(ModelRc::from(Rc::new(VecModel::from(
+        v.kpis
+            .iter()
+            .map(|[label, value, sub, trend]| KpiTile {
+                label: label.into(),
+                value: value.into(),
+                sub: sub.into(),
+                trend: trend.into(),
+            })
+            .collect::<Vec<_>>(),
+    ))));
+    b.set_acc_phases(ModelRc::from(Rc::new(VecModel::from(
+        v.acc_phases
+            .iter()
+            .map(|(l, f, c, h)| BarItem {
+                label: l.into(),
+                frac: *f,
+                caption: c.into(),
+                has_data: *h,
+            })
+            .collect::<Vec<_>>(),
+    ))));
+    // One accuracy line (overall); the phases are bars.
+    let paths: Vec<SharedString> = v.acc_paths[..1].iter().map(|p| p.as_str().into()).collect();
     b.set_acc_paths(ModelRc::from(Rc::new(VecModel::from(paths))));
     b.set_acc_dots(dot_model(&v.acc.dots));
     b.set_acc_yticks(tick_model(&v.acc.yticks));
@@ -640,6 +822,14 @@ mod tests {
         let (lo, hi) = nice_range(1480.0, 1620.0);
         assert!(lo <= 1480.0 - 10.0 && hi >= 1620.0 + 10.0);
         assert_eq!(lo % 10.0, 0.0);
+    }
+
+    #[test]
+    fn nice_ticks_are_round() {
+        let ((lo, hi), n) = nice_ticks(1483.0, 1510.0);
+        assert_eq!((lo, hi, n), (1460.0, 1520.0, 4));
+        let ((lo, hi), n) = nice_ticks(1500.0, 1500.0);
+        assert_eq!((lo, hi, n), (1490.0, 1510.0, 5));
     }
 
     #[test]

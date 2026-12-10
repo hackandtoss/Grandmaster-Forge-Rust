@@ -258,190 +258,151 @@ thread_local! {
         std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
-const ANIM_DURATION_MS: f32 = 165.0;
+/// How long the landing ripple spreads after the piece arrives.
+const RIPPLE_MS: f32 = 420.0;
 
-pub(crate) fn cancel_drill_anim(app: &AppWindow) {
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().remove("drill");
-    });
-    app.set_drill_anim_piece(slint::SharedString::default());
-    app.set_drill_anim_from(-1);
-    app.set_drill_anim_to(-1);
-    app.set_drill_anim_progress(1.0);
-    app.set_drill_anim_rook_piece(slint::SharedString::default());
-    app.set_drill_anim_rook_from(-1);
-    app.set_drill_anim_rook_to(-1);
+/// Glide time for a move of `squares` (king-move distance): longer moves take a bit
+/// longer. `quick` is for stepping through a game, where moves come one after another.
+pub(crate) fn glide_ms(squares: i32, quick: bool) -> f32 {
+    let (base, per, cap) = if quick {
+        (140.0, 12.0, 220.0)
+    } else {
+        (200.0, 22.0, 340.0)
+    };
+    (base + per * squares.max(1) as f32).min(cap)
 }
 
-pub(crate) fn start_drill_anim(app: &AppWindow, spec: MoveAnimSpec) {
-    app.set_drill_anim_piece(slint::SharedString::from(spec.piece));
-    app.set_drill_anim_from(spec.from);
-    app.set_drill_anim_to(spec.to);
-    app.set_drill_anim_rook_piece(slint::SharedString::from(spec.rook_piece));
-    app.set_drill_anim_rook_from(spec.rook_from);
-    app.set_drill_anim_rook_to(spec.rook_to);
-    app.set_drill_anim_progress(0.0);
-
-    let app_weak = app.as_weak();
-    let started = std::time::Instant::now();
-    let timer = slint::Timer::default();
-    timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(16),
-        move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let t = (started.elapsed().as_secs_f32() * 1000.0 / ANIM_DURATION_MS).clamp(0.0, 1.0);
-            let eased = 1.0 - (1.0 - t).powi(3);
-            app.set_drill_anim_progress(eased);
-            if t >= 1.0 {
-                cancel_drill_anim(&app);
-            }
-        },
-    );
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().insert("drill", timer);
-    });
+/// Timeline value after `elapsed_ms`: 0..1 while the piece glides (in time; the board
+/// applies the easing), 1..2 while the landing ripple spreads, `None` when done.
+pub(crate) fn anim_phase(elapsed_ms: f32, glide: f32) -> Option<f32> {
+    if elapsed_ms < glide {
+        return Some(elapsed_ms / glide);
+    }
+    let r = (elapsed_ms - glide) / RIPPLE_MS;
+    (r < 1.0).then_some(1.0 + r)
 }
 
-pub(crate) fn cancel_play_anim(app: &AppWindow) {
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().remove("play");
-    });
-    app.set_play_anim_piece(slint::SharedString::default());
-    app.set_play_anim_from(-1);
-    app.set_play_anim_to(-1);
-    app.set_play_anim_progress(1.0);
-    app.set_play_anim_rook_piece(slint::SharedString::default());
-    app.set_play_anim_rook_from(-1);
-    app.set_play_anim_rook_to(-1);
+/// King-move distance between two board indices (0 = a8).
+pub(crate) fn square_distance(a: i32, b: i32) -> i32 {
+    ((a % 8) - (b % 8)).abs().max(((a / 8) - (b / 8)).abs())
 }
 
-pub(crate) fn start_play_anim(app: &AppWindow, spec: MoveAnimSpec) {
-    app.set_play_anim_piece(slint::SharedString::from(spec.piece));
-    app.set_play_anim_from(spec.from);
-    app.set_play_anim_to(spec.to);
-    app.set_play_anim_rook_piece(slint::SharedString::from(spec.rook_piece));
-    app.set_play_anim_rook_from(spec.rook_from);
-    app.set_play_anim_rook_to(spec.rook_to);
-    app.set_play_anim_progress(0.0);
+/// `start_*_anim` / `cancel_*_anim` for one board: the same timeline, different properties.
+macro_rules! board_anim {
+    ($start:ident, $cancel:ident, $key:literal, $quick:expr,
+     $piece:ident, $from:ident, $to:ident, $progress:ident,
+     $rpiece:ident, $rfrom:ident, $rto:ident) => {
+        pub(crate) fn $cancel(app: &AppWindow) {
+            BOARD_ANIM_TIMERS.with(|map| {
+                map.borrow_mut().remove($key);
+            });
+            app.$piece(slint::SharedString::default());
+            app.$from(-1);
+            app.$to(-1);
+            app.$progress(1.0);
+            app.$rpiece(slint::SharedString::default());
+            app.$rfrom(-1);
+            app.$rto(-1);
+        }
 
-    let app_weak = app.as_weak();
-    let started = std::time::Instant::now();
-    let timer = slint::Timer::default();
-    timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(16),
-        move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let t = (started.elapsed().as_secs_f32() * 1000.0 / ANIM_DURATION_MS).clamp(0.0, 1.0);
-            let eased = 1.0 - (1.0 - t).powi(3);
-            app.set_play_anim_progress(eased);
-            if t >= 1.0 {
-                cancel_play_anim(&app);
-            }
-        },
-    );
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().insert("play", timer);
-    });
+        pub(crate) fn $start(app: &AppWindow, spec: MoveAnimSpec) {
+            let glide = glide_ms(square_distance(spec.from, spec.to), $quick);
+            app.$piece(slint::SharedString::from(spec.piece));
+            app.$from(spec.from);
+            app.$to(spec.to);
+            app.$rpiece(slint::SharedString::from(spec.rook_piece));
+            app.$rfrom(spec.rook_from);
+            app.$rto(spec.rook_to);
+            app.$progress(0.0);
+
+            let app_weak = app.as_weak();
+            let started = std::time::Instant::now();
+            let timer = slint::Timer::default();
+            timer.start(
+                slint::TimerMode::Repeated,
+                std::time::Duration::from_millis(16),
+                move || {
+                    let Some(app) = app_weak.upgrade() else {
+                        return;
+                    };
+                    match anim_phase(started.elapsed().as_secs_f32() * 1000.0, glide) {
+                        Some(p) => app.$progress(p),
+                        None => $cancel(&app),
+                    }
+                },
+            );
+            BOARD_ANIM_TIMERS.with(|map| {
+                map.borrow_mut().insert($key, timer);
+            });
+        }
+    };
 }
 
-pub(crate) fn cancel_endgame_anim(app: &AppWindow) {
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().remove("endgame");
-    });
-    app.set_endgame_anim_piece(slint::SharedString::default());
-    app.set_endgame_anim_from(-1);
-    app.set_endgame_anim_to(-1);
-    app.set_endgame_anim_progress(1.0);
-    app.set_endgame_anim_rook_piece(slint::SharedString::default());
-    app.set_endgame_anim_rook_from(-1);
-    app.set_endgame_anim_rook_to(-1);
-}
-
-pub(crate) fn start_endgame_anim(app: &AppWindow, spec: MoveAnimSpec) {
-    app.set_endgame_anim_piece(slint::SharedString::from(spec.piece));
-    app.set_endgame_anim_from(spec.from);
-    app.set_endgame_anim_to(spec.to);
-    app.set_endgame_anim_rook_piece(slint::SharedString::from(spec.rook_piece));
-    app.set_endgame_anim_rook_from(spec.rook_from);
-    app.set_endgame_anim_rook_to(spec.rook_to);
-    app.set_endgame_anim_progress(0.0);
-
-    let app_weak = app.as_weak();
-    let started = std::time::Instant::now();
-    let timer = slint::Timer::default();
-    timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(16),
-        move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let t = (started.elapsed().as_secs_f32() * 1000.0 / ANIM_DURATION_MS).clamp(0.0, 1.0);
-            let eased = 1.0 - (1.0 - t).powi(3);
-            app.set_endgame_anim_progress(eased);
-            if t >= 1.0 {
-                cancel_endgame_anim(&app);
-            }
-        },
-    );
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().insert("endgame", timer);
-    });
-}
-
-const REVIEW_ANIM_DURATION_MS: f32 = 115.0;
-
-pub(crate) fn cancel_review_anim(app: &AppWindow) {
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().remove("review");
-    });
-    app.set_review_anim_piece(slint::SharedString::default());
-    app.set_review_anim_from(-1);
-    app.set_review_anim_to(-1);
-    app.set_review_anim_progress(1.0);
-    app.set_review_anim_rook_piece(slint::SharedString::default());
-    app.set_review_anim_rook_from(-1);
-    app.set_review_anim_rook_to(-1);
-}
-
-pub(crate) fn start_review_anim(app: &AppWindow, spec: MoveAnimSpec) {
-    app.set_review_anim_piece(slint::SharedString::from(spec.piece));
-    app.set_review_anim_from(spec.from);
-    app.set_review_anim_to(spec.to);
-    app.set_review_anim_rook_piece(slint::SharedString::from(spec.rook_piece));
-    app.set_review_anim_rook_from(spec.rook_from);
-    app.set_review_anim_rook_to(spec.rook_to);
-    app.set_review_anim_progress(0.0);
-
-    let app_weak = app.as_weak();
-    let started = std::time::Instant::now();
-    let timer = slint::Timer::default();
-    timer.start(
-        slint::TimerMode::Repeated,
-        std::time::Duration::from_millis(16),
-        move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let t = (started.elapsed().as_secs_f32() * 1000.0 / REVIEW_ANIM_DURATION_MS)
-                .clamp(0.0, 1.0);
-            let eased = 1.0 - (1.0 - t).powi(3);
-            app.set_review_anim_progress(eased);
-            if t >= 1.0 {
-                cancel_review_anim(&app);
-            }
-        },
-    );
-    BOARD_ANIM_TIMERS.with(|map| {
-        map.borrow_mut().insert("review", timer);
-    });
-}
+board_anim!(
+    start_drill_anim,
+    cancel_drill_anim,
+    "drill",
+    false,
+    set_drill_anim_piece,
+    set_drill_anim_from,
+    set_drill_anim_to,
+    set_drill_anim_progress,
+    set_drill_anim_rook_piece,
+    set_drill_anim_rook_from,
+    set_drill_anim_rook_to
+);
+board_anim!(
+    start_play_anim,
+    cancel_play_anim,
+    "play",
+    false,
+    set_play_anim_piece,
+    set_play_anim_from,
+    set_play_anim_to,
+    set_play_anim_progress,
+    set_play_anim_rook_piece,
+    set_play_anim_rook_from,
+    set_play_anim_rook_to
+);
+board_anim!(
+    start_endgame_anim,
+    cancel_endgame_anim,
+    "endgame",
+    false,
+    set_endgame_anim_piece,
+    set_endgame_anim_from,
+    set_endgame_anim_to,
+    set_endgame_anim_progress,
+    set_endgame_anim_rook_piece,
+    set_endgame_anim_rook_from,
+    set_endgame_anim_rook_to
+);
+board_anim!(
+    start_review_anim,
+    cancel_review_anim,
+    "review",
+    true,
+    set_review_anim_piece,
+    set_review_anim_from,
+    set_review_anim_to,
+    set_review_anim_progress,
+    set_review_anim_rook_piece,
+    set_review_anim_rook_from,
+    set_review_anim_rook_to
+);
+board_anim!(
+    start_puzzle_anim,
+    cancel_puzzle_anim,
+    "puzzle",
+    false,
+    set_puzzle_anim_piece,
+    set_puzzle_anim_from,
+    set_puzzle_anim_to,
+    set_puzzle_anim_progress,
+    set_puzzle_anim_rook_piece,
+    set_puzzle_anim_rook_from,
+    set_puzzle_anim_rook_to
+);
 
 /// Current local timestamp as `"YYYY-MM-DD HH:MM:SS"`.
 pub(crate) fn local_datetime_now_str() -> String {
@@ -1073,5 +1034,24 @@ mod feedback_tests {
             classify_move_feedback(&check, "d1h5").map(|f| f.0),
             Some(MoveSound::Check)
         );
+    }
+}
+
+#[cfg(test)]
+mod anim_tests {
+    use super::*;
+
+    #[test]
+    fn glide_then_ripple_then_done() {
+        let g = glide_ms(square_distance(52, 36), false); // e2-e4: 2 squares
+        assert_eq!(g, 244.0);
+        assert_eq!(anim_phase(0.0, g), Some(0.0));
+        assert_eq!(anim_phase(122.0, g), Some(0.5));
+        assert_eq!(anim_phase(g + 210.0, g), Some(1.5));
+        assert_eq!(anim_phase(g + 420.0, g), None);
+        // Long moves are capped; stepping through a game is quicker.
+        assert_eq!(glide_ms(7, false), 340.0);
+        assert!(glide_ms(2, true) < glide_ms(2, false));
+        assert_eq!(square_distance(0, 63), 7);
     }
 }

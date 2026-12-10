@@ -53,14 +53,27 @@ pub struct PuzzleSolve {
     /// Wrong moves plus the final right one (1 = first try).
     pub tries: u32,
     pub seconds: u32,
+    /// Solver moves played right on this puzzle (each wrong move is one of `tries`).
+    pub correct_moves: u32,
     pub created_at: String,
+}
+
+impl PuzzleSolve {
+    /// Wrong moves played on this puzzle.
+    pub fn wrong_moves(&self) -> u32 {
+        self.tries.saturating_sub(u32::from(self.solved))
+    }
 }
 
 /// Totals for the Puzzle Trainer's stats line.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct PuzzleSolveStats {
     pub finished: u32,
+    pub solved: u32,
     pub first_try: u32,
+    /// Right moves over all moves played, from puzzles that recorded moves.
+    pub move_accuracy: Option<f32>,
+    pub fastest_seconds: Option<u32>,
     /// Mean seconds over solved puzzles.
     pub avg_solve_seconds: Option<f32>,
     pub missed_open: u32,
@@ -89,7 +102,9 @@ impl SqliteStore {
                     solved INTEGER NOT NULL,
                     tries INTEGER NOT NULL,
                     seconds INTEGER NOT NULL,
-                    created_at TEXT NOT NULL
+                    created_at TEXT NOT NULL,
+                    correct_moves INTEGER NOT NULL DEFAULT 0,
+                    wrong_moves INTEGER NOT NULL DEFAULT 0
                 );
                 CREATE INDEX IF NOT EXISTS idx_puzzle_solves_puzzle
                     ON puzzle_solves(puzzle_id);
@@ -100,7 +115,27 @@ impl SqliteStore {
                     last_missed_at TEXT NOT NULL
                 );",
             )
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        // Tables made before moves were counted.
+        for col in ["correct_moves", "wrong_moves"] {
+            let has: bool = self
+                .conn
+                .query_row(
+                    "SELECT COUNT(*) FROM pragma_table_info('puzzle_solves') WHERE name = ?1",
+                    [col],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map_err(|e| e.to_string())?
+                > 0;
+            if !has {
+                self.conn
+                    .execute_batch(&format!(
+                        "ALTER TABLE puzzle_solves ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0"
+                    ))
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
     }
 
     pub fn record_endgame_attempt(&self, a: &EndgameAttempt) -> Result<(), String> {
@@ -158,9 +193,18 @@ impl SqliteStore {
     pub fn record_puzzle_solve(&self, s: &PuzzleSolve) -> Result<(), String> {
         self.conn
             .execute(
-                "INSERT INTO puzzle_solves (puzzle_id, solved, tries, seconds, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                rusqlite::params![s.puzzle_id, s.solved, s.tries, s.seconds, s.created_at],
+                "INSERT INTO puzzle_solves
+                    (puzzle_id, solved, tries, seconds, created_at, correct_moves, wrong_moves)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                rusqlite::params![
+                    s.puzzle_id,
+                    s.solved,
+                    s.tries,
+                    s.seconds,
+                    s.created_at,
+                    s.correct_moves,
+                    s.wrong_moves()
+                ],
             )
             .map_err(|e| e.to_string())?;
         let first_try = s.solved && s.tries <= 1;
@@ -198,17 +242,28 @@ impl SqliteStore {
         self.conn
             .query_row(
                 "SELECT COUNT(*),
+                        COALESCE(SUM(solved), 0),
                         COALESCE(SUM(solved AND tries <= 1), 0),
                         AVG(CASE WHEN solved THEN seconds END),
+                        MIN(CASE WHEN solved THEN seconds END),
+                        COALESCE(SUM(correct_moves), 0),
+                        COALESCE(SUM(CASE WHEN correct_moves + wrong_moves > 0
+                                          THEN wrong_moves END), 0),
                         (SELECT COUNT(*) FROM puzzle_misses)
                  FROM puzzle_solves",
                 [],
                 |r| {
+                    let right: i64 = r.get(5)?;
+                    let wrong: i64 = r.get(6)?;
                     Ok(PuzzleSolveStats {
                         finished: r.get(0)?,
-                        first_try: r.get(1)?,
-                        avg_solve_seconds: r.get::<_, Option<f64>>(2)?.map(|v| v as f32),
-                        missed_open: r.get(3)?,
+                        solved: r.get(1)?,
+                        first_try: r.get(2)?,
+                        avg_solve_seconds: r.get::<_, Option<f64>>(3)?.map(|v| v as f32),
+                        fastest_seconds: r.get(4)?,
+                        move_accuracy: (right + wrong > 0)
+                            .then(|| (right as f64 * 100.0 / (right + wrong) as f64) as f32),
+                        missed_open: r.get(7)?,
                     })
                 },
             )
@@ -266,6 +321,8 @@ mod tests {
             solved,
             tries,
             seconds: 30,
+            // Two-move puzzles: the right moves of a solve, one fewer when given up.
+            correct_moves: if solved { 2 } else { 1 },
             created_at: at.into(),
         };
         s.record_puzzle_solve(&solve("a", true, 3, "2026-12-09T10:00:00Z"))
@@ -289,5 +346,27 @@ mod tests {
         assert_eq!(st.first_try, 2);
         assert_eq!(st.missed_open, 1);
         assert_eq!(st.avg_solve_seconds, Some(30.0));
+        assert_eq!(st.solved, 4);
+        assert_eq!(st.fastest_seconds, Some(30));
+        // Right 2+1+2+2+2 = 9; wrong 2+2+0+1+0 = 5.
+        assert_eq!(st.move_accuracy, Some(9.0 * 100.0 / 14.0));
+    }
+
+    #[test]
+    fn old_puzzle_table_gets_move_columns() {
+        let mut s = SqliteStore::new_in_memory().unwrap();
+        s.conn
+            .execute_batch(
+                "CREATE TABLE puzzle_solves (id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 puzzle_id TEXT NOT NULL, solved INTEGER NOT NULL, tries INTEGER NOT NULL,
+                 seconds INTEGER NOT NULL, created_at TEXT NOT NULL);
+                 INSERT INTO puzzle_solves (puzzle_id, solved, tries, seconds, created_at)
+                 VALUES ('x', 1, 2, 10, '2026-12-01');",
+            )
+            .unwrap();
+        s.init_practice_stats().unwrap();
+        let st = s.puzzle_solve_stats().unwrap();
+        assert_eq!(st.finished, 1);
+        assert_eq!(st.move_accuracy, None);
     }
 }

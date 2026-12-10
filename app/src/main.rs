@@ -31,6 +31,7 @@ mod review_session;
 mod share;
 mod sound;
 mod state;
+mod stats_ctrl;
 mod study_import_ctrl;
 mod sync_ctrl;
 mod updater;
@@ -355,6 +356,7 @@ fn main() {
     sync_ctrl::wire(&app, &ctx);
     puzzle_ctrl::wire(&app, &ctx);
     share::wire(&app, &ctx);
+    stats_ctrl::wire(&app, &ctx);
     puzzle_library_ctrl::wire(&app, &ctx);
     own_puzzles_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);

@@ -4,7 +4,7 @@ import { ActionButton } from "widgets.slint";
 import { PuzzleThemeRow } from "structs.slint";
 import { PuzzleLibraryPanel } from "puzzle_library.slint";
 import { OwnPuzzlePanel } from "own_puzzles.slint";
-import { PuzzleRunBridge, PuzzleClock, PuzzleResultCard, MissedPuzzlesToggle } from "puzzle_run.slint";
+import { PuzzleRunBridge, PuzzleClock, PuzzleResultCard, MissedPuzzlesToggle, TryAgainButton } from "puzzle_run.slint";
 
 // PuzzlePage: board + controls. Level (relative to your puzzle rating, like Lichess)
 // and Theme pick what comes next; Fetch pulls 50 matching puzzles from Lichess.
@@ -15,6 +15,13 @@ export component PuzzlePage inherits HorizontalLayout {
     in-out property <[string]> puzzle-board-pieces;
     in-out property <string> puzzle-fetch-status;
     in-out property <int> puzzle-last-move-from;
+    in-out property <string> puzzle-anim-piece;
+    in-out property <int> puzzle-anim-from;
+    in-out property <int> puzzle-anim-to;
+    in-out property <float> puzzle-anim-progress;
+    in-out property <string> puzzle-anim-rook-piece;
+    in-out property <int> puzzle-anim-rook-from;
+    in-out property <int> puzzle-anim-rook-to;
     in-out property <int> puzzle-last-move-to;
     in-out property <[bool]> puzzle-legal-targets;
     in-out property <string> puzzle-meta;
@@ -57,9 +64,16 @@ export component PuzzlePage inherits HorizontalLayout {
         selected-square: root.puzzle-selected-square;
         last-move-from: root.puzzle-last-move-from;
         last-move-to: root.puzzle-last-move-to;
+        anim-piece: root.puzzle-anim-piece;
+        anim-from: root.puzzle-anim-from;
+        anim-to: root.puzzle-anim-to;
+        anim-progress: root.puzzle-anim-progress;
+        anim-rook-piece: root.puzzle-anim-rook-piece;
+        anim-rook-from: root.puzzle-anim-rook-from;
+        anim-rook-to: root.puzzle-anim-rook-to;
         legal-targets: root.puzzle-legal-targets;
         flipped: root.puzzle-board-flipped;
-        interactive: root.puzzle-active && !PuzzleRunBridge.flashing;
+        interactive: root.puzzle-active && !PuzzleRunBridge.flashing && !PuzzleRunBridge.replying;
         badge-square: PuzzleRunBridge.badge-square;
         badge-kind: PuzzleRunBridge.badge-kind;
         show-promotion: root.puzzle-promotion-open;
@@ -117,6 +131,7 @@ export component PuzzlePage inherits HorizontalLayout {
                 font-weight: 700;
                 wrap: word-wrap;
             }
+            TryAgainButton { show: PuzzleRunBridge.flashing && PuzzleRunBridge.result == ""; }
 
             OwnPuzzlePanel { }
             MissedPuzzlesToggle { }

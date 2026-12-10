@@ -152,20 +152,29 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Board auto-flips so the solver's side is at the bottom (Black-to-move puzzles render Black-down); Play vs Bot flips when you play Black — both screens have a manual "Flip Board" toggle
 - Pass/fail is recorded once per puzzle to `training_events` (kind `puzzle`); the stored value is the updated puzzle rating, which feeds the dashboard's Training Rating stat
 - Dashboard "Start Activity" routes the PuzzleRush recommendation to the Puzzle Trainer
-- A timer and a try counter run on every puzzle; a wrong move stays on the board for a moment with a red cross before the position resets, and a solved puzzle shows a result card (time and tries) with a check on your last move
-- Every finished puzzle is stored with its time and tries (`puzzle_solves`). A puzzle not solved on the first try goes on the missed list (`puzzle_misses`): it comes back after three other puzzles in the same session, and **Retry missed puzzles** serves only those until you solve each one on the first try
+- A timer and a try counter run on every puzzle; a wrong move stays on the board with a red cross until you press **Try again** (or Show Solution), and a solved puzzle shows a result card with a check on your last move
+- Your move glides in first and the opponent's reply follows half a second later, so you see both
+- Accuracy is counted per move: "2 of 3 moves right (67%)" on the result card; the stats line shows clean solves (no wrong move), move accuracy and average time
+- Every finished puzzle is stored with its time, tries and right/wrong moves (`puzzle_solves`). A puzzle not solved on the first try goes on the missed list (`puzzle_misses`): it comes back after three other puzzles in the same session, and **Retry missed puzzles** serves only those until you solve each one on the first try
 - Dates in the trainer read MM/DD/YY
 
 ### Dashboard: Continue card & Training Log
 - **Continue** picks up the line you worked on last and offers the right next step (Learn, Practice, Review or Drill) in one click
 - **Recent Training Log** shows one readable row per finished run ("1.d4 · Practice", line title, coloured outcome such as Practiced, Review passed or Drill missed) instead of raw per-move events
 
+### Player Stats
+- Your ratings side by side: Chess.com (bullet, blitz, rapid, daily, puzzles, Puzzle Rush) and Lichess (bullet, blitz, rapid, classical, correspondence, puzzles, Storm) from the public profile APIs, next to Forge's own puzzle rating. They refresh when older than six hours or on **Refresh ratings**, and one point per day is kept (`platform_ratings`, `platform_rating_history`)
+- Forge puzzle stats (clean solves, move accuracy, average and fastest solve, missed puzzles waiting), success by puzzle theme, game stats (score, accuracy by phase, mistakes per game, mistake rate) and endgame mastery
+- **Mistake patterns**: your mistakes from reviewed games are clustered with k-means (move number, material on the board, the eval before the move from your side, and the loss; k = 2–5 picked by silhouette score, fixed seed). Each group gets a plain name ("Blunders in the middlegame when you're ahead"), its most common tactic and piece, and a button that opens an example in Game Review
+
 ### Drills, Progress and Today's plan
 
 - **Drills** page: Puzzle Rush (3 min, 5 min, Survival), Puzzle Streak, a Coordinates trainer and
   Visualization (recall a position, follow moves without the board). Personal bests are kept.
-- **Progress** page: puzzle rating, game accuracy by phase, review pass rate, a training-time heatmap
-  with streaks, and time-management insights from clock data.
+- **Progress** page: headline numbers for the range (puzzle rating and change, puzzles solved, game
+  accuracy, score, repertoire recall, training time), a puzzle-rating line and a game-accuracy line
+  with hover tooltips, accuracy by phase as bars, results, weekly repertoire recall, a training-time
+  heatmap with streaks, and time-management insights from clock data.
 - **Today's plan** on the Dashboard builds a 10/20/40-minute session (due lines, weak-theme puzzles,
   an endgame, a game to review) and ticks items off from what you actually did.
 

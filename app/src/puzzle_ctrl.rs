@@ -302,14 +302,18 @@ pub(crate) fn handle_puzzle_move(
             ),
         );
         app.set_puzzle_status(slint::SharedString::from(format!(
-            "{san} is not it. The position resets: try again (try {}), or press Show Solution.",
-            crate::puzzle_run::wrong_moves() + 1
+            "{san} is not it. Look at the board, then press Try again or Show Solution."
         )));
     } else {
-        let (mut from_idx, mut to_idx) = move_feedback(&st.puzzle_chess, &played);
-        let solver_to = to_idx;
+        let (solver_from, solver_to) = move_feedback(&st.puzzle_chess, &played);
+        let board_fen = |c: &Chess| {
+            shakmaty::fen::Fen::from_position(c.clone(), shakmaty::EnPassantMode::Legal).to_string()
+        };
+        let solver_anim = crate::util::extract_move_anim(&st.puzzle_chess, &played);
         st.puzzle_chess.play_unchecked(&m);
         st.puzzle_index += 1;
+        let after_solver = fen_to_pieces(&board_fen(&st.puzzle_chess));
+        let mut reply_step = None;
         if let Some(reply) = st.puzzle_solution.get(st.puzzle_index).cloned() {
             let reply_move = reply
                 .parse::<Uci>()
@@ -322,24 +326,29 @@ pub(crate) fn handle_puzzle_move(
                 )));
                 return None;
             };
-            (from_idx, to_idx) = move_feedback(&st.puzzle_chess, &reply);
+            let reply_squares = move_feedback(&st.puzzle_chess, &reply);
+            let reply_anim = crate::util::extract_move_anim(&st.puzzle_chess, &reply);
             st.puzzle_chess.play_unchecked(&rm);
             st.puzzle_index += 1;
+            reply_step = Some(crate::puzzle_run::ReplyStep {
+                pieces: fen_to_pieces(&board_fen(&st.puzzle_chess)),
+                last: reply_squares,
+                anim: reply_anim,
+            });
         }
-        app.set_puzzle_last_move_from(from_idx);
-        app.set_puzzle_last_move_to(to_idx);
-        // The check sits on your move's square unless the reply landed there.
-        if to_idx != solver_to || st.puzzle_index >= st.puzzle_solution.len() {
-            crate::puzzle_run::on_correct(app, solver_to);
-        }
-        let fen = shakmaty::fen::Fen::from_position(
-            st.puzzle_chess.clone(),
-            shakmaty::EnPassantMode::Legal,
-        )
-        .to_string();
+        // Your move glides in with a check on it; the reply follows a moment later.
+        app.set_puzzle_last_move_from(solver_from);
+        app.set_puzzle_last_move_to(solver_to);
         app.set_puzzle_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
-            fen_to_pieces(&fen),
+            after_solver,
         ))));
+        if let Some(spec) = solver_anim {
+            crate::util::start_puzzle_anim(app, spec);
+        }
+        crate::puzzle_run::on_correct(app, solver_to);
+        if let Some(step) = reply_step {
+            crate::puzzle_run::play_reply_later(app, step, solver_to);
+        }
         if st.puzzle_index >= st.puzzle_solution.len() {
             app.set_puzzle_active(false);
             app.set_puzzle_progress(slint::SharedString::from(""));
@@ -351,7 +360,7 @@ pub(crate) fn handle_puzzle_move(
             }
         } else {
             app.set_puzzle_status(slint::SharedString::from(
-                "Correct! Your opponent replied: find the next move.",
+                "Correct! Watch your opponent's reply, then find the next move.",
             ));
             app.set_puzzle_progress(slint::SharedString::from(puzzle_progress_text(
                 st.puzzle_index,
@@ -392,6 +401,16 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 b.set_missed_mode(!b.get_missed_mode());
                 app.invoke_load_puzzle();
             });
+    }
+
+    // Try again after a wrong move: the position comes back only when you ask.
+    {
+        let app_weak = app_weak.clone();
+        app.global::<PuzzleRunBridge>().on_retry(move || {
+            if let Some(app) = app_weak.upgrade() {
+                crate::puzzle_run::retry(&app);
+            }
+        });
     }
 
     // Level / theme pickers: remember the choice, refresh labels, serve a matching puzzle.

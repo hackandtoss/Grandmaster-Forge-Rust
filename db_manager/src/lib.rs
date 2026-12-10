@@ -1,8 +1,10 @@
 pub mod game_reviews;
 pub mod own_puzzles;
+pub mod player_stats;
 pub mod practice_stats;
 pub use game_reviews::{GameReview, ReviewStatus, ReviewedMistake, TakeawayRow};
 pub use own_puzzles::{OwnPuzzleOrigin, SOURCE_OWN};
+pub use player_stats::{PlatformRating, ReviewedMove, ThemeStat};
 pub use practice_stats::{EndgameAttempt, EndgameProgress, PuzzleSolve, PuzzleSolveStats};
 pub mod drills;
 pub mod insights;
@@ -3711,6 +3713,7 @@ impl TrainingStore for SqliteStore {
         self.init_own_puzzles()?;
         self.init_game_reviews()?;
         self.init_practice_stats()?;
+        self.init_player_stats()?;
         self.ensure_progress_tables()?;
         self.init_line_extras()?;
         Ok(())

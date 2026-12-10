@@ -7,15 +7,18 @@ export global PuzzleRunBridge {
     in-out property <int> elapsed: 0;
     // Moves tried on this puzzle (wrong ones plus the current right one).
     in property <int> tries: 0;
-    // A wrong move is shown for a moment before the position resets.
+    // A wrong move stays on the board until the user presses Try again.
     in property <bool> flashing: false;
+    callback retry();
+    // The opponent's reply is about to be played: the board waits for it.
+    in property <bool> replying: false;
     in property <int> badge-square: -1;
     in property <string> badge-kind: "";
     // "" while solving, then "solved" | "solved-late" | "revealed".
     in property <string> result: "";
     in property <string> result-title: "";
     in property <string> result-detail: "";
-    // "First try 62% · avg 0:41"
+    // "Clean solves 5 of 8 · moves 83% · avg 0:41"
     in property <string> stats: "";
     in property <int> missed-count: 0;
     in-out property <bool> missed-mode: false;
@@ -129,5 +132,19 @@ export component MissedPuzzlesToggle inherits HorizontalLayout {
         enabled: PuzzleRunBridge.missed-mode || PuzzleRunBridge.missed-count > 0;
         horizontal-stretch: 1;
         clicked => { PuzzleRunBridge.toggle-missed-mode(); }
+    }
+}
+
+// Shown while a wrong move is on the board: put the position back and try again.
+export component TryAgainButton inherits HorizontalLayout {
+    in property <bool> show;
+    spacing: 8px;
+    if root.show : ActionButton {
+        has-icon: true;
+        icon: @image-url("icons/try_again.svg");
+        label: "Try again";
+        variant: "primary";
+        horizontal-stretch: 1;
+        clicked => { PuzzleRunBridge.retry(); }
     }
 }

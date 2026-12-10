@@ -72,7 +72,7 @@ fn day_of(ts: &str) -> Option<i64> {
 }
 
 /// Seconds since the epoch for `YYYY-MM-DDTHH:MM:SS...`; a bare date counts as midnight.
-fn epoch_secs(ts: &str) -> Option<i64> {
+pub fn epoch_secs(ts: &str) -> Option<i64> {
     let day = day_number(ts)?;
     let (h, m, s) = match ts.get(11..19) {
         Some(t) => {
@@ -99,6 +99,8 @@ fn weekday(day: i64) -> i64 {
 pub struct PuzzleTrend {
     /// (fractional day number, rating after the attempt), oldest first.
     pub points: Vec<(f64, f64)>,
+    /// Solved or not, one per point.
+    pub results: Vec<bool>,
     pub attempts: u32,
     pub solved: u32,
     pub start_rating: Option<f64>,
@@ -132,6 +134,7 @@ pub fn puzzle_trend(events: &[(String, f64, bool)], today: &str, range: Range) -
             continue;
         }
         out.points.push((secs as f64 / 86_400.0, *rating));
+        out.results.push(*solved);
         out.attempts += 1;
         out.solved += u32::from(*solved);
     }
@@ -172,6 +175,8 @@ pub struct GameRow {
 pub struct AccuracyTrend {
     /// One series per phase: (day number, accuracy), oldest first.
     pub series: [Vec<(f64, f64)>; 4],
+    /// Analysed games behind each overall point (same order as `series[0]`).
+    pub games_per_point: Vec<u32>,
     pub average: [Option<f64>; 4],
     pub games: u32,
     pub analysed: u32,
@@ -218,6 +223,7 @@ pub fn accuracy_trend(games: &[GameRow], today: &str, range: Range) -> AccuracyT
             }
         }
     }
+    out.games_per_point = per_day[0].values().map(|(_, n)| *n).collect();
     for (i, days) in per_day.iter().enumerate() {
         out.series[i] = days
             .iter()

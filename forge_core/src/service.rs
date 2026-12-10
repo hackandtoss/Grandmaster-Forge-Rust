@@ -2419,6 +2419,7 @@ mod tests {
                 solved: true,
                 tries: 2,
                 seconds: 40,
+                correct_moves: 1,
                 created_at: "2026-12-09T10:00:00Z".into(),
             })
             .unwrap();

@@ -156,6 +156,93 @@ impl ChesscomClient {
     }
 }
 
+/// One rating from a player's public stats ("rapid", "blitz", "puzzles", …).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChesscomRating {
+    pub mode: String,
+    pub rating: i32,
+    pub best: Option<i32>,
+    /// (wins, losses, draws) for game modes.
+    pub record: Option<(u32, u32, u32)>,
+}
+
+/// Ratings from `/pub/player/{user}/stats`: game modes, tactics (puzzles) and Puzzle Rush.
+pub fn parse_stats(json: &str) -> Result<Vec<ChesscomRating>, String> {
+    let v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("parse error: {e}"))?;
+    let int = |x: &serde_json::Value| x.as_i64().map(|n| n as i32);
+    let mut out = Vec::new();
+    for (key, mode) in [
+        ("chess_bullet", "bullet"),
+        ("chess_blitz", "blitz"),
+        ("chess_rapid", "rapid"),
+        ("chess_daily", "daily"),
+        ("chess960_daily", "960 daily"),
+    ] {
+        let Some(m) = v.get(key) else { continue };
+        let Some(rating) = int(&m["last"]["rating"]) else {
+            continue;
+        };
+        let rec = &m["record"];
+        let record = rec["win"].as_u64().map(|w| {
+            (
+                w as u32,
+                rec["loss"].as_u64().unwrap_or(0) as u32,
+                rec["draw"].as_u64().unwrap_or(0) as u32,
+            )
+        });
+        out.push(ChesscomRating {
+            mode: mode.to_string(),
+            rating,
+            best: int(&m["best"]["rating"]),
+            record,
+        });
+    }
+    // Chess.com reports puzzles as "tactics": highest and lowest, no current rating.
+    if let Some(best) = int(&v["tactics"]["highest"]["rating"]) {
+        out.push(ChesscomRating {
+            mode: "puzzles".to_string(),
+            rating: best,
+            best: Some(best),
+            record: None,
+        });
+    }
+    if let Some(score) = int(&v["puzzle_rush"]["best"]["score"]) {
+        out.push(ChesscomRating {
+            mode: "puzzle rush".to_string(),
+            rating: score,
+            best: Some(score),
+            record: None,
+        });
+    }
+    Ok(out)
+}
+
+impl ChesscomClient {
+    pub async fn fetch_stats(&self, username: &str) -> Result<Vec<ChesscomRating>, String> {
+        let clean_user = username.trim().to_lowercase();
+        if clean_user.is_empty() {
+            return Err("Chess.com username is empty".to_string());
+        }
+        let url = format!(
+            "https://api.chess.com/pub/player/{}/stats",
+            urlencoding::encode(&clean_user)
+        );
+        let resp = self
+            .http
+            .get(&url)
+            .header("User-Agent", &self.user_agent)
+            .send()
+            .await
+            .map_err(|e| format!("request failed: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(Self::format_http_error(&resp));
+        }
+        let body = resp.text().await.map_err(|e| format!("read error: {e}"))?;
+        parse_stats(&body)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,5 +283,24 @@ mod tests {
         let m: MonthlyGamesResponse = serde_json::from_str(json).unwrap();
         assert_eq!(game_external_id(&m.games[0]), "987654");
         assert!(!m.games[0].is_standard());
+    }
+
+    #[test]
+    fn parses_player_stats() {
+        let json = r#"{"chess_rapid":{"last":{"rating":905,"date":1},"best":{"rating":1010},"record":{"win":40,"loss":35,"draw":5}},
+            "chess_blitz":{"last":{"rating":700}},
+            "tactics":{"highest":{"rating":1800},"lowest":{"rating":400}},
+            "puzzle_rush":{"best":{"total_attempts":30,"score":24}},
+            "fide":0}"#;
+        let r = parse_stats(json).unwrap();
+        assert_eq!(r.len(), 4);
+        assert_eq!(r[0].mode, "blitz");
+        assert_eq!(r[1].mode, "rapid");
+        assert_eq!(r[1].rating, 905);
+        assert_eq!(r[1].best, Some(1010));
+        assert_eq!(r[1].record, Some((40, 35, 5)));
+        assert_eq!(r[2].mode, "puzzles");
+        assert_eq!(r[2].rating, 1800);
+        assert_eq!(r[3].rating, 24);
     }
 }

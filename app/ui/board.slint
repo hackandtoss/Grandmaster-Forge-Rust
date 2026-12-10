@@ -65,6 +65,13 @@ export component ChessBoard inherits Rectangle {
         && root.anim-piece != ""
         && root.anim-from >= 0
         && root.anim-to >= 0;
+    // Ease in and out (cubic) on the glide's time fraction: a smooth start and a soft stop.
+    pure function ease(t: float) -> float {
+        if (t <= 0.0) { return 0.0; }
+        if (t >= 1.0) { return 1.0; }
+        if (t < 0.5) { return 4.0 * t * t * t; }
+        return 1.0 - pow(-2.0 * t + 2.0, 3) / 2.0;
+    }
 
     pure function file-label(col: int) -> string {
         return col == 0 ? "a" : col == 1 ? "b" : col == 2 ? "c" : col == 3 ? "d"
@@ -319,6 +326,29 @@ export component ChessBoard inherits Rectangle {
         }
 
         // Smooth piece slide overlays (rendered above squares, below arrows/drag-ghost/promotion).
+        // `anim-progress` is time: 0..1 while the piece glides (eased here), then 1..2
+        // while a ripple spreads from the landing square.
+        // Motion trail: faint copies a moment behind the moving piece.
+        for lag in [0.18, 0.12, 0.06] : Image {
+            visible: root.animating;
+            property <int> from-vis: root.flipped ? 63 - root.anim-from : root.anim-from;
+            property <int> to-vis: root.flipped ? 63 - root.anim-to : root.anim-to;
+            property <float> from-col: mod(self.from-vis, 8);
+            property <float> from-row: floor(self.from-vis / 8);
+            property <float> to-col: mod(self.to-vis, 8);
+            property <float> to-row: floor(self.to-vis / 8);
+            property <float> t: root.ease(root.anim-progress - lag);
+            x: (self.from-col + (self.to-col - self.from-col) * self.t) * root.cell-size;
+            y: (self.from-row + (self.to-row - self.from-row) * self.t) * root.cell-size;
+            width: root.cell-size;
+            height: root.cell-size;
+            source: root.piece-image(root.anim-piece);
+            image-fit: contain;
+            opacity: (lag < 0.1 ? 0.32 : lag < 0.15 ? 0.18 : 0.08)
+                * min(1.0, max(0.0, root.anim-progress - lag) * 8)
+                * min(1.0, (1.0 - root.anim-progress) * 5);
+        }
+
         if (root.animating && root.anim-rook-piece != "" && root.anim-rook-from >= 0 && root.anim-rook-to >= 0) : Image {
             property <int> from-vis: root.flipped ? 63 - root.anim-rook-from : root.anim-rook-from;
             property <int> to-vis: root.flipped ? 63 - root.anim-rook-to : root.anim-rook-to;
@@ -326,7 +356,7 @@ export component ChessBoard inherits Rectangle {
             property <float> from-row: floor(self.from-vis / 8);
             property <float> to-col: mod(self.to-vis, 8);
             property <float> to-row: floor(self.to-vis / 8);
-            property <float> t: max(0.0, min(1.0, root.anim-progress));
+            property <float> t: root.ease(root.anim-progress);
             x: (self.from-col + (self.to-col - self.from-col) * self.t) * root.cell-size;
             y: (self.from-row + (self.to-row - self.from-row) * self.t) * root.cell-size;
             width: root.cell-size;
@@ -342,13 +372,29 @@ export component ChessBoard inherits Rectangle {
             property <float> from-row: floor(self.from-vis / 8);
             property <float> to-col: mod(self.to-vis, 8);
             property <float> to-row: floor(self.to-vis / 8);
-            property <float> t: max(0.0, min(1.0, root.anim-progress));
+            property <float> t: root.ease(root.anim-progress);
             x: (self.from-col + (self.to-col - self.from-col) * self.t) * root.cell-size;
             y: (self.from-row + (self.to-row - self.from-row) * self.t) * root.cell-size;
             width: root.cell-size;
             height: root.cell-size;
             source: root.piece-image(root.anim-piece);
             image-fit: contain;
+        }
+
+        // Landing ripple: a ring that spreads from the destination square and fades.
+        if (root.anim-progress > 1.0 && root.anim-progress < 2.0 && root.anim-to >= 0 && root.anim-to < 64) : Rectangle {
+            property <int> vis: root.flipped ? 63 - root.anim-to : root.anim-to;
+            property <float> r: root.anim-progress - 1.0;
+            property <float> spread: 1.0 - pow(1.0 - self.r, 3);
+            width: root.cell-size * (0.6 + 0.8 * self.spread);
+            height: self.width;
+            x: (mod(self.vis, 8) + 0.5) * root.cell-size - self.width / 2;
+            y: (floor(self.vis / 8) + 0.5) * root.cell-size - self.height / 2;
+            border-radius: self.width / 2;
+            border-width: max(1px, root.cell-size * 0.07 * (1.0 - self.r));
+            border-color: #fde68a;
+            background: #fde68a18;
+            opacity: 0.9 * (1.0 - self.r);
         }
 
         if (root.played-arrow-commands != "") : Path {
