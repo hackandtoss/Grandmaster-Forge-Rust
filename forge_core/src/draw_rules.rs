@@ -27,14 +27,15 @@ impl DrawRule {
 }
 
 /// Check the last position of `history` (oldest first, start position included) for a
-/// rule-based draw. Checkmate on the final move beats the 50-move rule, so a mated
-/// position never reports a draw.
+/// rule-based draw. A position that is already over for another reason (checkmate,
+/// stalemate, insufficient material) never reports a rule draw, so the caller can
+/// report the real reason.
 ///
 /// Positions are compared by placement, side to move, castling rights and the legal
 /// en-passant square only (the same key the opening tree uses).
 pub fn draw_by_rule(history: &[Chess]) -> Option<DrawRule> {
     let current = history.last()?;
-    if current.is_checkmate() {
+    if current.is_game_over() {
         return None;
     }
     // Only positions since the last capture or pawn move can repeat.
@@ -87,6 +88,14 @@ mod tests {
     fn shuffle(n: usize) -> Vec<String> {
         let cycle = ["g1f3", "g8f6", "f3g1", "f6g8"];
         (0..n * 4).map(|i| mv(cycle[i % 4])).collect()
+    }
+
+    #[test]
+    fn stalemate_on_the_hundredth_halfmove_is_not_a_fifty_move_draw() {
+        let start = position_from_fen("7k/5K2/8/6Q1/8/8/8/8 w - - 99 1").unwrap();
+        let h = positions_from_uci(&start, &[mv("g5g6")]);
+        assert!(h.last().unwrap().is_stalemate());
+        assert_eq!(draw_by_rule(&h), None);
     }
 
     #[test]

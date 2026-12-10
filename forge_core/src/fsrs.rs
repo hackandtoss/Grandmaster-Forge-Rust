@@ -34,6 +34,19 @@ pub fn step_hesitation_secs(current: i32, delta: i32) -> i32 {
     )
 }
 
+/// Step `current` by `delta` and save it with `save` (given the new value as text).
+/// Returns the value to show: the new one only if the save succeeded, otherwise the
+/// save error, so the screen never shows a value that was not stored.
+pub fn save_stepped_hesitation(
+    current: i32,
+    delta: i32,
+    save: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<i32, String> {
+    let next = step_hesitation_secs(current, delta);
+    save(&next.to_string())?;
+    Ok(next)
+}
+
 /// The user's repertoire-drill "Hard" cut-off in seconds (default [`HESITATION_SECS`]).
 pub fn drill_hesitation_secs(db: &db_manager::SqliteStore) -> u64 {
     let raw = db.get_setting(DRILL_HESITATION_KEY).ok().flatten();
@@ -273,6 +286,19 @@ mod tests {
         assert_eq!(step_hesitation_secs(15, 5), 20);
         assert_eq!(step_hesitation_secs(5, -5), 5);
         assert_eq!(step_hesitation_secs(120, 5), 120);
+    }
+
+    #[test]
+    fn a_failed_save_does_not_change_the_shown_value() {
+        let mut saved = None;
+        let ok = save_stepped_hesitation(15, 5, |v| {
+            saved = Some(v.to_string());
+            Ok(())
+        });
+        assert_eq!(ok, Ok(20));
+        assert_eq!(saved.as_deref(), Some("20"));
+        let failed = save_stepped_hesitation(15, 5, |_| Err("disk full".into()));
+        assert_eq!(failed, Err("disk full".to_string()));
     }
 
     #[test]

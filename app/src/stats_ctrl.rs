@@ -379,7 +379,13 @@ pub(crate) fn mistake_samples(
     let mut games = std::collections::HashSet::new();
     let mut user_moves = 0;
     let mut out = Vec::new();
-    for m in moves {
+    // Phase per game in ply order (never goes back), matching the accuracy stats.
+    let keyed: Vec<(&str, i64, &str)> = moves
+        .iter()
+        .map(|m| (m.game_id.as_str(), m.ply, m.fen.as_str()))
+        .collect();
+    let phases = forge_core::phase::phases_for_rows(&keyed);
+    for (m, phase) in moves.iter().zip(phases) {
         let Some(side) =
             crate::dashboard_ctrl::resolve_game_user_side(&m.white, &m.black, lichess, chesscom)
         else {
@@ -401,7 +407,7 @@ pub(crate) fn mistake_samples(
             ply: m.ply,
             move_number: ((m.ply + 1) / 2) as f64,
             material: patterns::fen_material(&m.fen),
-            phase: forge_core::phase::phase_of(&m.fen),
+            phase,
             eval_before: if user_white { eval } else { -eval },
             loss: f64::from(m.centipawn_loss.max(0)).min(patterns::LOSS_CAP),
             theme: m.tactical_theme.clone(),
@@ -1015,6 +1021,34 @@ mod tests {
         assert_eq!(s[0].piece, 'N');
         assert_eq!(s[0].eval_before, -120.0);
         assert_eq!(s[0].material, 78.0);
+    }
+
+    #[test]
+    fn mistake_phase_never_goes_back_within_a_game() {
+        let mv = |ply: i64, fen: &str| ReviewedMove {
+            game_id: "g".into(),
+            white: "me".into(),
+            black: "bot".into(),
+            ply,
+            fen: fen.into(),
+            played_move: "e2e4".into(),
+            centipawn_loss: 250,
+            mistake_class: "Blunder".into(),
+            tactical_theme: String::new(),
+            eval_before: Some(0),
+        };
+        let moves = vec![
+            mv(1, "8/8/8/8/8/4k3/4P3/4K3 w - - 0 11"),
+            mv(
+                3,
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            ),
+        ];
+        let (s, _, _) = mistake_samples(&moves, "me", "");
+        assert_eq!(s.len(), 2);
+        assert!(s
+            .iter()
+            .all(|m| m.phase == forge_core::phase::GamePhase::Endgame));
     }
 
     #[test]

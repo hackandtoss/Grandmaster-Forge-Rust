@@ -256,14 +256,25 @@ impl SqliteStore {
 
 impl SqliteStore {
     /// (right, total) answers in repertoire drills: a review rated Hard, Good or Easy
-    /// counts as right, Again as wrong.
+    /// counts as right, Again as wrong. One wrong answer at a position with several
+    /// accepted moves writes an Again event per accepted move (for scheduling), all in
+    /// the same second for the same line, so those count as a single trial.
     pub fn repertoire_drill_answers(&self) -> Result<(u32, u32), String> {
         self.conn
             .query_row(
-                "SELECT COALESCE(SUM(rating >= 2), 0), COUNT(*) FROM review_events
-                 WHERE target_type = 'repertoire_move' AND source = 'drill'",
+                "SELECT
+                    (SELECT COUNT(*) FROM review_events
+                      WHERE target_type = 'repertoire_move' AND source = 'drill' AND rating >= 2),
+                    (SELECT COUNT(*) FROM (
+                        SELECT 1 FROM review_events
+                         WHERE target_type = 'repertoire_move' AND source = 'drill' AND rating < 2
+                         GROUP BY created_at, COALESCE(course_id, ''), COALESCE(line_id, '')))",
                 [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| {
+                    let right: u32 = r.get(0)?;
+                    let wrong: u32 = r.get(1)?;
+                    Ok((right, right + wrong))
+                },
             )
             .map_err(|e| e.to_string())
     }
@@ -308,6 +319,22 @@ mod tests {
             .unwrap();
         assert_eq!(s.repertoire_drill_answers().unwrap(), (2, 3));
         assert_eq!(s.endgame_unassisted_passes().unwrap(), (0, 0));
+    }
+
+    #[test]
+    fn one_wrong_answer_counts_once_however_many_moves_were_accepted() {
+        let s = store();
+        s.conn
+            .execute_batch(
+                "INSERT INTO review_events (id, user_id, target_type, target_id, rating, source, course_id, line_id, created_at) VALUES
+                    ('a', 'u', 'repertoire_move', 'm1', 1, 'drill', 'c', 'l', '2026-12-08T10:00:00Z'),
+                    ('b', 'u', 'repertoire_move', 'm2', 1, 'drill', 'c', 'l', '2026-12-08T10:00:00Z'),
+                    ('c', 'u', 'repertoire_move', 'm3', 1, 'drill', 'c', 'l', '2026-12-08T10:00:00Z'),
+                    ('d', 'u', 'repertoire_move', 'm1', 1, 'drill', 'c', 'l', '2026-12-08T10:00:09Z'),
+                    ('e', 'u', 'repertoire_move', 'm1', 3, 'drill', 'c', 'l', '2026-12-08T10:00:20Z');",
+            )
+            .unwrap();
+        assert_eq!(s.repertoire_drill_answers().unwrap(), (1, 3));
     }
 
     #[test]
