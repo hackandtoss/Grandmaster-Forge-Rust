@@ -15,6 +15,7 @@ pub mod insights_net;
 pub mod line_notes;
 pub mod opening_names;
 pub mod patterns;
+pub mod pawns;
 pub mod personas;
 pub mod plan;
 pub mod progress;

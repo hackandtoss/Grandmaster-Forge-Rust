@@ -530,6 +530,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             crate::review_session::begin_load();
+            let motif_lists;
             let (game, positions, (white_prior, black_prior)) = {
                 let mut st = lock_state(&state);
                 st.review_retry_pending_promo = None;
@@ -538,6 +539,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.review_retry_solved = false;
                 let game = st.db.get_game_by_id(&game_id).ok().flatten();
                 let positions = st.db.get_positions_for_game(&game_id).unwrap_or_default();
+                motif_lists = st.db.position_motifs_for_game(&game_id).unwrap_or_default();
                 let priors = game
                     .as_ref()
                     .map(|g| {
@@ -585,13 +587,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 fens.push(slint::SharedString::from(post_fen));
                 before_fens.push(slint::SharedString::from(pos.fen.clone()));
                 best_moves.push(slint::SharedString::from(best_san));
-                motifs.push(slint::SharedString::from(
-                    pos.tactical_theme
-                        .as_deref()
-                        .filter(|t| *t != "unclear")
-                        .map(|t| t.replace('_', " "))
-                        .unwrap_or_default(),
-                ));
+                motifs.push(slint::SharedString::from(motif_label(
+                    pos.tactical_theme.as_deref(),
+                    motif_lists.get(&pos.ply).map(String::as_str),
+                )));
                 notes.push(slint::SharedString::from(
                     pos.tactical_note.clone().unwrap_or_default(),
                 ));
@@ -1763,8 +1762,45 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
     }
 }
 
+/// Theme text for a reviewed move: the primary motif, then any others found,
+/// e.g. "Fork · also: hanging piece". Empty when no real motif was found.
+fn motif_label(theme: Option<&str>, all_motifs: Option<&str>) -> String {
+    let pretty = |m: &str| m.trim().replace('_', " ");
+    let primary = theme.filter(|t| *t != "unclear").map(pretty);
+    let Some(primary) = primary.filter(|p| !p.is_empty()) else {
+        return String::new();
+    };
+    let also: Vec<String> = all_motifs
+        .unwrap_or("")
+        .split(',')
+        .map(pretty)
+        .filter(|m| !m.is_empty() && *m != primary && m != "unclear")
+        .collect();
+    let mut head = primary.chars();
+    let head = head
+        .next()
+        .map(|c| c.to_uppercase().collect::<String>() + head.as_str())
+        .unwrap_or_default();
+    if also.is_empty() {
+        head
+    } else {
+        format!("{head} · also: {}", also.join(", "))
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn motif_label_shows_secondary_motifs_after_primary() {
+        assert_eq!(
+            super::motif_label(Some("fork"), Some("fork,hanging_piece")),
+            "Fork · also: hanging piece"
+        );
+        assert_eq!(super::motif_label(Some("fork"), None), "Fork");
+        assert_eq!(super::motif_label(Some("unclear"), None), "");
+        assert_eq!(super::motif_label(None, Some("fork")), "");
+    }
+
     use super::*;
 
     #[test]
