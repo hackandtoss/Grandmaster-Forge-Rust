@@ -361,5 +361,5 @@ See [docs/ROADMAP.md](docs/ROADMAP.md) for what to build next.
 
 ```bash
 cargo test --workspace
-# 337 tests across the workspace: db_manager (incl. course metadata/batched progress, course last activity, FSRS stability mastery, review events, Weak lines, puzzle rating), app (tactical scrutinizer, fsrs, accuracy, weakness, tree, puzzles, drill next-line and captures), engine_controller, lichess_client (incl. NDJSON streaming, puzzle FEN derivation), chesscom_client, pgn_processor, mastery_ui, course_catalog, opening_names
+# About 670 tests across the workspace: db_manager (incl. course metadata/batched progress, course last activity, FSRS stability mastery, review events, Weak lines, puzzle rating), app (tactical scrutinizer, fsrs, accuracy, weakness, tree, puzzles, drill next-line and captures), engine_controller, lichess_client (incl. NDJSON streaming, puzzle FEN derivation), chesscom_client, pgn_processor, mastery_ui, course_catalog, opening_names
 ```
