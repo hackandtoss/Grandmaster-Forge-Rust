@@ -600,6 +600,12 @@ fn gather(db_path: &str) -> Result<ProgressInputs, String> {
                 pgn: g.pgn.clone(),
                 user_white: white,
                 classes,
+                fens: pgn_processor::game_to_fen_and_uci_from_fen(
+                    &parsed.moves,
+                    parsed.headers.get("FEN").map(String::as_str),
+                )
+                .map(|rows| rows.into_iter().map(|(fen, _)| fen).collect())
+                .unwrap_or_default(),
                 move_count: parsed.moves.len(),
                 time_control: parsed.headers.get("TimeControl").cloned(),
             },

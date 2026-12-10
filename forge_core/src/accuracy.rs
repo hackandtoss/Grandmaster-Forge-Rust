@@ -33,9 +33,9 @@ pub fn accuracy_from_acpl(avg_centipawn_loss: f32) -> f32 {
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameAccuracy {
     pub overall: Option<f32>,
-    pub opening: Option<f32>,    // plies 1–30 (moves 1–15)
-    pub middlegame: Option<f32>, // plies 31–70
-    pub endgame: Option<f32>,    // plies 71+
+    pub opening: Option<f32>,
+    pub middlegame: Option<f32>,
+    pub endgame: Option<f32>,
 }
 
 /// One analysed (non-book) move. Centipawns are from the **mover's** point of view:
@@ -138,23 +138,42 @@ fn side_move_scores(moves: &[EvalMove], white: bool) -> Vec<(u32, f64, f64, f64,
         .collect()
 }
 
-/// Per-phase Lichess-style accuracy for one side. `moves` holds the analysed moves of
-/// both sides in ply order. Phases with no analysed move of that side return `None`.
-pub fn side_game_accuracy(moves: &[EvalMove], white: bool) -> GameAccuracy {
+fn phase_map(
+    position_fens: &[(u32, &str)],
+) -> std::collections::HashMap<u32, crate::phase::GamePhase> {
+    let fens: Vec<&str> = position_fens.iter().map(|(_, fen)| *fen).collect();
+    crate::phase::phases_for_game(&fens)
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, phase)| position_fens.get(index).map(|(ply, _)| (*ply, phase)))
+        .collect()
+}
+
+/// Per-phase Lichess-style accuracy for one side. `moves` holds analysed moves of
+/// both sides and `position_fens` holds each chronological pre-move position. Phases
+/// with no analysed move of that side return `None`.
+pub fn side_game_accuracy(
+    moves: &[EvalMove],
+    position_fens: &[(u32, &str)],
+    white: bool,
+) -> GameAccuracy {
+    use crate::phase::GamePhase;
     let scores = side_move_scores(moves, white);
-    let phase = |range: std::ops::RangeInclusive<u32>| -> Option<f32> {
+    let phase_by_ply = phase_map(position_fens);
+    let for_phase = |wanted| -> Option<f32> {
         let accs: Vec<(f64, f64)> = scores
             .iter()
-            .filter(|s| range.contains(&s.0))
+            .filter(|s| phase_by_ply.get(&s.0) == Some(&wanted))
             .map(|s| (s.1, s.2))
             .collect();
         weighted_harmonic(&accs).map(|v| v as f32)
     };
     GameAccuracy {
-        overall: phase(0..=u32::MAX),
-        opening: phase(1..=30),
-        middlegame: phase(31..=70),
-        endgame: phase(71..=u32::MAX),
+        overall: weighted_harmonic(&scores.iter().map(|s| (s.1, s.2)).collect::<Vec<_>>())
+            .map(|v| v as f32),
+        opening: for_phase(GamePhase::Opening),
+        middlegame: for_phase(GamePhase::Middlegame),
+        endgame: for_phase(GamePhase::Endgame),
     }
 }
 
@@ -294,17 +313,21 @@ pub fn estimate_performance(
 /// doesn't completely flatten a 40-move game's accuracy to 0%.
 const MAX_CAPPED_LOSS: f32 = 1000.0;
 
-/// Compute per-phase accuracy from (ply, centipawn_loss) pairs.
-/// Plies with None loss (unanalyzed) are excluded from the average.
-/// Phases with zero analyzed plies return `None` so short games don't inflate
-/// endgame/middlegame averages with synthetic 100% scores.
-pub fn compute_game_accuracy(moves: &[(u32, Option<i32>)]) -> GameAccuracy {
-    let phase_acpl = |range: std::ops::RangeInclusive<u32>| -> Option<f32> {
+/// Compute per-phase accuracy from stored (ply, FEN-before-move, loss) rows.
+/// Rows with None loss (unanalyzed) are excluded from averages. Phases with no
+/// analyzed moves return `None` rather than a synthetic score.
+pub fn compute_game_accuracy(moves: &[(u32, &str, Option<i32>)]) -> GameAccuracy {
+    let phases = phase_map(
+        &moves
+            .iter()
+            .map(|(ply, fen, _)| (*ply, *fen))
+            .collect::<Vec<_>>(),
+    );
+    let phase_acpl = |wanted: crate::phase::GamePhase| -> Option<f32> {
         let losses: Vec<f32> = moves
             .iter()
-            .filter_map(|(ply, loss)| {
-                range
-                    .contains(ply)
+            .filter_map(|(ply, _, loss)| {
+                (phases.get(ply) == Some(&wanted))
                     .then_some(*loss)
                     .flatten()
                     .map(|v| (v.max(0) as f32).min(MAX_CAPPED_LOSS))
@@ -320,7 +343,7 @@ pub fn compute_game_accuracy(moves: &[(u32, Option<i32>)]) -> GameAccuracy {
 
     let all_losses: Vec<f32> = moves
         .iter()
-        .filter_map(|(_, l)| l.map(|v| (v.max(0) as f32).min(MAX_CAPPED_LOSS)))
+        .filter_map(|(_, _, l)| l.map(|v| (v.max(0) as f32).min(MAX_CAPPED_LOSS)))
         .collect();
 
     let overall = if all_losses.is_empty() {
@@ -333,9 +356,9 @@ pub fn compute_game_accuracy(moves: &[(u32, Option<i32>)]) -> GameAccuracy {
 
     GameAccuracy {
         overall,
-        opening: phase_acpl(1..=30),
-        middlegame: phase_acpl(31..=70),
-        endgame: phase_acpl(71..=u32::MAX),
+        opening: phase_acpl(crate::phase::GamePhase::Opening),
+        middlegame: phase_acpl(crate::phase::GamePhase::Middlegame),
+        endgame: phase_acpl(crate::phase::GamePhase::Endgame),
     }
 }
 
@@ -380,6 +403,21 @@ mod tests {
                 mv(35, 1100, 950),
                 mv(75, 9950, 9950),
             ],
+            &[
+                (
+                    1,
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                ),
+                (
+                    3,
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2",
+                ),
+                (
+                    35,
+                    "r1bq1rk1/ppp2ppp/2n2n2/2bp4/2B1p3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 18",
+                ),
+                (75, "8/8/8/8/8/4k3/4P3/4K3 w - - 0 38"),
+            ],
             true,
         );
         assert!(game.overall.unwrap() >= 90.0);
@@ -397,7 +435,23 @@ mod tests {
 
     #[test]
     fn phase_accuracy_excludes_unanalyzed_and_unplayed_phases() {
-        let moves = vec![(1, Some(10)), (2, Some(5)), (3, None)];
+        let moves = vec![
+            (
+                1,
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                Some(10),
+            ),
+            (
+                2,
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1",
+                Some(5),
+            ),
+            (
+                3,
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2",
+                None,
+            ),
+        ];
         let acc = compute_game_accuracy(&moves);
         assert!(acc.overall.unwrap() > 0.0);
         assert!(acc.opening.is_some());
@@ -410,7 +464,34 @@ mod tests {
             best_cp: 20,
             played_cp: 15,
         }];
-        let eval_acc = side_game_accuracy(&eval_moves, true);
+        let endgame_moves = [EvalMove {
+            ply: 2,
+            white: true,
+            best_cp: 200,
+            played_cp: 100,
+        }];
+        let endgame_acc = side_game_accuracy(
+            &endgame_moves,
+            &[
+                (
+                    1,
+                    "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+                ),
+                (2, "8/8/8/8/8/4k3/4P3/4K3 w - - 0 11"),
+            ],
+            true,
+        );
+        assert!(endgame_acc.opening.is_none());
+        assert!(endgame_acc.endgame.is_some());
+
+        let eval_acc = side_game_accuracy(
+            &eval_moves,
+            &[(
+                1,
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+            )],
+            true,
+        );
         assert!(eval_acc.overall.unwrap() > 95.0);
         assert!(eval_acc.opening.is_some());
         assert!(eval_acc.middlegame.is_none());
@@ -425,7 +506,7 @@ mod tests {
         assert!(acc.middlegame.is_none());
         assert!(acc.endgame.is_none());
 
-        let eval_acc = side_game_accuracy(&[], true);
+        let eval_acc = side_game_accuracy(&[], &[], true);
         assert!(eval_acc.overall.is_none());
         assert!(eval_acc.opening.is_none());
         assert!(eval_acc.middlegame.is_none());
@@ -449,8 +530,12 @@ mod tests {
     fn side_accuracy_splits_white_and_black() {
         // White plays accurately; Black loses 300cp twice.
         let moves = alternating(&[(100, 100), (0, -300), (300, 300), (-300, -600)]);
-        let wa = side_game_accuracy(&moves, true).overall.expect("white");
-        let ba = side_game_accuracy(&moves, false).overall.expect("black");
+        let wa = side_game_accuracy(&moves, &[], true)
+            .overall
+            .expect("white");
+        let ba = side_game_accuracy(&moves, &[], false)
+            .overall
+            .expect("black");
         assert!((wa - 100.0).abs() < 0.01);
         assert!(ba < 45.0, "expected low black accuracy, got {ba}");
     }
@@ -461,7 +546,7 @@ mod tests {
         let mut evals = vec![(30, 30); 39];
         evals.push((50, -400));
         let moves = alternating(&evals);
-        let acc = side_game_accuracy(&moves, false).overall.unwrap();
+        let acc = side_game_accuracy(&moves, &[], false).overall.unwrap();
         let plain = (19.0 * 100.0 + move_accuracy_from_evals(50, -400)) / 20.0;
         assert!(
             acc < plain - 5.0,
@@ -479,7 +564,7 @@ mod tests {
             evals.push((-700, -800));
         }
         let moves = alternating(&evals);
-        assert!(side_game_accuracy(&moves, true).overall.unwrap() > 90.0);
+        assert!(side_game_accuracy(&moves, &[], true).overall.unwrap() > 90.0);
         // Too few contested moves: no estimate rather than "2400".
         assert_eq!(estimate_performance(&moves, true, Some(1500)), None);
     }

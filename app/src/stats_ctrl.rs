@@ -385,6 +385,7 @@ pub(crate) fn mistake_samples(
             ply: m.ply,
             move_number: ((m.ply + 1) / 2) as f64,
             material: patterns::fen_material(&m.fen),
+            phase: forge_core::phase::phase_of(&m.fen),
             eval_before: if user_white { eval } else { -eval },
             loss: f64::from(m.centipawn_loss.max(0)).min(patterns::LOSS_CAP),
             theme: m.tactical_theme.clone(),

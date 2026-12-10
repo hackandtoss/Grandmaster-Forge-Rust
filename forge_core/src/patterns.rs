@@ -1,8 +1,9 @@
 //! Mistake patterns: k-means clustering of the user's own mistakes from game reviews.
 //!
 //! Each mistake becomes four numbers: how far into the game it was, how much material
-//! was on the board, how the game stood before the move (from the user's side), and how
-//! much the move lost. The features are standardised, k-means runs for k = 2..=5 from a
+//! was on the board, its shared material/development phase, how the game stood before
+//! the move (from the user's side), and how much the move lost. Clusters use the shared
+//! phase for naming. Features are standardised and k-means runs for k = 2..=5 from a
 //! fixed seed, and the k with the best silhouette score wins. Each cluster is named from
 //! its average position ("Blunders in the endgame when you're ahead") and described by
 //! its most common tactical theme and piece.
@@ -15,6 +16,7 @@ pub struct MistakeSample {
     pub move_number: f64,
     /// Material on the board, both sides (pawn 1, minor 3, rook 5, queen 9; 78 at the start).
     pub material: f64,
+    pub phase: crate::phase::GamePhase,
     /// Eval before the move from the user's side, in centipawns.
     pub eval_before: f64,
     /// Centipawns the move lost (capped at [`LOSS_CAP`]: a missed mate is not "50 pawns").
@@ -103,10 +105,15 @@ fn describe_group(samples: &[MistakeSample], idx: &[usize]) -> (String, String, 
         idx.iter().map(|&i| f(&samples[i])).sum::<f64>() / idx.len() as f64
     };
     let mv = avg(|s| s.move_number);
-    let mat = avg(|s| s.material);
+    let phase = idx
+        .iter()
+        .filter_map(|&i| samples.get(i))
+        .map(|s| s.phase)
+        .max()
+        .unwrap_or_else(|| crate::phase::phase_from_material(avg(|s| s.material)));
     let ev = avg(|s| s.eval_before);
     let loss = avg(|s| s.loss.clamp(0.0, LOSS_CAP));
-    let name = pattern_name(mv, mat, ev, loss);
+    let name = pattern_name(phase, ev, loss);
     let theme = most_common(
         idx.iter()
             .map(|&i| theme_words(&samples[i].theme))
@@ -266,19 +273,17 @@ fn most_common<T: Clone + PartialEq>(items: impl Iterator<Item = T>) -> Option<(
     counts.into_iter().max_by_key(|(_, n)| *n)
 }
 
-/// Name for a group from its average move number, material, eval and loss.
-pub fn pattern_name(move_number: f64, material: f64, eval_before: f64, loss: f64) -> String {
+/// Name for a group from its average phase, eval and loss; wording is stable.
+pub fn pattern_name(phase: crate::phase::GamePhase, eval_before: f64, loss: f64) -> String {
     let severity = if loss >= 300.0 {
         "Blunders"
     } else {
         "Mistakes"
     };
-    let phase = if material <= 30.0 {
-        "the endgame"
-    } else if move_number <= 12.0 {
-        "the opening"
-    } else {
-        "the middlegame"
+    let phase = match phase {
+        crate::phase::GamePhase::Opening => "the opening",
+        crate::phase::GamePhase::Middlegame => "the middlegame",
+        crate::phase::GamePhase::Endgame => "the endgame",
     };
     let context = if eval_before >= 150.0 {
         "when you're ahead"
@@ -392,6 +397,7 @@ mod tests {
             ply: (mv * 2.0) as i64,
             move_number: mv,
             material,
+            phase: crate::phase::phase_from_material(material),
             eval_before: eval,
             loss,
             theme: theme.into(),
@@ -413,11 +419,11 @@ mod tests {
     #[test]
     fn names_describe_the_average_position() {
         assert_eq!(
-            pattern_name(45.0, 20.0, 400.0, 600.0),
+            pattern_name(crate::phase::GamePhase::Endgame, 400.0, 600.0),
             "Blunders in the endgame when you're ahead"
         );
         assert_eq!(
-            pattern_name(8.0, 70.0, 0.0, 150.0),
+            pattern_name(crate::phase::GamePhase::Opening, 0.0, 150.0),
             "Mistakes in the opening in level positions"
         );
     }
@@ -439,7 +445,7 @@ mod tests {
             // Endgame blunders while winning.
             s.push(sample(
                 48.0 + j,
-                16.0,
+                14.0,
                 500.0 + 10.0 * j,
                 900.0 + j,
                 "fork",
@@ -461,11 +467,11 @@ mod tests {
 
     #[test]
     fn merged_groups_are_described_as_a_whole() {
-        // Two separable groups that both read "Blunders in the endgame when you're ahead".
+        // Two separable clusters whose material summaries both classify as endgames.
         let mut s = Vec::new();
         for i in 0..12 {
             let j = f64::from(i);
-            s.push(sample(38.0 + j * 0.2, 20.0, 400.0, 350.0 + j, "fork", 'N'));
+            s.push(sample(38.0 + j * 0.2, 8.0, 400.0, 350.0 + j, "fork", 'N'));
         }
         for i in 0..6 {
             let j = f64::from(i);

@@ -15,6 +15,7 @@ pub mod line_notes;
 pub mod opening_names;
 pub mod patterns;
 pub mod personas;
+pub mod phase;
 pub mod plan;
 pub mod progress;
 pub mod puzzle_import;

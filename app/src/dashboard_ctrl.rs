@@ -492,8 +492,15 @@ pub fn make_refresh_data(
                                     None => true,
                                 }
                             })
-                            .map(|(ply, _, loss, class, eco, motif, _, _)| {
-                                (ply, loss, class, eco, motif)
+                            .map(|(ply, fen, loss, class, eco, motif, _, _)| {
+                                (
+                                    ply,
+                                    loss,
+                                    class,
+                                    eco,
+                                    motif,
+                                    forge_core::phase::phase_of(&fen),
+                                )
                             })
                             .collect(),
                     )

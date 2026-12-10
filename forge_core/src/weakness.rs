@@ -16,6 +16,7 @@ pub type PositionSummary = (
     Option<String>,
     Option<String>,
     Option<String>,
+    crate::phase::GamePhase,
 );
 
 /// Build a weakness report from aggregated position data.
@@ -26,7 +27,7 @@ pub fn build_weakness_report(
     let mut move_counts: HashMap<u32, u32> = HashMap::new();
     let mut motif_counts: HashMap<String, u32> = HashMap::new();
 
-    for (ply, _, class, _, motif) in positions {
+    for (ply, _, class, _, motif, _) in positions {
         if matches!(class.as_deref(), Some("Blunder") | Some("Mistake")) {
             let move_num = ply.div_ceil(2);
             *move_counts.entry(move_num).or_default() += 1;
@@ -52,10 +53,10 @@ pub fn build_weakness_report(
         .max_by(|(k1, c1), (k2, c2)| c1.cmp(c2).then_with(|| k2.cmp(k1)));
 
     let mut eco_losses: HashMap<String, Vec<i64>> = HashMap::new();
-    for (ply, loss, _, eco, _) in positions {
-        // Only attribute opening-phase losses (plies 1..=30) to a valid ECO code
-        // so late middlegame/endgame blunders or missing ECO tags aren't blamed on an opening.
-        if *ply <= 30 {
+    for (_ply, loss, _, eco, _, phase) in positions {
+        // Only attribute opening-phase losses to a valid ECO code so later phases
+        // or missing ECO tags are not blamed on an opening.
+        if *phase == crate::phase::GamePhase::Opening {
             if let (Some(loss), Some(eco)) = (
                 loss,
                 eco.as_deref()
@@ -127,6 +128,7 @@ mod tests {
                 Some("Blunder".to_string()),
                 Some("B01".to_string()),
                 None,
+                crate::phase::GamePhase::Opening,
             ),
             (
                 10,
@@ -134,8 +136,16 @@ mod tests {
                 Some("Mistake".to_string()),
                 Some("B01".to_string()),
                 None,
+                crate::phase::GamePhase::Opening,
             ),
-            (20, Some(10), None, Some("B01".to_string()), None),
+            (
+                20,
+                Some(10),
+                None,
+                Some("B01".to_string()),
+                None,
+                crate::phase::GamePhase::Opening,
+            ),
         ];
         let report = build_weakness_report(&positions, Some(85.0));
         // Ply 10 is Black's move 5 (10.div_ceil(2) == 5).
@@ -161,6 +171,7 @@ mod tests {
                 Some("Blunder".to_string()),
                 Some("C50".to_string()),
                 Some("hanging_piece".to_string()),
+                crate::phase::GamePhase::Opening,
             ),
             (
                 22,
@@ -168,6 +179,7 @@ mod tests {
                 Some("Blunder".to_string()),
                 Some("C50".to_string()),
                 Some("hanging_piece".to_string()),
+                crate::phase::GamePhase::Opening,
             ),
         ];
         let report = build_weakness_report(&positions, Some(80.0));

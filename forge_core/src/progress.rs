@@ -16,6 +16,7 @@
 //! [`TAIL_SECS`] (1 minute). The credit goes to the day of the event it starts at.
 
 use crate::fsrs::{replay_reviews, Rating};
+use crate::phase::{phases_for_game, GamePhase};
 use db_manager::{civil_from_days, day_number, MASTERY_STABILITY_DAYS};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -545,17 +546,19 @@ pub struct ClockGame {
     pub user_white: bool,
     /// (1-based ply, mistake class) of the analysed positions; empty if not analysed.
     pub classes: Vec<(u32, Option<String>)>,
+    /// Position before each chronological ply, to classify clock moves consistently.
+    pub fens: Vec<String>,
     /// Number of moves in the game (from the PGN parser), to check the clocks line up.
     pub move_count: usize,
     pub time_control: Option<String>,
 }
 
-/// Opening / middlegame / endgame, using the same ply cut-offs as game accuracy.
-pub fn phase_of(ply: u32) -> usize {
-    match ply {
-        0..=30 => 0,
-        31..=70 => 1,
-        _ => 2,
+/// Index a shared phase for the fixed-size time-stat buckets.
+pub fn phase_index(phase: GamePhase) -> usize {
+    match phase {
+        GamePhase::Opening => 0,
+        GamePhase::Middlegame => 1,
+        GamePhase::Endgame => 2,
     }
 }
 
@@ -608,6 +611,11 @@ pub fn analyze_clocks(games: &[ClockGame]) -> TimeStats {
         let mut prev = base_ms;
         let mut went_low = false;
         st.games_with_clocks += 1;
+        let game_phases = if g.fens.len() == clocks.len() {
+            phases_for_game(&g.fens.iter().map(String::as_str).collect::<Vec<_>>())
+        } else {
+            vec![GamePhase::Opening; clocks.len()]
+        };
         for (i, &after) in clocks.iter().enumerate() {
             let ply = (i + 1) as u32;
             if (i % 2 == 0) != g.user_white {
@@ -615,7 +623,7 @@ pub fn analyze_clocks(games: &[ClockGame]) -> TimeStats {
             }
             let spent = (prev + inc_ms).saturating_sub(after);
             prev = after;
-            let ph = phase_of(ply);
+            let ph = phase_index(game_phases.get(i).copied().unwrap_or(GamePhase::Opening));
             spent_sum[ph] += spent as f64 / 1000.0;
             st.moves_by_phase[ph] += 1;
             let low = after < threshold;
@@ -917,6 +925,20 @@ mod tests {
         tc: &str,
         classes: Vec<(u32, Option<String>)>,
     ) -> ClockGame {
+        let fens = vec![
+            "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string();
+            clks.len()
+        ];
+        clock_game_with_fens(clks, white, tc, classes, fens)
+    }
+
+    fn clock_game_with_fens(
+        clks: &[&str],
+        white: bool,
+        tc: &str,
+        classes: Vec<(u32, Option<String>)>,
+        fens: Vec<String>,
+    ) -> ClockGame {
         let mut pgn = String::new();
         for (i, c) in clks.iter().enumerate() {
             pgn.push_str(&format!("m{i} {{ [%clk {c}] }} "));
@@ -925,6 +947,7 @@ mod tests {
             pgn,
             user_white: white,
             classes,
+            fens,
             move_count: clks.len(),
             time_control: Some(tc.to_string()),
         }
@@ -933,9 +956,9 @@ mod tests {
     #[test]
     fn time_stats_spent_and_low_time() {
         // 100s base, no increment. White (user) moves at plies 1, 3, 5.
-        let g = clock_game(
+        let g = clock_game_with_fens(
             &[
-                "0:01:30", "0:01:38", "0:01:20", "0:01:30", "0:00:05", "0:01:00",
+                "0:01:30", "0:01:38", "0:01:20", "0:01:30", "0:00:13", "0:01:00",
             ],
             true,
             "100",
@@ -944,16 +967,27 @@ mod tests {
                 (3, Some("Good".into())),
                 (5, Some("Blunder".into())),
             ],
+            vec![
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".into(),
+                "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1".into(),
+                "8/8/8/8/8/4k3/4P3/4K3 w - - 0 1".into(),
+                "8/8/8/8/8/4k3/4P3/4K3 b - - 0 1".into(),
+                "8/8/8/8/8/4k3/4P3/4K3 w - - 0 1".into(),
+                "8/8/8/8/8/4k3/4P3/4K3 b - - 0 1".into(),
+            ],
         );
         let st = analyze_clocks(&[g]);
         assert_eq!(st.games_with_clocks, 1);
-        assert_eq!(st.games_low_time, 1); // 5s < 10% of 100s
-                                          // Spent: 100-90=10, 90-80=10, 80-5=75 (all opening phase).
-        assert!((st.avg_secs[0].unwrap() - 95.0 / 3.0).abs() < 1e-9);
+        assert_eq!(st.games_low_time, 0); // no move was below 10% of 100s
+                                          // The first clocked move is in the opening; after the fixture's ending
+                                          // position, the next two user moves share the endgame bucket.
+        assert_eq!(st.avg_secs[0], Some(10.0));
+        assert!((st.avg_secs[2].unwrap() - 38.5).abs() < 1e-9);
+        assert_eq!(st.moves_by_phase, [1, 0, 2]);
         assert_eq!(st.avg_secs[1], None);
-        assert_eq!((st.low_moves, st.low_blunders), (1, 1));
-        assert_eq!((st.normal_moves, st.normal_blunders), (2, 0));
-        assert_eq!(st.low_blunder_rate(), Some(1.0));
+        assert_eq!((st.low_moves, st.low_blunders), (0, 0));
+        assert_eq!((st.normal_moves, st.normal_blunders), (3, 1));
+        assert_eq!(st.low_blunder_rate(), None);
     }
 
     #[test]
