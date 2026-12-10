@@ -113,7 +113,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 
 ### Accuracy Scoring
 - Chess.com formula: `103.1668 × e^(−0.04354 × ACPL) − 3.1669` clamped to [0, 100]
-- Phase-aware breakdown uses one shared rule (`forge_core::phase`) across accuracy, clock stats, weakness insights, mistake patterns and puzzle tags: the opening ends once non-pawn material is 48 or less or four pieces have left the home ranks, and the endgame starts at 14 or less. Within a game the phase never goes backwards
+- Phase-aware breakdown uses one shared rule (`forge_core::phase`) across accuracy, clock stats, weakness insights, mistake patterns and puzzle tags: the opening ends once non-pawn material is 48 or less or six pieces have left the home ranks, and the endgame starts at 14 or less. Within a game the phase never goes backwards
 - Per-game accuracy stored in DB for historical tracking
 
 ### Weakness Profiler

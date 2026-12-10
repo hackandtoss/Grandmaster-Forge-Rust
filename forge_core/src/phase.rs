@@ -1,7 +1,7 @@
 //! Shared material- and development-based game phase classification.
 //!
 //! The opening ends once non-pawn material falls to 48 points or less (enough
-//! material has been exchanged), or at least four non-pawn pieces have left their
+//! material has been exchanged), or at least six non-pawn pieces have left their
 //! home ranks. Endgame begins at 14 non-pawn points or less; this includes bare
 //! king-and-pawn endings, rook endings, and queen versus rook. Positions between
 //! those thresholds are middlegames. The thresholds are intentionally simple and
@@ -77,9 +77,9 @@ pub fn phase_of_position(position: &Chess) -> GamePhase {
         })
         .sum::<usize>();
 
-    // 16 kings and pieces start on the home ranks; 12 or fewer means at least four
-    // have moved (or been traded) off them.
-    if non_pawn_material <= 48 || home_rank_pieces <= 12 {
+    // 16 kings and pieces start on the home ranks; 10 or fewer means at least six
+    // have moved (or been traded) off them. Four developed pieces is still an opening.
+    if non_pawn_material <= 48 || home_rank_pieces <= 10 {
         GamePhase::Middlegame
     } else {
         GamePhase::Opening
