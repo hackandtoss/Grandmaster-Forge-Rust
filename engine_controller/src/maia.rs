@@ -21,6 +21,47 @@ pub struct MaiaInstallation {
     pub weights: Vec<MaiaWeights>,
 }
 
+/// One move from lc0's policy output, with probability in the range `0.0..=1.0`.
+/// Policy probabilities are reported as fractions rather than percentages.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaiaCandidate {
+    pub uci: String,
+    pub probability: f64,
+}
+
+/// Parse one lc0 `VerboseMoveStats` line, such as `info string e2e4 (322 ) N: 0 (+ 0) (P: 31.25%)`.
+/// Unrecognized lines, malformed probabilities, and invalid UCI-shaped moves are ignored.
+pub fn parse_verbose_move_stats(line: &str) -> Option<MaiaCandidate> {
+    let tokens: Vec<&str> = line.split_whitespace().collect();
+    let info_string = tokens
+        .windows(2)
+        .position(|pair| pair[0] == "info" && pair[1] == "string")?;
+    let uci = *tokens.get(info_string + 2)?;
+    if !is_valid_uci_move(uci) {
+        return None;
+    }
+
+    let probability_percent = tokens.iter().enumerate().find_map(|(index, token)| {
+        let value = token
+            .strip_prefix("(P:")
+            .or_else(|| token.strip_prefix("P:"))?;
+        let value = if value.is_empty() {
+            tokens.get(index + 1).copied().unwrap_or_default()
+        } else {
+            value
+        };
+        let value = value.trim_end_matches(['%', ')', '(']);
+        value.parse::<f64>().ok()
+    })?;
+    if !probability_percent.is_finite() || !(0.0..=100.0).contains(&probability_percent) {
+        return None;
+    }
+    Some(MaiaCandidate {
+        uci: uci.to_string(),
+        probability: probability_percent / 100.0,
+    })
+}
+
 /// Extract the Elo rating from a supported Maia network filename.
 ///
 /// Accepted names have the form `maia-1500.pb.gz`, `maia_1500.pb.gz`,
@@ -536,6 +577,88 @@ impl MaiaEngine {
         self.best_move_from_start(None, moves_uci)
     }
 
+    /// Return Maia's policy candidates for a game position. When this lc0 build does not emit
+    /// verbose move statistics, the legal `bestmove` is returned with probability `1.0`.
+    pub fn candidate_moves_from_start(
+        &mut self,
+        start_fen: Option<&str>,
+        moves_uci: &[String],
+    ) -> Result<Vec<MaiaCandidate>, String> {
+        if start_fen.is_some_and(|f| f.contains(['\n', '\r'])) {
+            return Err("invalid FEN containing newline".to_string());
+        }
+        if moves_uci
+            .iter()
+            .any(|move_text| !is_valid_uci_move(move_text))
+        {
+            return Err("invalid UCI move in position history".to_string());
+        }
+
+        let mut position = match start_fen {
+            Some(fen) => format!("position fen {fen}"),
+            None => String::from("position startpos"),
+        };
+        if !moves_uci.is_empty() {
+            position.push_str(" moves");
+            for move_text in moves_uci {
+                position.push(' ');
+                position.push_str(move_text);
+            }
+        }
+        self.send_command("setoption name VerboseMoveStats value true")?;
+        self.send_command("isready")?;
+        self.wait_for_line("readyok", Instant::now() + HANDSHAKE_TIMEOUT)?;
+        self.send_command(&position)?;
+        self.send_command("go nodes 1")?;
+
+        let deadline = Instant::now() + MOVE_TIMEOUT;
+        let mut candidates: Vec<MaiaCandidate> = Vec::new();
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                let _ = self.send_command("stop");
+                return Err("lc0 timed out while searching for Maia policy moves".to_string());
+            }
+            match self.lines.recv_timeout(remaining) {
+                Ok(line) => {
+                    if let Some(candidate) = parse_verbose_move_stats(&line) {
+                        if let Some(existing) = candidates
+                            .iter_mut()
+                            .find(|existing| existing.uci == candidate.uci)
+                        {
+                            existing.probability = candidate.probability;
+                        } else {
+                            candidates.push(candidate);
+                        }
+                    }
+                    if let Some(rest) = line.strip_prefix("bestmove ") {
+                        let best_move = rest.split_whitespace().next().unwrap_or_default();
+                        if best_move.is_empty() || best_move == "(none)" || best_move == "0000" {
+                            return Err("lc0 returned no legal best move".to_string());
+                        }
+                        if !is_valid_uci_move(best_move) {
+                            return Err("lc0 returned an invalid UCI best move".to_string());
+                        }
+                        if candidates.is_empty() {
+                            candidates.push(MaiaCandidate {
+                                uci: best_move.to_string(),
+                                probability: 1.0,
+                            });
+                        }
+                        return Ok(candidates);
+                    }
+                }
+                Err(RecvTimeoutError::Timeout) => {
+                    let _ = self.send_command("stop");
+                    return Err("lc0 timed out while searching for Maia policy moves".to_string());
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    return Err("lc0 exited before returning a best move".to_string());
+                }
+            }
+        }
+    }
+
     /// Like [`Self::best_move_from`] for a game that began at `start_fen`.
     pub fn best_move_from_start(
         &mut self,
@@ -683,8 +806,8 @@ fn deduplicate_paths(paths: &mut Vec<PathBuf>) {
 mod tests {
     use super::{
         discover_maia_in, maia_status_summary, parse_backend_options, parse_maia_elo_from_filename,
-        select_backend, select_nearest_weights, settings_line, BackendChoice, MaiaInstallation,
-        MaiaWeights,
+        parse_verbose_move_stats, select_backend, select_nearest_weights, settings_line,
+        BackendChoice, MaiaInstallation, MaiaWeights,
     };
     use crate::hw::{GpuInfo, GpuVendor};
     use std::fs;
@@ -721,6 +844,23 @@ mod tests {
 
     fn names(v: &[&str]) -> Vec<String> {
         v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn parses_verbose_move_stats_with_spacing_and_mate_tokens() {
+        let parsed =
+            parse_verbose_move_stats("info string e2e4 (322 ) N: 0 (+ 0) (P: 31.25%) WL: 0.5")
+                .expect("move stats should parse");
+        assert_eq!(parsed.uci, "e2e4");
+        assert!((parsed.probability - 0.3125).abs() < f64::EPSILON);
+
+        let parsed =
+            parse_verbose_move_stats("info   string   e7e5 (19) N: 1 (+0) (P: 7.5%) score mate 3")
+                .expect("irregular spacing and mate annotation should not hide policy");
+        assert_eq!(parsed.uci, "e7e5");
+        assert!((parsed.probability - 0.075).abs() < f64::EPSILON);
+        assert!(parse_verbose_move_stats("info string e2e4 score mate 3").is_none());
+        assert!(parse_verbose_move_stats("info string e2e4 (P: NaN%)").is_none());
     }
 
     #[test]
