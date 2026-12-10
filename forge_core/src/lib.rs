@@ -19,6 +19,8 @@ pub mod plan;
 pub mod progress;
 pub mod puzzle_import;
 pub mod puzzle_sched;
+pub mod puzzle_session;
+pub mod puzzle_text;
 pub mod puzzle_themes;
 pub mod risk;
 pub mod scraper;
