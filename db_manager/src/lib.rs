@@ -3593,16 +3593,57 @@ impl SqliteStore {
     }
 
     /// How many lines `get_smart_session_lines(course_id, "review_due", today, limit)`
-    /// returns. Sharing the selector keeps this count consistent with move deduplication.
+    /// returns. Classifies lines in SQL, so it never loads the whole repertoire
+    /// (hundreds of thousands of rows with long line ids) into memory. Move dedupe only
+    /// reorders the session (skipped lines still fill spare slots), so the count holds.
     pub fn count_review_due_lines(
         &self,
         course_id: Option<&str>,
         today: &str,
         limit: usize,
     ) -> Result<usize, String> {
-        Ok(self
-            .get_smart_session_lines(course_id, "review_due", today, limit)?
-            .len())
+        let weak: Vec<String> = self
+            .weak_move_ids()?
+            .into_iter()
+            .map(|id| id.to_string())
+            .collect();
+        let weak_list = if weak.is_empty() {
+            "NULL".to_string()
+        } else {
+            weak.join(",")
+        };
+        let sql = format!(
+            "SELECT line_id FROM (
+                SELECT clm.line_id,
+                       SUM(rq) AS required,
+                       SUM(rq AND (reps > 0 OR due <> '')) AS attempted,
+                       SUM(rq AND reps > 0) AS passed,
+                       MAX(rq AND (due = '' OR due <= ?1)) AS is_due,
+                       MAX(rq AND mid IN ({weak_list})) AS weak
+                FROM (
+                    SELECT clm.line_id, m.id AS mid,
+                           (clm.is_required = 1 AND m.is_my_move = 1) AS rq,
+                           COALESCE(m.srs_reps, 0) AS reps,
+                           COALESCE(m.srs_due_date, '') AS due
+                    FROM course_line_moves clm
+                    JOIN repertoire_moves m ON m.id = clm.move_id
+                    JOIN course_lines cl ON cl.id = clm.line_id
+                    JOIN course_chapters cc ON cc.id = cl.chapter_id
+                    WHERE ?2 IS NULL OR cc.course_id = ?2
+                ) clm
+                GROUP BY clm.line_id
+             )
+             WHERE required > 0 AND attempted > 0
+               AND (weak OR (passed >= required AND is_due))"
+        );
+        let mut stmt = self.conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut ids: std::collections::HashSet<String> = stmt
+            .query_map(rusqlite::params![today, course_id], |r| r.get(0))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
+        ids.extend(self.due_review_line_ids(course_id, today)?);
+        Ok(ids.len().min(limit))
     }
 
     /// Stored puzzles grouped by their theme string: (themes csv, count).
