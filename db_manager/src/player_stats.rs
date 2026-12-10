@@ -254,6 +254,33 @@ impl SqliteStore {
     }
 }
 
+impl SqliteStore {
+    /// (right, total) answers in repertoire drills: a review rated Hard, Good or Easy
+    /// counts as right, Again as wrong.
+    pub fn repertoire_drill_answers(&self) -> Result<(u32, u32), String> {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(SUM(rating >= 2), 0), COUNT(*) FROM review_events
+                 WHERE target_type = 'repertoire_move' AND source = 'drill'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| e.to_string())
+    }
+
+    /// (unassisted passes, attempts) in the Endgame Trainer.
+    pub fn endgame_unassisted_passes(&self) -> Result<(u32, u32), String> {
+        self.conn
+            .query_row(
+                "SELECT COALESCE(SUM(passed AND hints = 0 AND takebacks = 0), 0), COUNT(*)
+                 FROM endgame_attempts",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -264,6 +291,23 @@ mod tests {
         s.bootstrap().unwrap();
         s.run_migrations().unwrap();
         s
+    }
+
+    #[test]
+    fn counts_drill_answers_and_unassisted_endgame_passes() {
+        let s = store();
+        s.conn
+            .execute_batch(
+                "INSERT INTO review_events (id, user_id, target_type, target_id, rating, source, created_at) VALUES
+                    ('1', 'u', 'repertoire_move', 'm', 1, 'drill', 't'),
+                    ('2', 'u', 'repertoire_move', 'm', 3, 'drill', 't'),
+                    ('3', 'u', 'repertoire_move', 'm', 2, 'drill', 't'),
+                    ('4', 'u', 'repertoire_move', 'm', 1, 'bot_deviation', 't'),
+                    ('5', 'u', 'puzzle', 'p', 3, 'drill', 't');",
+            )
+            .unwrap();
+        assert_eq!(s.repertoire_drill_answers().unwrap(), (2, 3));
+        assert_eq!(s.endgame_unassisted_passes().unwrap(), (0, 0));
     }
 
     #[test]

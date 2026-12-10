@@ -46,6 +46,16 @@ export struct RiskRow {
     hot: bool,
 }
 
+export struct SkillRow {
+    name: string,
+    value: string,
+    sub: string,
+    low: float,
+    high: float,
+    mean: float,
+    enough: bool,
+}
+
 export global StatsBridge {
     in property <bool> fetching: false;
     in property <string> ratings-status: "";
@@ -59,6 +69,7 @@ export global StatsBridge {
     in property <string> patterns-note: "";
     in property <[RiskRow]> risk-rows: [];
     in property <string> risk-note: "";
+    in property <[SkillRow]> skill-rows: [];
     callback refresh();
     callback refresh-ratings();
     callback open-example(string, int);
@@ -273,6 +284,38 @@ export component StatsPage inherits ScrollView {
                             has-icon: false;
                             label: "Show an example";
                             clicked => { StatsBridge.open-example(p.game-id, p.ply); }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card {
+            title: "Your skills";
+            note: "Each bar is the range your true rate likely sits in (80% sure); it narrows as you play and train more.";
+            for s in StatsBridge.skill-rows : Rectangle {
+                background: #1f242e;
+                border-radius: 8px;
+                height: srow.preferred-height;
+                srow := HorizontalLayout {
+                    padding: 12px;
+                    spacing: 14px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: s.name; color: #f8fafc; font-size: 14px; font-weight: 800; }
+                        Text { text: s.sub; color: #94a3b8; font-size: 12px; wrap: word-wrap; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        width: 300px;
+                        Text { text: s.value; color: s.enough ? #e2e8f0 : #94a3b8; font-size: 12px; font-weight: 700; horizontal-alignment: right; }
+                        Rectangle {
+                            height: 10px;
+                            Rectangle { x: 0; height: 10px; width: parent.width; border-radius: 4px; background: #232833; }
+                            if s.enough : Rectangle { x: parent.width * s.low; height: 10px; width: max(4px, parent.width * (s.high - s.low)); border-radius: 4px; background: #3b5b8c; }
+                            if s.enough : Rectangle { x: parent.width * s.mean - 1.5px; y: -2px; height: 14px; width: 3px; border-radius: 1px; background: #93c5fd; }
                         }
                     }
                 }
