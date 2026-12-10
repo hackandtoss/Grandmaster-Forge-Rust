@@ -450,6 +450,9 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 return;
             };
             crate::puzzle_run::on_abandoned(&app, &db_path);
+            // Before any early return below: a failed load must not leave the old
+            // puzzle's reply timer or clock running.
+            crate::puzzle_run::cancel_pending(&app);
             let seen = {
                 let mut st = lock_state(&state);
                 st.puzzle_pending_promo = None;

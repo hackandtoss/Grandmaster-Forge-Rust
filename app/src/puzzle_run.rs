@@ -167,6 +167,24 @@ pub(crate) fn on_loaded(app: &AppWindow, puzzle_id: &str) {
     b.set_result("".into());
 }
 
+/// A new-puzzle load is starting: drop any waiting opponent reply (and its timer) and
+/// stop the clock without recording a result, so a failed load leaves nothing stale.
+pub(crate) fn cancel_pending(app: &AppWindow) {
+    cancel_state();
+    let b = bridge(app);
+    b.set_replying(false);
+    b.set_running(false);
+}
+
+fn cancel_state() {
+    RUN.with_borrow_mut(|r| {
+        r.generation += 1;
+        r.pending_reply = None;
+        r.pending_restore = None;
+        r.started = None;
+    });
+}
+
 /// The solver's move was right: count it, and mark it on the board when `to_square` >= 0.
 pub(crate) fn on_correct(app: &AppWindow, to_square: i32) {
     RUN.with_borrow_mut(|r| r.correct += 1);
@@ -379,6 +397,31 @@ mod tests {
             "Clean solves 5 of 8 · moves 83% · avg 0:41"
         );
         assert_eq!(stats_text(&Default::default()), "");
+    }
+
+    #[test]
+    fn cancel_drops_waiting_reply_and_invalidates_timer() {
+        let gen_before = RUN.with_borrow_mut(|r| {
+            *r = Run::default();
+            r.pending_reply = Some((
+                ReplyStep {
+                    pieces: vec![],
+                    last: (0, 1),
+                    anim: None,
+                },
+                1,
+            ));
+            r.pending_restore = Some((vec![], (0, 0)));
+            r.started = Some(Instant::now());
+            r.generation
+        });
+        cancel_state();
+        RUN.with_borrow(|r| {
+            assert!(r.generation > gen_before);
+            assert!(r.pending_reply.is_none());
+            assert!(r.pending_restore.is_none());
+            assert!(r.started.is_none());
+        });
     }
 
     #[test]

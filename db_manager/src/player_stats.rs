@@ -222,9 +222,13 @@ impl SqliteStore {
             .prepare(
                 "SELECT p.game_id, g.white, g.black, p.ply, p.fen, p.played_move,
                         p.centipawn_loss, COALESCE(p.mistake_class, ''),
-                        COALESCE(p.tactical_theme, ''),
-                        LAG(p.eval_cp) OVER (PARTITION BY p.game_id ORDER BY p.ply)
-                 FROM positions p JOIN games g ON g.id = p.game_id
+                        COALESCE(p.tactical_theme, ''), p.eval_before
+                 FROM (
+                     SELECT game_id, ply, fen, played_move, centipawn_loss,
+                            mistake_class, tactical_theme,
+                            LAG(eval_cp) OVER (PARTITION BY game_id ORDER BY ply) AS eval_before
+                     FROM positions
+                 ) p JOIN games g ON g.id = p.game_id
                  WHERE p.centipawn_loss IS NOT NULL
                  ORDER BY p.game_id, p.ply",
             )
@@ -293,6 +297,24 @@ mod tests {
                 ("2026-12-09".to_string(), 1640)
             ]
         );
+    }
+
+    #[test]
+    fn eval_before_is_the_previous_ply_not_the_previous_analysed_one() {
+        let s = store();
+        s.conn
+            .execute_batch(
+                "INSERT INTO games (id, source, white, black, pgn) VALUES ('g', 'x', 'w', 'b', '');
+                 INSERT INTO positions (id, game_id, ply, fen, played_move, centipawn_loss, eval_cp)
+                    VALUES ('a', 'g', 1, 'f', 'e2e4', 10, 30),
+                           ('b', 'g', 2, 'f', 'e7e5', NULL, NULL),
+                           ('c', 'g', 3, 'f', 'g1f3', 20, 50),
+                           ('d', 'g', 4, 'f', 'b8c6', 5, 40);",
+            )
+            .unwrap();
+        let m = s.reviewed_moves().unwrap();
+        let before: Vec<(i64, Option<i32>)> = m.iter().map(|r| (r.ply, r.eval_before)).collect();
+        assert_eq!(before, vec![(1, None), (3, None), (4, Some(50))]);
     }
 
     #[test]

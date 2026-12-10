@@ -7,6 +7,7 @@ use crate::*;
 use db_manager::{PlatformRating, PuzzleSolveStats, ReviewedMove, ThemeStat};
 use forge_core::patterns::{self, MistakeSample, Pattern};
 use forge_core::progress::{self as prog, GameRow, Range};
+use forge_core::risk::{self, RiskModel, RiskSample, TreeParams};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -26,6 +27,10 @@ pub(crate) struct StatsInputs {
     pub mistakes: Vec<MistakeSample>,
     pub analysed_games: usize,
     pub user_moves: usize,
+    /// Every reviewed move of the user's, for the blunder-risk tree.
+    pub risk_samples: Vec<RiskSample>,
+    /// Sites the user has a username for ("chesscom", "lichess").
+    pub platforms: Vec<&'static str>,
     /// (drills, mastered, passed with help, attempts, average best accuracy)
     pub endgames: (usize, usize, usize, u32, Option<f32>),
 }
@@ -44,6 +49,8 @@ pub(crate) struct StatsView {
     pub endgame_tiles: Vec<[String; 3]>,
     pub patterns: Vec<Pattern>,
     pub patterns_note: String,
+    pub risk: Option<RiskModel>,
+    pub risk_note: String,
 }
 
 fn tile(label: &str, value: impl Into<String>, sub: impl Into<String>) -> [String; 3] {
@@ -290,7 +297,61 @@ pub(crate) fn build_view(inp: &StatsInputs) -> StatsView {
             inp.analysed_games
         )
     };
+
+    // When mistakes happen: a small decision tree over every reviewed move.
+    v.risk = risk::train_risk_model(&inp.risk_samples, &TreeParams::default())
+        .filter(RiskModel::enough_data);
+    v.risk_note = match &v.risk {
+        None => format!(
+            "{} of your moves reviewed so far; this needs {} moves from {} games with {} mistakes",
+            inp.risk_samples.len(),
+            risk::MIN_RISK_SAMPLES,
+            risk::MIN_RISK_GAMES,
+            risk::MIN_RISK_MISTAKES
+        ),
+        Some(m) => {
+            let check = match m.cv_auc {
+                Some(a) if a >= 0.6 => format!(" · checked on unseen games: AUC {a:.2}"),
+                Some(a) => format!(" · checked on unseen games: AUC {a:.2}, a weak signal"),
+                None => String::new(),
+            };
+            format!(
+                "Decision tree over {} of your moves from {} games · usually {} are mistakes{check}",
+                m.samples,
+                m.games,
+                pct(m.base_rate * 100.0)
+            )
+        }
+    };
     v
+}
+
+/// Every reviewed move the user played, labelled by whether it was a mistake.
+pub(crate) fn risk_samples(
+    moves: &[ReviewedMove],
+    lichess: &str,
+    chesscom: &str,
+) -> Vec<RiskSample> {
+    moves
+        .iter()
+        .filter_map(|m| {
+            let side = crate::dashboard_ctrl::resolve_game_user_side(
+                &m.white, &m.black, lichess, chesscom,
+            )?;
+            let user_white = side == "White";
+            ((m.ply % 2 == 1) == user_white).then(|| {
+                risk::risk_sample(
+                    &m.game_id,
+                    &m.fen,
+                    &m.played_move,
+                    m.ply as u32,
+                    m.eval_before,
+                    user_white,
+                    matches!(m.mistake_class.as_str(), "Mistake" | "Blunder" | "Miss"),
+                )
+            })
+        })
+        .collect()
 }
 
 /// The user's mistakes as samples, plus (analysed games, the user's reviewed moves).
@@ -333,11 +394,22 @@ pub(crate) fn mistake_samples(
     (out, games.len(), user_moves)
 }
 
+/// A username from Settings, else from the environment variable.
+fn username(db: &db_manager::SqliteStore, key: &str, env: &str) -> String {
+    db.get_setting(key)
+        .ok()
+        .flatten()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| std::env::var(env).ok())
+        .unwrap_or_default()
+        .trim()
+        .to_string()
+}
+
 fn gather(db_path: &str) -> Result<StatsInputs, String> {
     let db = open_thread_db(db_path)?;
-    let setting = |k: &str| db.get_setting(k).ok().flatten().unwrap_or_default();
-    let lichess = setting("lichess_username");
-    let chesscom = setting("chesscom_username");
+    let lichess = username(&db, "lichess_username", "LICHESS_USERNAME");
+    let chesscom = username(&db, "chesscom_username", "CHESSCOM_USERNAME");
     let user_white = |white: &str, black: &str| {
         crate::dashboard_ctrl::resolve_game_user_side(white, black, &lichess, &chesscom)
             .map(|s| s == "White")
@@ -365,8 +437,14 @@ fn gather(db_path: &str) -> Result<StatsInputs, String> {
             accuracy: g.accuracy,
         });
     }
-    let (mistakes, analysed, user_moves) =
-        mistake_samples(&db.reviewed_moves()?, &lichess, &chesscom);
+    let reviewed = db.reviewed_moves()?;
+    let (mistakes, analysed, user_moves) = mistake_samples(&reviewed, &lichess, &chesscom);
+    inp.risk_samples = risk_samples(&reviewed, &lichess, &chesscom);
+    inp.platforms = [("chesscom", &chesscom), ("lichess", &lichess)]
+        .into_iter()
+        .filter(|(_, u)| !u.trim().is_empty())
+        .map(|(p, _)| p)
+        .collect();
     inp.mistakes = mistakes;
     inp.analysed_games = analysed;
     inp.user_moves = user_moves;
@@ -410,13 +488,30 @@ fn updated_text(ratings: &[PlatformRating], now_secs: i64) -> String {
     }
 }
 
-fn stale(ratings: &[PlatformRating], now_secs: i64) -> bool {
-    ratings
-        .iter()
-        .map(|r| r.fetched_at.as_str())
-        .max()
-        .and_then(prog::epoch_secs)
-        .is_none_or(|t| now_secs - t > STALE_HOURS * 3600)
+/// True when any site the user has a name for has no ratings yet or only old ones,
+/// so a fresh fetch from one site does not hide a failed fetch from the other.
+fn stale(ratings: &[PlatformRating], platforms: &[&str], now_secs: i64) -> bool {
+    platforms.iter().any(|p| {
+        ratings
+            .iter()
+            .filter(|r| r.platform == *p)
+            .map(|r| r.fetched_at.as_str())
+            .max()
+            .and_then(prog::epoch_secs)
+            .is_none_or(|t| now_secs - t > STALE_HOURS * 3600)
+    })
+}
+
+/// Set while a refresh runs, so double clicks start only one fetch.
+static REFRESHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Clears [`REFRESHING`] when the refresh thread ends, whichever way it ends.
+struct RefreshGuard;
+
+impl Drop for RefreshGuard {
+    fn drop(&mut self) {
+        REFRESHING.store(false, std::sync::atomic::Ordering::SeqCst);
+    }
 }
 
 fn now_secs() -> i64 {
@@ -498,18 +593,72 @@ fn apply(app: &AppWindow, v: &StatsView) {
             .collect::<Vec<_>>(),
     ))));
     b.set_patterns_note(v.patterns_note.as_str().into());
+    b.set_risk_rows(ModelRc::from(Rc::new(VecModel::from(risk_rows(
+        v.risk.as_ref(),
+    )))));
+    b.set_risk_note(v.risk_note.as_str().into());
+}
+
+/// The tree's leaves that run at or above the usual mistake rate, worst first, then one
+/// row for every other move (mostly games already decided, where few moves count as mistakes).
+fn risk_rows(model: Option<&RiskModel>) -> Vec<RiskRow> {
+    let Some(m) = model else {
+        return Vec::new();
+    };
+    let top = m.rules.iter().map(|r| r.rate).fold(0.0, f64::max).max(1e-9);
+    let (hot, rest): (Vec<_>, Vec<_>) = m.rules.iter().partition(|r| r.lift >= 1.0);
+    let mut rows: Vec<RiskRow> = hot
+        .iter()
+        .map(|r| RiskRow {
+            text: r.text.as_str().into(),
+            rate: risk_rate_text(r.rate).into(),
+            frac: (r.rate / top) as f32,
+            sub: format!("{} moves · {:.1}× your usual rate", r.samples, r.lift).into(),
+            hot: r.lift >= 1.3,
+        })
+        .collect();
+    let (n, k) = rest
+        .iter()
+        .fold((0, 0), |(n, k), r| (n + r.samples, k + r.mistakes));
+    if n > 0 {
+        let rate = k as f64 / n as f64;
+        rows.push(RiskRow {
+            text: "Everywhere else".into(),
+            rate: risk_rate_text(rate).into(),
+            frac: (rate / top) as f32,
+            sub: format!(
+                "{n} moves · mostly games already decided, where a move rarely changes your chances enough to count as a mistake"
+            )
+            .into(),
+            hot: false,
+        });
+    }
+    rows
+}
+
+/// "1 move in 4 is a mistake (26%)".
+pub(crate) fn risk_rate_text(rate: f64) -> String {
+    if rate <= 0.0 {
+        return "no mistakes here".to_string();
+    }
+    let one_in = (1.0 / rate).round().max(1.0) as u32;
+    format!("1 move in {one_in} is a mistake ({})", pct(rate * 100.0))
 }
 
 /// Read the page's data in the background; fetch ratings first when they are stale.
 fn spawn_refresh(app: &AppWindow, db_path: &str, force_fetch: bool) {
     let weak = app.as_weak();
     let db_path = db_path.to_string();
+    if REFRESHING.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
     std::thread::spawn(move || {
+        let _guard = RefreshGuard;
         let load = |db_path: &str| {
             gather(db_path).map(|inp| {
                 let mut v = build_view(&inp);
                 v.ratings_status = updated_text(&inp.ratings, now_secs());
-                (v, stale(&inp.ratings, now_secs()))
+                (v, stale(&inp.ratings, &inp.platforms, now_secs()))
             })
         };
         let first = load(&db_path);
@@ -560,18 +709,8 @@ fn fetch_ratings(db_path: &str) -> Vec<String> {
     let Ok(mut db) = open_thread_db(db_path) else {
         return vec!["database not available".into()];
     };
-    let setting = |db: &db_manager::SqliteStore, key: &str, env: &str| {
-        db.get_setting(key)
-            .ok()
-            .flatten()
-            .filter(|s| !s.trim().is_empty())
-            .or_else(|| std::env::var(env).ok())
-            .unwrap_or_default()
-            .trim()
-            .to_string()
-    };
-    let chesscom = setting(&db, "chesscom_username", "CHESSCOM_USERNAME");
-    let lichess = setting(&db, "lichess_username", "LICHESS_USERNAME");
+    let chesscom = username(&db, "chesscom_username", "CHESSCOM_USERNAME");
+    let lichess = username(&db, "lichess_username", "LICHESS_USERNAME");
     let rt = match build_http_runtime() {
         Ok(rt) => rt,
         Err(e) => return vec![e],

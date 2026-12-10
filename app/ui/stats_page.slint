@@ -38,6 +38,14 @@ export struct PatternRow {
     ply: int,
 }
 
+export struct RiskRow {
+    text: string,
+    rate: string,
+    frac: float,
+    sub: string,
+    hot: bool,
+}
+
 export global StatsBridge {
     in property <bool> fetching: false;
     in property <string> ratings-status: "";
@@ -49,6 +57,8 @@ export global StatsBridge {
     in property <[StatsTile]> endgame-tiles: [];
     in property <[PatternRow]> patterns: [];
     in property <string> patterns-note: "";
+    in property <[RiskRow]> risk-rows: [];
+    in property <string> risk-note: "";
     callback refresh();
     callback refresh-ratings();
     callback open-example(string, int);
@@ -263,6 +273,43 @@ export component StatsPage inherits ScrollView {
                             has-icon: false;
                             label: "Show an example";
                             clicked => { StatsBridge.open-example(p.game-id, p.ply); }
+                        }
+                    }
+                }
+            }
+        }
+
+        Card {
+            title: "When you make mistakes";
+            note: StatsBridge.risk-note;
+            if StatsBridge.risk-rows.length == 0 : Text {
+                text: "Review more games to see this: a decision tree needs at least 500 of your reviewed moves from 20 games.";
+                color: #94a3b8;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            for r in StatsBridge.risk-rows : Rectangle {
+                background: #1f242e;
+                border-radius: 8px;
+                height: rrow.preferred-height;
+                rrow := HorizontalLayout {
+                    padding: 12px;
+                    spacing: 14px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: r.text; color: #f8fafc; font-size: 14px; font-weight: 800; wrap: word-wrap; }
+                        Text { text: r.sub; color: #94a3b8; font-size: 12px; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        width: 300px;
+                        Text { text: r.rate; color: r.hot ? #fca5a5 : #e2e8f0; font-size: 12px; font-weight: 700; horizontal-alignment: right; }
+                        Rectangle {
+                            height: 10px;
+                            Rectangle { x: 0; height: 10px; width: parent.width; border-radius: 4px; background: #232833; }
+                            Rectangle { x: parent.width - self.width; height: 10px; width: max(4px, parent.width * r.frac); border-radius: 4px; background: r.hot ? #f87171 : #64748b; }
                         }
                     }
                 }
