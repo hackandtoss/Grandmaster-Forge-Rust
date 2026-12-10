@@ -97,6 +97,35 @@ fn features(s: &MistakeSample) -> [f64; 4] {
     ]
 }
 
+/// (name, detail, average loss) for a group of mistakes, from all of its members.
+fn describe_group(samples: &[MistakeSample], idx: &[usize]) -> (String, String, f64) {
+    let avg = |f: fn(&MistakeSample) -> f64| {
+        idx.iter().map(|&i| f(&samples[i])).sum::<f64>() / idx.len() as f64
+    };
+    let mv = avg(|s| s.move_number);
+    let mat = avg(|s| s.material);
+    let ev = avg(|s| s.eval_before);
+    let loss = avg(|s| s.loss.clamp(0.0, LOSS_CAP));
+    let name = pattern_name(mv, mat, ev, loss);
+    let theme = most_common(
+        idx.iter()
+            .map(|&i| theme_words(&samples[i].theme))
+            .filter(|t| !t.is_empty() && t != "unclear"),
+    );
+    let piece = most_common(idx.iter().map(|&i| samples[i].piece).filter(|p| *p != '?'));
+    let mut bits = Vec::new();
+    if let Some((t, cnt)) = theme {
+        bits.push(format!("most often {t} ({cnt} of {})", idx.len()));
+    }
+    if let Some((p, cnt)) = piece {
+        if cnt * 3 >= idx.len() {
+            bits.push(format!("usually a {} move", piece_name(p)));
+        }
+    }
+    bits.push(format!("around move {:.0}", mv));
+    (name, bits.join(" · "), loss)
+}
+
 /// A clustering: (silhouette score, label per point, centres).
 type Clustering = (f64, Vec<usize>, Vec<[f64; 4]>);
 
@@ -300,51 +329,39 @@ pub fn find_patterns(samples: &[MistakeSample]) -> Vec<Pattern> {
         return Vec::new();
     };
 
-    let mut groups: Vec<Pattern> = Vec::new();
-    for (c, centre) in centres.iter().enumerate() {
+    // Name each cluster; clusters with the same name are one pattern to the reader,
+    // so merge their members before describing them.
+    let mut members: Vec<(String, Vec<usize>)> = Vec::new();
+    for c in 0..centres.len() {
         let idx: Vec<usize> = (0..n).filter(|&i| labels[i] == c).collect();
         if idx.is_empty() {
             continue;
         }
-        let avg = |f: fn(&MistakeSample) -> f64| {
-            idx.iter().map(|&i| f(&samples[i])).sum::<f64>() / idx.len() as f64
-        };
-        let mv = avg(|s| s.move_number);
-        let mat = avg(|s| s.material);
-        let ev = avg(|s| s.eval_before);
-        let loss = avg(|s| s.loss.clamp(0.0, LOSS_CAP));
-        let name = pattern_name(mv, mat, ev, loss);
-        let theme = most_common(
-            idx.iter()
-                .map(|&i| theme_words(&samples[i].theme))
-                .filter(|t| !t.is_empty() && t != "unclear"),
-        );
-        let piece = most_common(idx.iter().map(|&i| samples[i].piece).filter(|p| *p != '?'));
-        let mut bits = Vec::new();
-        if let Some((t, cnt)) = theme {
-            bits.push(format!("most often {t} ({cnt} of {})", idx.len()));
+        let name = describe_group(samples, &idx).0;
+        match members.iter_mut().find(|(m, _)| *m == name) {
+            Some((_, all)) => all.extend(idx),
+            None => members.push((name, idx)),
         }
-        if let Some((p, cnt)) = piece {
-            if cnt * 3 >= idx.len() {
-                bits.push(format!("usually a {} move", piece_name(p)));
+    }
+
+    let mut groups: Vec<Pattern> = Vec::new();
+    for (_, idx) in &members {
+        let (name, detail, loss) = describe_group(samples, idx);
+        // The example is the member nearest the middle of the whole merged group.
+        let mut centre = [0.0; 4];
+        for &i in idx {
+            for (c, v) in centre.iter_mut().zip(pts[i]) {
+                *c += v / idx.len() as f64;
             }
         }
-        bits.push(format!("around move {:.0}", mv));
         let example = idx
             .iter()
-            .min_by(|&&a, &&b| dist2(&pts[a], centre).total_cmp(&dist2(&pts[b], centre)))
+            .min_by(|&&a, &&b| dist2(&pts[a], &centre).total_cmp(&dist2(&pts[b], &centre)))
             .map(|&i| (samples[i].game_id.clone(), samples[i].ply))
             .unwrap_or_default();
-        // Two clusters with the same name are one pattern to the reader.
-        if let Some(g) = groups.iter_mut().find(|g| g.name == name) {
-            let total = g.count + idx.len();
-            g.avg_loss = (g.avg_loss * g.count as f64 + loss * idx.len() as f64) / total as f64;
-            g.count = total;
-            continue;
-        }
         groups.push(Pattern {
             name,
-            detail: bits.join(" · "),
+            detail,
             count: idx.len(),
             share: 0.0,
             avg_loss: loss,
@@ -440,6 +457,29 @@ mod tests {
         assert!(endgame.detail.contains("usually a king move"));
         // Same input, same answer.
         assert_eq!(find_patterns(&s), p);
+    }
+
+    #[test]
+    fn merged_groups_are_described_as_a_whole() {
+        // Two separable groups that both read "Blunders in the endgame when you're ahead".
+        let mut s = Vec::new();
+        for i in 0..12 {
+            let j = f64::from(i);
+            s.push(sample(38.0 + j * 0.2, 20.0, 400.0, 350.0 + j, "fork", 'N'));
+        }
+        for i in 0..6 {
+            let j = f64::from(i);
+            s.push(sample(75.0 + j, 8.0, 900.0, 990.0, "pin", 'Q'));
+        }
+        let p = find_patterns(&s);
+        assert_eq!(p.len(), 1, "{p:?}");
+        assert_eq!(p[0].count, 18);
+        assert!(
+            p[0].detail.starts_with("most often fork (12 of 18)"),
+            "{}",
+            p[0].detail
+        );
+        assert!(s.iter().any(|m| (m.game_id.clone(), m.ply) == p[0].example));
     }
 
     #[test]

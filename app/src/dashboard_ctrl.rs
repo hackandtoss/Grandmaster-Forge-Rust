@@ -12,9 +12,8 @@ pub(crate) fn resolve_game_user_side(
     lichess_u: &str,
     chesscom_u: &str,
 ) -> Option<String> {
-    if let Some(side) = tree::user_side_for_game(white, black) {
-        return Some(side);
-    }
+    // The usernames from Settings come first: an old LICHESS_USERNAME / CHESSCOM_USERNAME
+    // in the environment (checked by `tree::user_side_for_game`) must not override them.
     let w = white.trim().to_lowercase();
     let b = black.trim().to_lowercase();
     for known in [lichess_u, chesscom_u] {
@@ -28,6 +27,9 @@ pub(crate) fn resolve_game_user_side(
         if b == k {
             return Some("Black".to_string());
         }
+    }
+    if let Some(side) = tree::user_side_for_game(white, black) {
+        return Some(side);
     }
     // Character bot games: if one player matches a known character bot persona, the other side is the user.
     let w_is_persona = forge_core::personas::all_personas()
@@ -817,6 +819,20 @@ pub fn make_refresh_data(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_usernames_win_over_other_rules() {
+        // "You" would make White the user, but Settings names Black.
+        assert_eq!(
+            resolve_game_user_side("You", "Bob", "bob", "").as_deref(),
+            Some("Black")
+        );
+        assert_eq!(
+            resolve_game_user_side("Alice", "Forge Bot", "", "").as_deref(),
+            Some("White")
+        );
+        assert_eq!(resolve_game_user_side("Alice", "Bob", "", "carol"), None);
+    }
 
     #[test]
     fn course_progress_text_reports_mastered_and_due_lines() {
