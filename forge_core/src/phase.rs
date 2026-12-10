@@ -77,7 +77,9 @@ pub fn phase_of_position(position: &Chess) -> GamePhase {
         })
         .sum::<usize>();
 
-    if non_pawn_material <= 48 || home_rank_pieces <= 10 {
+    // 16 kings and pieces start on the home ranks; 12 or fewer means at least four
+    // have moved (or been traded) off them.
+    if non_pawn_material <= 48 || home_rank_pieces <= 12 {
         GamePhase::Middlegame
     } else {
         GamePhase::Opening

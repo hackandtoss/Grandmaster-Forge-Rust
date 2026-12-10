@@ -190,7 +190,8 @@ pub(crate) fn autoplay_step(classes: &[String], current: i32) -> Option<(usize, 
 
 /// Settings key/value marking that stored game accuracies use the current formula.
 pub(crate) const ACCURACY_FORMULA_KEY: &str = "accuracy_formula";
-pub(crate) const ACCURACY_FORMULA: &str = "lichess-v2";
+// Bumped when the formula or the phase rule changes, so startup recomputes once.
+pub(crate) const ACCURACY_FORMULA: &str = "lichess-v2-phase-material-v1";
 
 /// Recompute every analysed game's stored accuracy (user's side, per phase) from its
 /// stored positions with the current formula. Returns how many games were updated.

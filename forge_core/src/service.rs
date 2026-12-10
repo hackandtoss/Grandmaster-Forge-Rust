@@ -717,60 +717,8 @@ pub struct ForgeService {
 pub const ANALYSIS_CANCELLED: &str = "analysis cancelled";
 
 impl ForgeService {
-    const PHASE_RULE_VERSION: &'static str = "material-v1";
-
-    fn attempt_phase_recompute(db: &mut SqliteStore) {
-        if let Err(error) = Self::recompute_phase_accuracies_once(db) {
-            eprintln!("Could not recompute stored phase accuracy: {error}");
-        }
-    }
-
-    /// Rebuild legacy phase accuracies once from persisted position FENs and evals.
-    /// Each available evaluated move is rebuilt from stored FEN/eval/loss rows;
-    /// rows without a loss are excluded just as in a live analysis. Games with no
-    /// reconstructable move keep existing phase values untouched.
-    pub fn recompute_phase_accuracies_once(db: &mut SqliteStore) -> Result<(), String> {
-        if db.get_setting("phase_rule_version")?.as_deref() == Some(Self::PHASE_RULE_VERSION) {
-            return Ok(());
-        }
-        let games = db.get_games()?;
-        for game in games {
-            let rows = db.game_eval_rows(&game.id)?;
-            if rows.is_empty() {
-                // No stored positions means there is no phase accuracy to rebuild.
-                continue;
-            }
-            let user_side = tree::user_side_for_game(&game.white, &game.black);
-            if user_side.is_none() {
-                continue;
-            }
-            let phases: Vec<(u32, &str)> = rows
-                .iter()
-                .map(|(ply, fen, _, _)| (*ply, fen.as_str()))
-                .collect();
-            let eval_moves =
-                accuracy::eval_moves_from_stored(rows.iter().map(|(ply, fen, eval, loss)| {
-                    (*ply, side_to_move_label(fen) == "White", *eval, *loss)
-                }));
-            if eval_moves.is_empty() {
-                continue;
-            }
-            let user_is_white = user_side.as_deref() == Some("White");
-            let acc = accuracy::side_game_accuracy(&eval_moves, &phases, user_is_white);
-            db.update_game_accuracy(
-                &game.id,
-                acc.overall,
-                acc.opening,
-                acc.middlegame,
-                acc.endgame,
-            )?;
-        }
-        db.set_setting("phase_rule_version", Self::PHASE_RULE_VERSION)
-    }
-
     pub fn open(db_path: &str, stockfish_path: Option<&str>) -> Result<Self, String> {
-        let mut db = open_store(db_path)?;
-        Self::attempt_phase_recompute(&mut db);
+        let db = open_store(db_path)?;
         let sf = stockfish_path
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -787,8 +735,7 @@ impl ForgeService {
     /// Open a short-lived WAL connection to an already-bootstrapped database without
     /// re-running DDL/migrations (ideal for concurrent background workers).
     pub fn open_existing(db_path: &str, stockfish_path: Option<&str>) -> Result<Self, String> {
-        let mut db = SqliteStore::new(db_path)?;
-        Self::attempt_phase_recompute(&mut db);
+        let db = SqliteStore::new(db_path)?;
         let sf = stockfish_path
             .map(str::trim)
             .filter(|s| !s.is_empty())
@@ -802,8 +749,7 @@ impl ForgeService {
         })
     }
 
-    pub fn from_store(mut db: SqliteStore, db_path: &str, stockfish_path: &str) -> Self {
-        Self::attempt_phase_recompute(&mut db);
+    pub fn from_store(db: SqliteStore, db_path: &str, stockfish_path: &str) -> Self {
         Self {
             db,
             db_path: db_path.to_string(),
@@ -2395,92 +2341,6 @@ mod tests {
         store.bootstrap().unwrap();
         store.run_migrations().unwrap();
         ForgeService::from_store(store, ":memory:", "mock-stockfish")
-    }
-
-    #[test]
-    fn phase_accuracy_recompute_is_idempotent_and_leaves_incomplete_rows_untouched() {
-        let mut svc = test_service();
-        let game = db_manager::GameRecord {
-            id: "phase_recompute".into(),
-            source: "test".into(),
-            white: "You".into(),
-            black: "Forge Bot".into(),
-            result: None,
-            eco: None,
-            pgn: String::new(),
-            played_at: None,
-        };
-        svc.db.insert_game(&game).unwrap();
-        let opening = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-        let ending = "8/8/8/8/8/4k3/4P3/4K3 w - - 0 11";
-        for (ply, fen, loss, eval) in [(1, opening, 10, 20), (2, ending, 200, -100)] {
-            svc.db
-                .insert_position(&PositionRecord {
-                    id: format!("phase_recompute_{ply}"),
-                    game_id: game.id.clone(),
-                    ply,
-                    fen: fen.into(),
-                    played_move: String::new(),
-                    centipawn_loss: Some(loss),
-                    mistake_class: None,
-                    best_move: None,
-                    tactical_theme: None,
-                    tactical_note: None,
-                    eval_cp: Some(eval),
-                })
-                .unwrap();
-        }
-        svc.db
-            .update_game_accuracy(&game.id, Some(50.0), Some(50.0), Some(50.0), None)
-            .unwrap();
-        svc.db.set_setting("phase_rule_version", "old").unwrap();
-
-        ForgeService::recompute_phase_accuracies_once(&mut svc.db).unwrap();
-        let first = svc.db.conn.query_row(
-            "SELECT accuracy_overall, accuracy_opening, accuracy_middlegame, accuracy_endgame FROM games WHERE id = ?1",
-            [&game.id],
-            |row| Ok((row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?, row.get::<_, Option<f64>>(2)?, row.get::<_, Option<f64>>(3)?)),
-        ).unwrap();
-        assert!(first.0.unwrap() < 90.0);
-        assert!(first.1.unwrap() > 90.0);
-        assert_eq!(first.2, None);
-        assert!(first.3.unwrap() < 90.0);
-        svc.db
-            .update_game_accuracy(&game.id, Some(1.0), Some(2.0), Some(3.0), Some(4.0))
-            .unwrap();
-        // The version marker must make subsequent invocations a no-op.
-        ForgeService::recompute_phase_accuracies_once(&mut svc.db).unwrap();
-        let second = svc.db.conn.query_row(
-            "SELECT accuracy_overall, accuracy_opening, accuracy_middlegame, accuracy_endgame FROM games WHERE id = ?1",
-            [&game.id],
-            |row| Ok((row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?, row.get::<_, Option<f64>>(2)?, row.get::<_, Option<f64>>(3)?)),
-        ).unwrap();
-        assert_eq!(second, (Some(1.0), Some(2.0), Some(3.0), Some(4.0)));
-
-        svc.db.set_setting("phase_rule_version", "old").unwrap();
-        let incomplete = PositionRecord {
-            id: "phase_recompute_3".into(),
-            game_id: game.id.clone(),
-            ply: 3,
-            fen: ending.into(),
-            played_move: String::new(),
-            centipawn_loss: None,
-            mistake_class: None,
-            best_move: None,
-            tactical_theme: None,
-            tactical_note: None,
-            eval_cp: None,
-        };
-        svc.db.insert_position(&incomplete).unwrap();
-        ForgeService::recompute_phase_accuracies_once(&mut svc.db).unwrap();
-        let setting = svc.db.get_setting("phase_rule_version").unwrap();
-        assert_eq!(setting.as_deref(), Some("material-v1"));
-        let after_incomplete = svc.db.conn.query_row(
-            "SELECT accuracy_overall, accuracy_opening, accuracy_middlegame, accuracy_endgame FROM games WHERE id = ?1",
-            [&game.id],
-            |row| Ok((row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?, row.get::<_, Option<f64>>(2)?, row.get::<_, Option<f64>>(3)?)),
-        ).unwrap();
-        assert_eq!(after_incomplete, first);
     }
 
     #[test]
