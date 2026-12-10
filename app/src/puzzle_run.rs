@@ -6,11 +6,14 @@
 
 use crate::*;
 use db_manager::{PuzzleSolve, SqliteStore};
+use forge_core::puzzle_session::{
+    abandon_counts_as_miss, finished_tries, needs_second_try, result_texts, stats_text,
+    try_again_status, RetryQueue,
+};
 use std::cell::RefCell;
 use std::time::Instant;
 
-/// A puzzle missed this session comes back after this many other puzzles.
-const RETRY_AFTER: u32 = 3;
+pub(crate) use forge_core::puzzle_session::clock;
 
 #[derive(Default)]
 struct Run {
@@ -22,10 +25,8 @@ struct Run {
     started: Option<Instant>,
     /// The result for this puzzle was already written.
     finished: bool,
-    /// Puzzles loaded this session.
-    loaded: u32,
-    /// (puzzle id, `loaded` when it was missed) waiting for a second try.
-    retry_later: Vec<(String, u32)>,
+    /// Missed puzzles waiting for a second try.
+    retry: RetryQueue,
     /// Board and last-move squares to put back when the user presses Try again.
     pending_restore: Option<(Vec<slint::SharedString>, (i32, i32))>,
     /// Bumped on each new puzzle so a late reply never lands on the wrong board.
@@ -52,74 +53,6 @@ fn bridge(app: &AppWindow) -> PuzzleRunBridge<'_> {
     app.global::<PuzzleRunBridge>()
 }
 
-/// "1:05" for 65 seconds.
-pub(crate) fn clock(secs: u64) -> String {
-    format!("{}:{:02}", secs / 60, secs % 60)
-}
-
-/// "2 of 3 moves right (67%)", or "" before any move.
-pub(crate) fn moves_text(correct: u32, wrong: u32) -> String {
-    let total = correct + wrong;
-    if total == 0 {
-        return String::new();
-    }
-    let pct = (correct as f32 * 100.0 / total as f32).round() as u32;
-    format!(
-        "{correct} of {total} move{} right ({pct}%)",
-        if total == 1 { "" } else { "s" }
-    )
-}
-
-/// Result card: (kind, title, detail) for a finished puzzle.
-pub(crate) fn result_texts(
-    solved: bool,
-    correct: u32,
-    wrong: u32,
-    secs: u64,
-) -> (&'static str, String, String) {
-    let time = clock(secs);
-    let moves = moves_text(correct, wrong);
-    match (solved, wrong == 0) {
-        (true, true) => (
-            "solved",
-            "Solved on the first try!".to_string(),
-            format!("Every move right ({moves}) in {time}."),
-        ),
-        (true, false) => (
-            "solved-late",
-            "Solved".to_string(),
-            format!(
-                "{moves} in {time}. It goes on your missed list, so you get another shot at solving it with no mistakes."
-            ),
-        ),
-        (false, _) => (
-            "revealed",
-            "Solution shown".to_string(),
-            if moves.is_empty() {
-                format!("After {time}. It comes back later so you can solve it yourself.")
-            } else {
-                format!("{moves} in {time}. It comes back later so you can solve it yourself.")
-            },
-        ),
-    }
-}
-
-/// "Clean solves 1 of 2 · moves 83% · avg 0:41" from the stored results.
-/// A clean solve has no wrong move; move accuracy counts every move played.
-pub(crate) fn stats_text(st: &db_manager::PuzzleSolveStats) -> String {
-    if st.finished == 0 {
-        return String::new();
-    }
-    let mut parts = vec![format!("Clean solves {} of {}", st.first_try, st.finished)];
-    if let Some(acc) = st.move_accuracy {
-        parts.push(format!("moves {acc:.0}%"));
-    }
-    if let Some(avg) = st.avg_solve_seconds {
-        parts.push(format!("avg {}", clock(avg.round() as u64)));
-    }
-    parts.join(" · ")
-}
-
 /// Refresh the stats line and the missed-puzzle count.
 pub(crate) fn refresh_stats(app: &AppWindow, db: &SqliteStore) {
     if let Ok(st) = db.puzzle_solve_stats() {
@@ -131,14 +64,7 @@ pub(crate) fn refresh_stats(app: &AppWindow, db: &SqliteStore) {
 
 /// A missed puzzle that is due for its second try, if any.
 pub(crate) fn take_due_retry() -> Option<String> {
-    RUN.with_borrow_mut(|r| {
-        let loaded = r.loaded;
-        let pos = r
-            .retry_later
-            .iter()
-            .position(|(_, at)| loaded.saturating_sub(*at) >= RETRY_AFTER)?;
-        Some(r.retry_later.remove(pos).0)
-    })
+    RUN.with_borrow_mut(|r| r.retry.take_due())
 }
 
 /// A new puzzle is on the board.
@@ -149,11 +75,10 @@ pub(crate) fn on_loaded(app: &AppWindow, puzzle_id: &str) {
         r.correct = 0;
         r.started = Some(Instant::now());
         r.finished = false;
-        r.loaded += 1;
         r.pending_restore = None;
         r.pending_reply = None;
         r.generation += 1;
-        r.retry_later.retain(|(id, _)| id != puzzle_id);
+        r.retry.on_loaded(puzzle_id);
     });
     let b = bridge(app);
     b.set_tries(1);
@@ -281,13 +206,7 @@ pub(crate) fn retry(app: &AppWindow) {
     app.set_puzzle_board_pieces(slint::ModelRc::from(std::rc::Rc::new(
         slint::VecModel::from(restore),
     )));
-    app.set_puzzle_status(
-        format!(
-            "Your move again (try {}). Take your time.",
-            RUN.with_borrow(|r| r.wrong + 1)
-        )
-        .into(),
-    );
+    app.set_puzzle_status(try_again_status(RUN.with_borrow(|r| r.wrong)).into());
 }
 
 /// The puzzle ended (solved or solution shown): stop the clock, show the result,
@@ -310,12 +229,11 @@ pub(crate) fn on_finished(app: &AppWindow, db_path: &str, solved: bool) {
         r.pending_restore = None;
         r.generation += 1;
         let secs = r.started.map_or(0, |t| t.elapsed().as_secs());
-        let tries = r.wrong + u32::from(solved);
-        if !(solved && r.wrong == 0) {
-            let loaded = r.loaded;
-            r.retry_later.push((r.puzzle_id.clone(), loaded));
+        let tries = finished_tries(solved, r.wrong);
+        if needs_second_try(solved, r.wrong) {
+            r.retry.push_missed(&r.puzzle_id);
         }
-        Some((r.puzzle_id.clone(), tries.max(1), r.correct, r.wrong, secs))
+        Some((r.puzzle_id.clone(), tries, r.correct, r.wrong, secs))
     }) else {
         return;
     };
@@ -351,7 +269,8 @@ pub(crate) fn on_finished(app: &AppWindow, db_path: &str, solved: bool) {
 
 /// Leaving a puzzle mid-way (New Puzzle / Skip) after a wrong move counts as unsolved.
 pub(crate) fn on_abandoned(app: &AppWindow, db_path: &str) {
-    let missed = RUN.with_borrow(|r| !r.finished && r.wrong > 0 && !r.puzzle_id.is_empty());
+    let missed =
+        RUN.with_borrow(|r| abandon_counts_as_miss(r.finished, r.wrong, !r.puzzle_id.is_empty()));
     if missed {
         on_finished(app, db_path, false);
     }
@@ -360,45 +279,6 @@ pub(crate) fn on_abandoned(app: &AppWindow, db_path: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn clock_and_result_texts() {
-        assert_eq!(clock(5), "0:05");
-        assert_eq!(clock(65), "1:05");
-        assert_eq!(result_texts(true, 3, 0, 23).0, "solved");
-        assert_eq!(
-            result_texts(true, 3, 0, 23).2,
-            "Every move right (3 of 3 moves right (100%)) in 0:23."
-        );
-        // First move right, second wrong, then right: 2 of 3, not "0% first try".
-        let late = result_texts(true, 2, 1, 65);
-        assert_eq!(late.0, "solved-late");
-        assert!(late.2.starts_with("2 of 3 moves right (67%) in 1:05."));
-        assert!(result_texts(false, 0, 0, 40).2.starts_with("After 0:40."));
-        assert!(result_texts(false, 1, 2, 40)
-            .2
-            .starts_with("1 of 3 moves right (33%)"));
-        assert_eq!(moves_text(1, 0), "1 of 1 move right (100%)");
-    }
-
-    #[test]
-    fn stats_text_shows_clean_solves_and_move_accuracy() {
-        let st = db_manager::PuzzleSolveStats {
-            finished: 8,
-            solved: 7,
-            first_try: 5,
-            move_accuracy: Some(83.4),
-            fastest_seconds: Some(9),
-            avg_solve_seconds: Some(41.4),
-            missed_open: 3,
-            ..Default::default()
-        };
-        assert_eq!(
-            stats_text(&st),
-            "Clean solves 5 of 8 · moves 83% · avg 0:41"
-        );
-        assert_eq!(stats_text(&Default::default()), "");
-    }
 
     #[test]
     fn cancel_drops_waiting_reply_and_invalidates_timer() {
@@ -426,15 +306,18 @@ mod tests {
     }
 
     #[test]
-    fn missed_puzzle_returns_after_three_others() {
+    fn due_retry_comes_through_the_run_state() {
         RUN.with_borrow_mut(|r| {
             *r = Run::default();
-            r.loaded = 1;
-            r.retry_later.push(("p1".into(), 1));
+            r.retry.on_loaded("p1");
+            r.retry.push_missed("p1");
         });
         assert_eq!(take_due_retry(), None);
-        RUN.with_borrow_mut(|r| r.loaded = 4);
+        RUN.with_borrow_mut(|r| {
+            for id in ["a", "b", "c"] {
+                r.retry.on_loaded(id);
+            }
+        });
         assert_eq!(take_due_retry().as_deref(), Some("p1"));
-        assert_eq!(take_due_retry(), None);
     }
 }

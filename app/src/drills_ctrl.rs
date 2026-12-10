@@ -9,8 +9,12 @@ use crate::util::*;
 use crate::*;
 use db_manager::{PuzzleRecord, SqliteStore};
 use forge_core::drills::*;
+use forge_core::puzzle_session::{
+    coords_summary_detail, countdown, follow_summary_detail, follow_task_for, grade_move,
+    is_new_best, miss_row_text, opponent_reply, pick_fen, recall_summary_detail, rush_summary,
+    streak_summary, MoveGrade, OpponentReply, RunSummary,
+};
 use shakmaty::fen::Fen;
-use shakmaty::uci::Uci;
 use shakmaty::{CastlingMode, Chess, Color, EnPassantMode, Position};
 use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
@@ -20,7 +24,6 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const USER: &str = "default_user";
-const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 const DEFAULT_HIGHLIGHT: (u8, u8, u8) = (252, 211, 77);
 
 struct PuzzlePlay {
@@ -462,55 +465,38 @@ impl Hub {
             let Some(expected) = play.solution.get(play.index).cloned() else {
                 return;
             };
-            let mv = uci_try
-                .parse::<Uci>()
-                .ok()
-                .and_then(|u| u.to_move(&play.chess).ok());
-            match mv {
-                None => {
+            let is_last = play.index + 1 >= play.solution.len();
+            match grade_move(&play.chess, &expected, is_last, uci_try) {
+                MoveGrade::Illegal => {
                     illegal_feedback();
                     Outcome::Ignored
                 }
-                Some(m) => {
-                    let played = Uci::from_move(&m, CastlingMode::Standard).to_string();
-                    let is_last = play.index + 1 >= play.solution.len();
-                    let alt_mate = is_last
-                        && play
-                            .chess
-                            .clone()
-                            .play(&m)
-                            .is_ok_and(|next| next.is_checkmate());
-                    if played != expected && !alt_mate {
-                        illegal_feedback();
-                        Outcome::Wrong
+                MoveGrade::Wrong => {
+                    illegal_feedback();
+                    Outcome::Wrong
+                }
+                MoveGrade::Right { mv, played } => {
+                    let (mut from, mut to) = move_feedback(&play.chess, &played);
+                    play.chess.play_unchecked(&mv);
+                    play.index += 1;
+                    match opponent_reply(&play.chess, &play.solution, play.index) {
+                        OpponentReply::None => {}
+                        OpponentReply::Play { uci, mv: rm } => {
+                            (from, to) = move_feedback(&play.chess, &uci);
+                            play.chess.play_unchecked(&rm);
+                            play.index += 1;
+                        }
+                        // Corrupt stored reply: count the puzzle as solved.
+                        OpponentReply::Corrupt => play.index = play.solution.len(),
+                    }
+                    b.set_last_from(from);
+                    b.set_last_to(to);
+                    b.set_pieces(fen_pieces(&fen_of(&play.chess)));
+                    if play.index >= play.solution.len() {
+                        Outcome::Solved
                     } else {
-                        let (mut from, mut to) = move_feedback(&play.chess, &played);
-                        play.chess.play_unchecked(&m);
-                        play.index += 1;
-                        if let Some(reply) = play.solution.get(play.index).cloned() {
-                            let rm = reply
-                                .parse::<Uci>()
-                                .ok()
-                                .and_then(|u| u.to_move(&play.chess).ok());
-                            match rm {
-                                Some(rm) => {
-                                    (from, to) = move_feedback(&play.chess, &reply);
-                                    play.chess.play_unchecked(&rm);
-                                    play.index += 1;
-                                }
-                                // Corrupt stored reply: count the puzzle as solved.
-                                None => play.index = play.solution.len(),
-                            }
-                        }
-                        b.set_last_from(from);
-                        b.set_last_to(to);
-                        b.set_pieces(fen_pieces(&fen_of(&play.chess)));
-                        if play.index >= play.solution.len() {
-                            Outcome::Solved
-                        } else {
-                            set_status(b, "Correct - keep going.", "good");
-                            Outcome::Continue
-                        }
+                        set_status(b, "Correct - keep going.", "good");
+                        Outcome::Continue
                     }
                 }
             }
@@ -589,46 +575,18 @@ impl Hub {
         };
         self.tick.stop();
         let duration = run.started.elapsed().as_secs() as u32;
-        let (mode, variant, score, details, attempted, detail_text, misses, title) = match &run.kind
-        {
-            Kind::Rush(r) => (
-                "rush",
-                r.mode.key().to_string(),
-                r.score(),
-                r.details_json(duration),
-                r.solved + r.strikes,
-                format!(
-                    "{reason}\nSolved {} puzzle(s) with {} strike(s) in {}. The ladder reached about {}.",
-                    r.solved,
-                    r.strikes,
-                    format_clock(duration),
-                    r.target_rating()
-                ),
-                r.misses.clone(),
-                format!("Puzzle Rush - {}", r.mode.label()),
-            ),
-            Kind::Streak(s) => {
-                let misses: Vec<RushMiss> = run.failed.iter().cloned().collect();
-                (
-                    "streak",
-                    "streak".to_string(),
-                    s.score(),
-                    s.details_json(
-                        duration,
-                        run.failed.as_ref().map(|m| m.puzzle_id.as_str()),
-                    ),
-                    s.streak + misses.len() as u32,
-                    format!(
-                        "{reason}\nStreak of {} in {}. Difficulty climbed from about {} to {}.",
-                        s.streak,
-                        format_clock(duration),
-                        s.start_rating,
-                        s.target_rating()
-                    ),
-                    misses,
-                    "Puzzle Streak".to_string(),
-                )
-            }
+        let RunSummary {
+            mode,
+            variant,
+            score,
+            details_json: details,
+            attempted,
+            detail_text,
+            misses,
+            title,
+        } = match &run.kind {
+            Kind::Rush(r) => rush_summary(r, reason, duration),
+            Kind::Streak(s) => streak_summary(s, run.failed.as_ref(), reason, duration),
         };
         let new_best = self.save_run(
             &run.db,
@@ -645,9 +603,12 @@ impl Hub {
         let rows: Vec<DrillMissRow> = misses
             .iter()
             .enumerate()
-            .map(|(i, m)| DrillMissRow {
-                title: text(format!("Miss {} - rated {}", i + 1, m.rating)),
-                detail: text(m.puzzle_id.replace("lichess_", "")),
+            .map(|(i, m)| {
+                let (title, detail) = miss_row_text(i, m);
+                DrillMissRow {
+                    title: text(title),
+                    detail: text(detail),
+                }
             })
             .collect();
         clear_marks(b);
@@ -689,7 +650,7 @@ impl Hub {
             eprintln!("drills: could not save {mode} run: {e}");
             return false;
         }
-        score > 0 && best_before.is_none_or(|b| score > b)
+        is_new_best(score, best_before)
     }
 
     fn view_miss(&self, b: &DrillsBridge, ctl: &mut Ctl, i: i32) {
@@ -851,12 +812,11 @@ impl Hub {
             b,
             "Coordinates - time's up",
             &c.round.correct.to_string(),
-            &format!(
-                "{} correct, {} wrong ({}% accuracy) in {} seconds.",
+            &coords_summary_detail(
                 c.round.correct,
                 c.round.wrong,
                 c.round.accuracy_pct(),
-                COORD_ROUND_SECS
+                COORD_ROUND_SECS,
             ),
             new_best,
         );
@@ -867,31 +827,16 @@ impl Hub {
     /// Position for visualization drills; the second value is a note when the
     /// requested source had to fall back.
     fn pick_fen(&self, db: &SqliteStore, source: &str, rng: &mut Rng) -> (String, Option<String>) {
-        let from_puzzle = |rng: &mut Rng| -> Option<String> {
-            let target = 500 + rng.below(1800) as i32;
-            let cands = db.drill_puzzles_near(target, 20).ok()?;
-            if cands.is_empty() {
-                return None;
-            }
-            Some(cands[rng.below(cands.len())].fen.clone())
-        };
-        match source {
-            "start" => (START_FEN.to_string(), None),
-            "repertoire" => match db.drill_random_repertoire_fen().ok().flatten() {
-                Some(f) if parse_chess(&f).is_some() => (f, None),
-                _ => (
-                    from_puzzle(rng).unwrap_or_else(|| START_FEN.to_string()),
-                    Some("No repertoire positions yet - used a puzzle position.".to_string()),
-                ),
+        pick_fen(
+            source,
+            rng,
+            |target| {
+                db.drill_puzzles_near(target, 20)
+                    .map(|v| v.into_iter().map(|p| p.fen).collect())
+                    .unwrap_or_default()
             },
-            _ => match from_puzzle(rng) {
-                Some(f) => (f, None),
-                None => (
-                    START_FEN.to_string(),
-                    Some("No puzzles stored - used the start position.".to_string()),
-                ),
-            },
-        }
+            || db.drill_random_repertoire_fen().ok().flatten(),
+        )
     }
 
     fn start_recall(&self, b: &DrillsBridge, ctl: &mut Ctl) {
@@ -1025,11 +970,7 @@ impl Hub {
             b,
             "Recall complete",
             &format!("{}/{}", r.correct, total),
-            &format!(
-                "{}% correct with {} seconds to memorize. The position is shown again on the board.",
-                accuracy_pct(r.correct, total),
-                r.secs
-            ),
+            &recall_summary_detail(r.correct, total, r.secs),
             new_best,
         );
     }
@@ -1040,14 +981,8 @@ impl Hub {
         };
         let moves = b.get_cfg_follow_moves().clamp(2, 6) as usize;
         let source = b.get_cfg_source().to_string();
-        let (mut fen, mut note) = self.pick_fen(&db, &source, &mut ctl.rng);
-        let mut task = follow_task(&fen, moves, &mut ctl.rng);
-        if task.is_none() {
-            fen = START_FEN.to_string();
-            note = Some("That position had no usable line - used the start position.".into());
-            task = follow_task(&fen, moves, &mut ctl.rng);
-        }
-        let Some(task) = task else {
+        let picked = self.pick_fen(&db, &source, &mut ctl.rng);
+        let Some((task, note)) = follow_task_for(picked, moves, &mut ctl.rng) else {
             b.set_home_note("Could not build a move sequence.".into());
             return;
         };
@@ -1143,12 +1078,7 @@ impl Hub {
             b,
             "Follow the moves complete",
             &format!("{}/{}", f.correct, total),
-            &format!(
-                "{}\n{}-move sequence, {}% correct. The board now shows the final position.",
-                f.task.moves_text(),
-                f.moves,
-                accuracy_pct(f.correct, total)
-            ),
+            &follow_summary_detail(&f.task.moves_text(), f.moves, f.correct, total),
             new_best,
         );
     }
@@ -1210,7 +1140,7 @@ impl Hub {
                 match &run.kind {
                     Kind::Rush(r) => match r.mode.time_limit_secs() {
                         Some(limit) => {
-                            let (left, frac) = countdown(elapsed, limit);
+                            let (left, frac) = countdown(elapsed.as_millis() as u64, limit);
                             b.set_time_text(text(format_clock(left)));
                             b.set_time_frac(frac);
                             if left == 0 {
@@ -1225,7 +1155,8 @@ impl Hub {
                 }
             }
             Run::Coords(c) => {
-                let (left, frac) = countdown(c.started.elapsed(), COORD_ROUND_SECS);
+                let (left, frac) =
+                    countdown(c.started.elapsed().as_millis() as u64, COORD_ROUND_SECS);
                 b.set_time_text(text(format_clock(left)));
                 b.set_time_frac(frac);
                 if left == 0 {
@@ -1233,7 +1164,7 @@ impl Hub {
                 }
             }
             Run::Recall(r) if r.memorizing => {
-                let (left, frac) = countdown(r.started.elapsed(), r.secs);
+                let (left, frac) = countdown(r.started.elapsed().as_millis() as u64, r.secs);
                 b.set_time_text(text(format_clock(left)));
                 b.set_time_frac(frac);
                 if left == 0 {
@@ -1337,16 +1268,6 @@ impl Hub {
     }
 }
 
-/// Whole seconds left and the remaining fraction for a countdown of `limit` seconds.
-fn countdown(elapsed: Duration, limit: u32) -> (u32, f32) {
-    let total_ms = u64::from(limit) * 1000;
-    let left_ms = total_ms.saturating_sub(elapsed.as_millis() as u64);
-    (
-        left_ms.div_ceil(1000) as u32,
-        left_ms as f32 / total_ms.max(1) as f32,
-    )
-}
-
 fn sound_for(ok: bool) {
     crate::sound::play(if ok {
         crate::sound::MoveSound::Move
@@ -1441,15 +1362,6 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn countdown_rounds_up_and_clamps() {
-        assert_eq!(countdown(Duration::from_millis(0), 30), (30, 1.0));
-        let (left, frac) = countdown(Duration::from_millis(29_100), 30);
-        assert_eq!(left, 1);
-        assert!(frac > 0.0 && frac < 0.05);
-        assert_eq!(countdown(Duration::from_secs(99), 30), (0, 0.0));
-    }
 
     #[test]
     fn make_play_rejects_bad_data() {
