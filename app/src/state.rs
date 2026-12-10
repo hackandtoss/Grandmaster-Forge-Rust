@@ -115,6 +115,8 @@ pub(crate) struct AppState {
     // Endgame trainer session
     pub(crate) endgame_drill_id: Option<String>,
     pub(crate) endgame_chess: Chess,
+    /// Positions of the current drill (start first, current last) for repetition / 50-move draws.
+    pub(crate) endgame_history: Vec<Chess>,
     pub(crate) endgame_plies: u32,
     pub(crate) endgame_generation: u64,
     pub(crate) endgame_pending_promo: Option<(String, String)>,

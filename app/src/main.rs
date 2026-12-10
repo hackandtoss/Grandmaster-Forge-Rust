@@ -184,6 +184,7 @@ fn main() {
         puzzle_session: Default::default(),
         endgame_drill_id: None,
         endgame_chess: Chess::default(),
+        endgame_history: vec![Chess::default()],
         endgame_plies: 0,
         endgame_generation: 0,
         endgame_pending_promo: None,
