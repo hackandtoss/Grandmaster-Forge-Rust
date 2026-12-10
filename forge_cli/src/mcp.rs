@@ -589,7 +589,7 @@ pub fn tool_definitions() -> Value {
                         "items": { "type": "string" },
                         "description": "Solver UCI moves only (excluding opponent replies)."
                     },
-                    "elapsed_secs": { "type": "integer", "minimum": 0, "description": "Optional solve time in seconds; slower than 30s grades Hard instead of Good in FSRS." }
+                    "elapsed_secs": { "type": "integer", "minimum": 0, "description": "Optional solve time in seconds; slower than the puzzle_hesitation_secs setting (30s by default) grades Hard instead of Good in FSRS." }
                 },
                 "required": ["puzzle_id", "moves_uci"],
                 "additionalProperties": false

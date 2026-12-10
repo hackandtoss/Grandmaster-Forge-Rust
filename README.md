@@ -153,6 +153,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Theme names are shown in plain words ("Smothered mate", "Mate in 2"), and puzzles appear in the training log as "Fork puzzle", "Anastasia's mate puzzle", …
 - Five built-in starter mate puzzles are seeded idempotently on launch so the trainer works before the first Lichess fetch
 - Board auto-flips so the solver's side is at the bottom (Black-to-move puzzles render Black-down); Play vs Bot flips when you play Black — both screens have a manual "Flip Board" toggle
+- A correct answer slower than the Hard threshold is graded Hard: 15 s for repertoire drills and 30 s for puzzles by default, adjustable from 5 to 120 s in Settings › Gameplay. Each graded drill and puzzle answer stores how long it took (`review_events.duration_ms`)
 - Pass/fail is recorded once per puzzle to `training_events` (kind `puzzle`); the stored value is the updated puzzle rating, which feeds the dashboard's Training Rating stat
 - Dashboard "Start Activity" routes the PuzzleRush recommendation to the Puzzle Trainer
 - A timer and a try counter run on every puzzle; a wrong move stays on the board with a red cross until you press **Try again** (or Show Solution), and a solved puzzle shows a result card with a check on your last move
