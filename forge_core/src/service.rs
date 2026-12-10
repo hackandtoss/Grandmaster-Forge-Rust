@@ -679,7 +679,7 @@ fn build_move_coach_note(
                 .filter(|note| !note.is_empty());
             let deviation_note = match (pos_before, best_uci) {
                 (Some(pos), Some(bm)) if bm != played_uci => Some(
-                    coach::explain_deviation(pos, played_uci, bm, None)
+                    coach::explain_deviation_plain(pos, played_uci, bm, None)
                         .replace("The repertoire intended", "Stronger was")
                         .replace("The repertoire move", "The engine move"),
                 ),
@@ -702,6 +702,17 @@ fn build_move_coach_note(
             }
         }
     }
+}
+
+/// Comma list of every motif the scrutinizer found, primary first (`fork,hanging_piece`).
+/// `None` for an "unclear" diagnosis, which names no real motif.
+fn motif_list(d: &tactical::TacticalDiagnosis) -> Option<String> {
+    if d.primary_motif == "unclear" {
+        return None;
+    }
+    let mut all = vec![d.primary_motif];
+    all.extend(d.secondary_motifs.iter().copied());
+    Some(all.join(","))
 }
 
 /// Pure domain service operating on a `SqliteStore`.
@@ -1686,6 +1697,10 @@ impl ForgeService {
             updated.tactical_note = Some(coach_note);
             updated.eval_cp = Some(white_eval_cp);
             self.db.insert_position(&updated)?;
+            self.db.set_position_motifs(
+                &updated.id,
+                diagnosis.as_ref().and_then(motif_list).as_deref(),
+            )?;
 
             on_ply(AnalysisPlyProgress {
                 ply_index,
@@ -2714,6 +2729,22 @@ mod tests {
             "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
             "e2e4"
         ));
+    }
+
+    #[test]
+    fn motif_list_puts_primary_first_and_skips_unclear() {
+        let d = tactical::TacticalDiagnosis {
+            primary_motif: "fork",
+            secondary_motifs: vec!["hanging_piece"],
+            note: String::new(),
+        };
+        assert_eq!(motif_list(&d).as_deref(), Some("fork,hanging_piece"));
+        let unclear = tactical::TacticalDiagnosis {
+            primary_motif: "unclear",
+            secondary_motifs: vec![],
+            note: String::new(),
+        };
+        assert_eq!(motif_list(&unclear), None);
     }
 
     #[test]

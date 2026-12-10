@@ -4,9 +4,11 @@
 //! describes observable features of a legal move and keeps the short idea hint
 //! free of move notation and square names.
 
+use crate::{pawns, tactical};
+use shakmaty::fen::Fen;
 use shakmaty::san::SanPlus;
 use shakmaty::uci::Uci;
-use shakmaty::{Chess, Color, File, Move, Position, Rank, Role, Square};
+use shakmaty::{Chess, Color, EnPassantMode, File, Move, Position, Rank, Role, Square};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MoveCoachGuidance {
@@ -243,6 +245,20 @@ fn comment_suffix(pgn_comment: Option<&str>) -> String {
     }
 }
 
+/// " This move ..." sentence listing pawn-structure consequences, or empty when none.
+fn structure_suffix(pos: &Chess, after: &Chess) -> String {
+    let changes = pawns::pawn_structure_change_boards(pos.board(), after.board(), pos.turn());
+    if changes.is_empty() {
+        return String::new();
+    }
+    let text = match changes.as_slice() {
+        [only] => only.clone(),
+        [init @ .., last] => format!("{}, and {last}", init.join(", ")),
+        [] => String::new(),
+    };
+    format!(" This move {text}.")
+}
+
 /// Coach a legal UCI move in `pos` with a short idea hint and a full explanation.
 ///
 /// The idea hint intentionally avoids SAN/UCI and square names so it does not
@@ -260,11 +276,20 @@ pub fn coach_move(
     let san = SanPlus::from_move(pos.clone(), &mv).to_string();
     let role = mv.role();
     let idea = move_idea(pos, &mv, &after, pgn_comment);
+    let structure = if matches!(
+        idea.category,
+        "checkmate" | "check" | "castling_kingside" | "castling_queenside" | "promotion"
+    ) {
+        String::new()
+    } else {
+        structure_suffix(pos, &after)
+    };
     let explanation = format!(
-        "{} {}: {}{}",
+        "{} {}: {}{}{}",
         role_name(role),
         san,
         idea.detail,
+        structure,
         comment_suffix(pgn_comment)
     );
 
@@ -276,8 +301,9 @@ pub fn coach_move(
     })
 }
 
-/// Explain the played move in contrast with the repertoire's intended move.
-pub fn explain_deviation(
+/// Explain the played move in contrast with the repertoire's intended move,
+/// without the tactics detector's note (see [`explain_deviation`]).
+pub fn explain_deviation_plain(
     pos: &Chess,
     played_uci: &str,
     expected_uci: &str,
@@ -304,6 +330,28 @@ pub fn explain_deviation(
         ),
         (None, None) => "Neither move could be parsed as a legal move in this position.".to_owned(),
     }
+}
+
+/// Like [`explain_deviation_plain`], plus the tactics detector's note when it
+/// finds a concrete reason the intended move was better (a missed fork, a hanging piece...).
+pub fn explain_deviation(
+    pos: &Chess,
+    played_uci: &str,
+    expected_uci: &str,
+    pgn_comment: Option<&str>,
+) -> String {
+    let mut text = explain_deviation_plain(pos, played_uci, expected_uci, pgn_comment);
+    let fen = Fen::from_position(pos.clone(), EnPassantMode::Legal).to_string();
+    if let Some(d) = tactical::scrutinize_mistake(&fen, played_uci, expected_uci)
+        .filter(|d| d.primary_motif != "unclear")
+    {
+        let note = d.note.trim();
+        if !note.is_empty() {
+            text.push(' ');
+            text.push_str(note);
+        }
+    }
+    text
 }
 
 #[cfg(test)]
@@ -381,6 +429,26 @@ mod tests {
         assert!(text.contains("e4"));
         assert!(text.contains("Prepare the center"));
         assert!(text.contains("repertoire intended"));
+    }
+
+    #[test]
+    fn deviation_includes_tactics_note_when_the_detector_finds_one() {
+        // White could fork king and rook with Nc7+ but plays a3.
+        let pos = position("r3k3/ppp2ppp/8/1N6/8/8/PPP2PPP/4K3 w q - 0 1");
+        let text = explain_deviation(&pos, "a2a3", "b5c7", None);
+        assert!(text.contains("Missed fork"), "{text}");
+        assert!(!explain_deviation_plain(&pos, "a2a3", "b5c7", None).contains("Missed fork"));
+    }
+
+    #[test]
+    fn quiet_pawn_move_mentions_pawn_structure() {
+        let pos = position("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1");
+        // Already passed, so a push says nothing about structure.
+        assert!(!guidance(&pos, "d4d5").explanation.contains("passed pawn"));
+        // Capturing the only guard of d-file makes a new passed pawn.
+        let pos = position("4k3/8/8/3p4/2P1P3/8/8/4K3 w - - 0 1");
+        let text = guidance(&pos, "c4d5").explanation;
+        assert!(text.contains("creates a passed pawn on d5"), "{text}");
     }
 
     #[test]
