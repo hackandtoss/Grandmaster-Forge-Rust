@@ -84,6 +84,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Play a full game against a bot that follows *your* prepared repertoire while both sides are in book, branching uniformly at random among your stored opponent replies
 - When the position leaves your prep, a Stockfish `PlaySession` takes over at your chosen Elo (clamped to a 1320 floor) — the UI flips between "In book (your prep)" and "Out of book (Stockfish)"
 - Deviating from a known position grades every expected my-move edge as a lapse (FSRS Again) and records the deviation; play continues so you can finish the game
+- Threefold repetition and the 50-move rule end the game as a draw ("Draw by threefold repetition", "Draw by the 50-move rule"), here and in the Endgame Trainer; positions repeat only within the current run of reversible moves
 - Resign or reach game-over to get a summary (plies in book, where you left book, deviations due for review — scheduled by FSRS); "Review This Game" hands the game to Game Review for full engine analysis
 
 ### Game Review & Tactical Scrutinizer
@@ -92,6 +93,8 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Import PGN (multi-line paste supported); Stockfish analyses every position in a background thread
 - Centipawn loss per ply, Chess.com-style move classification (`Book` / `Brilliant` / `Best` / `Great` / `Excellent` / `Good` / `Miss` / `Mistake` / `Blunder`), plus persisted engine best move
 - Deterministic `shakmaty`-based Tactical Scrutinizer labels non-book mistakes across 7 motifs (`back_rank_weakness`, `fork`, `skewer`, `pin`, `overloaded_defender`, `hanging_piece`, `missed_forcing_move`, or `unclear`) with short geometric coach notes naming exact pieces and squares
+- Every motif the scrutinizer finds is stored (`positions.tactical_motifs`), so the coach card reads "Theme: Fork · also: hanging piece"; the coach quotes the same detector and adds pawn-structure notes (isolated, doubled, passed and backward pawns, pawn islands) when a move changes them
+- Each analysis is recorded as a run (`analysis_runs`: engine name and UCI id, depth, MultiPV, movetime cap, ply counts). The selected game shows "engine · depth · date" under its title; plies the engine failed on are marked and their old results cleared instead of left stale
 - Move timeline displays SAN notation, post-move board visualization (auto-flipped for Black), Best Continuation, and Tactical Motif / Coach Note
 - Worst user eval drop (>= 60 cp) generates a corrective repertoire tree and attaches a named, drillable line under `Game Mistakes (White/Black)`
 
@@ -110,7 +113,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 
 ### Accuracy Scoring
 - Chess.com formula: `103.1668 × e^(−0.04354 × ACPL) − 3.1669` clamped to [0, 100]
-- Phase-aware breakdown uses one shared material/development rule across accuracy, clock stats, weakness insights, mistake patterns, and puzzle tags; phase transitions are monotonic within a game.
+- Phase-aware breakdown uses one shared rule (`forge_core::phase`) across accuracy, clock stats, weakness insights, mistake patterns and puzzle tags: the opening ends once non-pawn material is 48 or less or four pieces have left the home ranks, and the endgame starts at 14 or less. Within a game the phase never goes backwards
 - Per-game accuracy stored in DB for historical tracking
 
 ### Weakness Profiler
@@ -165,6 +168,8 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 ### Player Stats
 - Your ratings side by side: Chess.com (bullet, blitz, rapid, daily, puzzles, Puzzle Rush) and Lichess (bullet, blitz, rapid, classical, correspondence, puzzles, Storm) from the public profile APIs, next to Forge's own puzzle rating. They refresh when older than six hours or on **Refresh ratings**, and one point per day is kept (`platform_ratings`, `platform_rating_history`)
 - Forge puzzle stats (clean solves, move accuracy, average and fastest solve, missed puzzles waiting), success by puzzle theme, game stats (score, accuracy by phase, mistakes per game, mistake rate) and endgame mastery
+- **Your skills**: Opening recall, Tactics, Endgame technique, Level positions, Converting an advantage and Defending, each as a success rate with an 80% likely range (Beta posterior from a flat prior). Below 20 tries a skill reads "Not enough evidence" and says how many more are needed
+- The Games tile notes "N of M games analysed below depth 12" when your analyses were run at different depths
 - **Mistake patterns**: your mistakes from reviewed games are clustered with k-means (move number, material on the board, the eval before the move from your side, and the loss; k = 2–5 picked by silhouette score, fixed seed). Each group gets a plain name ("Blunders in the middlegame when you're ahead"), its most common tactic and piece, and a button that opens an example in Game Review. In a study on real data (259 mistakes), k-means was both better separated and more stable than a Gaussian mixture fitted with EM or than DBSCAN/HDBSCAN, which labelled most mistakes as noise
 - **When you make mistakes**: a small CART decision tree (Gini, depth 3, at least 40 moves per leaf) trained on every reviewed move of yours, labelled by whether the engine called it a mistake, using move number, material on the board, material balance, the eval before the move, the piece moved and captures. Its leaves are shown as plain rules ("Once trades have started …: 1 move in 4 is a mistake"), with an AUC measured by cross-validation grouped by game so you can see how much to trust it. It needs 500 moves from 20 games with 50 mistakes
 
@@ -177,7 +182,10 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
   with hover tooltips, accuracy by phase as bars, results, weekly repertoire recall, a training-time
   heatmap with streaks, and time-management insights from clock data.
 - **Today's plan** on the Dashboard builds a 10/20/40-minute session (due lines, weak-theme puzzles,
-  an endgame, a game to review) and ticks items off from what you actually did.
+  an endgame, a game to review) and ticks items off from what you actually did. Each candidate gets a
+  priority from explicit proxies: how often the problem shows up in your games × how many pawns it costs
+  × how much has been forgotten (FSRS retrievability) ÷ minutes per item. No activity takes more than 60%
+  of the time, puzzles are always included, and every step shows a grey "why" line.
 
 ### Opening Insights
 
@@ -217,7 +225,9 @@ passing with help is shown separately.
 Settings -> Performance detects CPU cores, RAM and GPUs and sets an engine thread budget (Light,
 Balanced, Max, Custom; never more than cores - 1) shared by every running engine, plus Stockfish hash.
 With Lc0 and Maia weights installed (see `docs/gpu.md`), Play vs Bot offers human-like neural
-opponents (Maia 1100-1900) that run on the GPU when one is detected.
+opponents (Maia 1100-1900) that run on the GPU when one is detected. In **Spar Weak** mode Maia reads its
+own move probabilities and, among the moves it finds plausible (at least 5% and half of its top choice),
+prefers the ones that lead toward positions where you have gone wrong before.
 
 ### Database Backups
 - A snapshot of the database (`VACUUM INTO`) is taken once a day at startup, before every progress reset, and on demand from Settings → **Back up now**; Settings shows when the last one was made and opens the folder
@@ -295,6 +305,7 @@ Planned learning upgrades:
 | `drill_records` | Best drill streak per course |
 | `review_events` | Normalized learning events: target type/id, rating, source, optional course/line/move context — shared shape for future FSRS, tactics, and endgames |
 | `game_sync` | Per-source dedup ledger for synced game IDs (Lichess + Chess.com) |
+| `analysis_runs` | One row per engine analysis of a game: engine, depth, MultiPV, movetime cap, timestamps, ply counts; `positions.analysis_run_id` links each ply to its latest run |
 | `opening_lines` | *Legacy* — old repertoire lines; migrated into the tree (`repertoire_nodes`/`repertoire_moves`) on first startup, then retained as an empty legacy table (recreated empty each launch) and never written to again |
 
 ---
