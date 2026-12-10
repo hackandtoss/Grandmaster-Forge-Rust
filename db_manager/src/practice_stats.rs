@@ -74,6 +74,9 @@ pub struct PuzzleSolveStats {
     /// Right moves over all moves played, from puzzles that recorded moves.
     pub move_accuracy: Option<f32>,
     pub fastest_seconds: Option<u32>,
+    /// Right and total solver moves, from puzzles that recorded moves.
+    pub moves_right: u32,
+    pub moves_total: u32,
     /// Mean seconds over solved puzzles.
     pub avg_solve_seconds: Option<f32>,
     pub missed_open: u32,
@@ -264,6 +267,8 @@ impl SqliteStore {
                         move_accuracy: (right + wrong > 0)
                             .then(|| (right as f64 * 100.0 / (right + wrong) as f64) as f32),
                         missed_open: r.get(7)?,
+                        moves_right: right.max(0) as u32,
+                        moves_total: (right + wrong).max(0) as u32,
                     })
                 },
             )

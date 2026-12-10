@@ -391,6 +391,7 @@ mod tests {
             fastest_seconds: Some(9),
             avg_solve_seconds: Some(41.4),
             missed_open: 3,
+            ..Default::default()
         };
         assert_eq!(
             stats_text(&st),

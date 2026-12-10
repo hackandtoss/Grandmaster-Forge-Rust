@@ -23,6 +23,7 @@ pub mod puzzle_themes;
 pub mod risk;
 pub mod scraper;
 pub mod service;
+pub mod skills;
 pub mod study_import;
 pub mod tablebase;
 pub mod tactical;

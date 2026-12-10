@@ -8,6 +8,7 @@ use db_manager::{PlatformRating, PuzzleSolveStats, ReviewedMove, ThemeStat};
 use forge_core::patterns::{self, MistakeSample, Pattern};
 use forge_core::progress::{self as prog, GameRow, Range};
 use forge_core::risk::{self, RiskModel, RiskSample, TreeParams};
+use forge_core::skills::{self, SkillEstimate, SkillEvidence};
 use slint::{ComponentHandle, ModelRc, VecModel};
 use std::rc::Rc;
 
@@ -33,6 +34,9 @@ pub(crate) struct StatsInputs {
     pub platforms: Vec<&'static str>,
     /// (drills, mastered, passed with help, attempts, average best accuracy)
     pub endgames: (usize, usize, usize, u32, Option<f32>),
+    /// Right repertoire-drill answers and unassisted endgame passes: (successes, trials).
+    pub drill_answers: (u32, u32),
+    pub endgame_passes: (u32, u32),
 }
 
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -51,6 +55,7 @@ pub(crate) struct StatsView {
     pub patterns_note: String,
     pub risk: Option<RiskModel>,
     pub risk_note: String,
+    pub skills: Vec<SkillEstimate>,
 }
 
 fn tile(label: &str, value: impl Into<String>, sub: impl Into<String>) -> [String; 3] {
@@ -301,6 +306,7 @@ pub(crate) fn build_view(inp: &StatsInputs) -> StatsView {
     // When mistakes happen: a small decision tree over every reviewed move.
     v.risk = risk::train_risk_model(&inp.risk_samples, &TreeParams::default())
         .filter(RiskModel::enough_data);
+    v.skills = skills::estimate_skills(&skill_evidence(inp));
     v.risk_note = match &v.risk {
         None => format!(
             "{} of your moves reviewed so far; this needs {} moves from {} games with {} mistakes",
@@ -466,6 +472,8 @@ fn gather(db_path: &str) -> Result<StatsInputs, String> {
     let bests: Vec<f32> = progress.values().filter_map(|p| p.best_accuracy).collect();
     let best = (!bests.is_empty()).then(|| bests.iter().sum::<f32>() / bests.len() as f32);
     inp.endgames = (drills.len(), mastered, helped, attempts, best);
+    inp.drill_answers = db.repertoire_drill_answers()?;
+    inp.endgame_passes = db.endgame_unassisted_passes()?;
     Ok(inp)
 }
 
@@ -597,6 +605,104 @@ fn apply(app: &AppWindow, v: &StatsView) {
         v.risk.as_ref(),
     )))));
     b.set_risk_note(v.risk_note.as_str().into());
+    b.set_skill_rows(ModelRc::from(Rc::new(VecModel::from(
+        v.skills.iter().map(skill_row).collect::<Vec<_>>(),
+    ))));
+}
+
+/// One skill estimate as a row: the mean with its 80% range, or the trial count still needed.
+fn skill_row(e: &SkillEstimate) -> SkillRow {
+    let p = |v: f64| format!("{:.0}%", v * 100.0);
+    let (value, sub) = if e.enough {
+        (
+            p(e.mean),
+            format!(
+                "{} · {} · likely {}–{}",
+                e.basis,
+                plural(e.trials, "try", "tries"),
+                p(e.low),
+                p(e.high)
+            ),
+        )
+    } else {
+        (
+            "Not enough evidence".to_string(),
+            format!(
+                "{} · {} of the {} needed",
+                e.basis,
+                plural(e.trials, "try", "tries"),
+                skills::MIN_TRIALS
+            ),
+        )
+    };
+    SkillRow {
+        name: e.name.as_str().into(),
+        value: value.into(),
+        sub: sub.into(),
+        low: e.low as f32,
+        high: e.high as f32,
+        mean: e.mean as f32,
+        enough: e.enough,
+    }
+}
+
+fn plural(n: u32, one: &str, many: &str) -> String {
+    format!("{n} {}", if n == 1 { one } else { many })
+}
+
+/// Evidence for each skill the app can measure, in display order.
+fn skill_evidence(inp: &StatsInputs) -> Vec<SkillEvidence> {
+    // Game moves by the engine's eval before the move, from the user's side (centipawns).
+    let moves_in = |lo: f64, hi: f64| {
+        let v: Vec<_> = inp
+            .risk_samples
+            .iter()
+            .filter(|s| s.eval_before >= lo && s.eval_before <= hi)
+            .collect();
+        let clean = v.iter().filter(|s| !s.mistake).count() as u32;
+        (clean, v.len() as u32)
+    };
+    let (level_ok, level) = moves_in(-150.0, 150.0);
+    let (ahead_ok, ahead) = moves_in(150.5, 600.0);
+    let (behind_ok, behind) = moves_in(-600.0, -150.5);
+    vec![
+        SkillEvidence::new(
+            "Opening recall",
+            "right answers in repertoire drills",
+            inp.drill_answers.0,
+            inp.drill_answers.1,
+        ),
+        SkillEvidence::new(
+            "Tactics",
+            "right moves in puzzles",
+            inp.solves.moves_right,
+            inp.solves.moves_total,
+        ),
+        SkillEvidence::new(
+            "Endgame technique",
+            "endgame drills passed without help",
+            inp.endgame_passes.0,
+            inp.endgame_passes.1,
+        ),
+        SkillEvidence::new(
+            "Level positions",
+            "game moves without a mistake within 1.5 pawns",
+            level_ok,
+            level,
+        ),
+        SkillEvidence::new(
+            "Converting an advantage",
+            "game moves without a mistake 1.5–6 pawns up",
+            ahead_ok,
+            ahead,
+        ),
+        SkillEvidence::new(
+            "Defending",
+            "game moves without a mistake 1.5–6 pawns down",
+            behind_ok,
+            behind,
+        ),
+    ]
 }
 
 /// The tree's leaves that run at or above the usual mistake rate, worst first, then one
@@ -889,6 +995,7 @@ mod tests {
                 fastest_seconds: Some(12),
                 avg_solve_seconds: Some(31.0),
                 missed_open: 1,
+                ..Default::default()
             },
             endgames: (12, 1, 2, 5, Some(81.0)),
             ..Default::default()
@@ -899,5 +1006,62 @@ mod tests {
         assert_eq!(v.puzzle_tiles[4][1], "0:31");
         assert_eq!(v.endgame_tiles[0][1], "1 of 12");
         assert!(v.patterns.is_empty());
+    }
+
+    #[test]
+    fn skill_rows_split_game_moves_by_eval_and_flag_thin_evidence() {
+        let sample = |eval: f64, mistake: bool| RiskSample {
+            game_id: "g".into(),
+            move_number: 20.0,
+            material_total: 60.0,
+            material_balance: 0.0,
+            eval_before: eval,
+            piece: 'N',
+            is_capture: false,
+            mistake,
+        };
+        let mut inp = StatsInputs {
+            drill_answers: (18, 24),
+            ..Default::default()
+        };
+        inp.risk_samples = (0..30)
+            .map(|i| sample(0.0, i % 3 == 0))
+            .chain([
+                sample(300.0, false),
+                sample(-300.0, true),
+                sample(900.0, true),
+            ])
+            .collect();
+        let ev = skill_evidence(&inp);
+        let get = |n: &str| ev.iter().find(|e| e.name == n).unwrap();
+        assert_eq!(
+            (
+                get("Opening recall").successes,
+                get("Opening recall").trials
+            ),
+            (18, 24)
+        );
+        assert_eq!(
+            (
+                get("Level positions").successes,
+                get("Level positions").trials
+            ),
+            (20, 30)
+        );
+        assert_eq!(get("Converting an advantage").trials, 1);
+        assert_eq!(
+            (get("Defending").successes, get("Defending").trials),
+            (0, 1)
+        );
+
+        let rows: Vec<SkillRow> = skills::estimate_skills(&ev).iter().map(skill_row).collect();
+        let level = rows.iter().find(|r| r.name == "Level positions").unwrap();
+        assert!(level.enough);
+        assert!(level.value.starts_with('6'), "{}", level.value);
+        assert!(level.sub.contains("30 tries") && level.sub.contains("likely"));
+        let thin = rows.iter().find(|r| r.name == "Defending").unwrap();
+        assert!(!thin.enough);
+        assert_eq!(thin.value, "Not enough evidence");
+        assert!(thin.sub.contains("1 try of the 20 needed"), "{}", thin.sub);
     }
 }
