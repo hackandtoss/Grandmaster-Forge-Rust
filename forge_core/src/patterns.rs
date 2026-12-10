@@ -105,11 +105,10 @@ fn describe_group(samples: &[MistakeSample], idx: &[usize]) -> (String, String, 
         idx.iter().map(|&i| f(&samples[i])).sum::<f64>() / idx.len() as f64
     };
     let mv = avg(|s| s.move_number);
-    let phase = idx
-        .iter()
-        .filter_map(|&i| samples.get(i))
-        .map(|s| s.phase)
-        .max()
+    // The phase most of the group's mistakes were made in: one endgame mistake must
+    // not rename a group of middlegame mistakes.
+    let phase = most_common(idx.iter().filter_map(|&i| samples.get(i)).map(|s| s.phase))
+        .map(|(phase, _)| phase)
         .unwrap_or_else(|| crate::phase::phase_from_material(avg(|s| s.material)));
     let ev = avg(|s| s.eval_before);
     let loss = avg(|s| s.loss.clamp(0.0, LOSS_CAP));
@@ -414,6 +413,22 @@ mod tests {
         assert_eq!(moved_piece(start, "d1d3"), 'Q');
         assert_eq!(moved_piece(start, "e4e5"), '?');
         assert_eq!(moved_piece("8/8/8/8/8/8/8/4K3 w - - 0 1", "e1e2"), 'K');
+    }
+
+    #[test]
+    fn group_is_named_after_its_most_common_phase() {
+        use crate::phase::GamePhase;
+        let mut s: Vec<MistakeSample> = (0..3)
+            .map(|i| sample(20.0 + f64::from(i), 50.0, 0.0, 150.0, "fork", 'N'))
+            .collect();
+        for x in &mut s {
+            x.phase = GamePhase::Middlegame;
+        }
+        let mut late = sample(40.0, 10.0, 0.0, 150.0, "fork", 'N');
+        late.phase = GamePhase::Endgame;
+        s.push(late);
+        let (name, _, _) = describe_group(&s, &[0, 1, 2, 3]);
+        assert_eq!(name, "Mistakes in the middlegame in level positions");
     }
 
     #[test]
