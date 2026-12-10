@@ -628,6 +628,44 @@ pub struct SqliteStore {
     pub conn: rusqlite::Connection,
 }
 
+/// Selects lines that add uncovered relevant moves first, then fills any spare slots.
+fn select_lines_with_unique_moves(
+    candidates: Vec<(String, Vec<i64>)>,
+    limit: usize,
+) -> Vec<String> {
+    use std::collections::HashSet;
+
+    if limit == 0 {
+        return Vec::new();
+    }
+
+    let mut covered_moves = HashSet::new();
+    let mut selected = Vec::new();
+    let mut skipped = Vec::new();
+    let mut seen_lines = HashSet::new();
+
+    for (line_id, move_ids) in candidates {
+        if !seen_lines.insert(line_id.clone()) {
+            continue;
+        }
+        if selected.len() == limit {
+            break;
+        }
+        if move_ids
+            .iter()
+            .any(|move_id| !covered_moves.contains(move_id))
+        {
+            covered_moves.extend(move_ids);
+            selected.push(line_id);
+        } else {
+            skipped.push(line_id);
+        }
+    }
+
+    selected.extend(skipped.into_iter().take(limit - selected.len()));
+    selected
+}
+
 impl SqliteStore {
     pub fn new(path: &str) -> Result<Self, String> {
         let conn = rusqlite::Connection::open(path).map_err(|e| e.to_string())?;
@@ -3387,6 +3425,7 @@ impl SqliteStore {
         struct LineAcc {
             course_source: String,
             required: u32,
+            relevant_move_ids: Vec<i64>,
             attempted: u32,
             passed: u32,
             mastered: u32,
@@ -3455,6 +3494,7 @@ impl SqliteStore {
                 LineAcc {
                     course_source,
                     required: 0,
+                    relevant_move_ids: Vec::new(),
                     attempted: 0,
                     passed: 0,
                     mastered: 0,
@@ -3464,6 +3504,19 @@ impl SqliteStore {
             });
             if let Some(mid) = move_id {
                 if is_req == Some(1) && is_my == Some(1) {
+                    let relevant = match mode_norm.as_str() {
+                        "review_due" => {
+                            due_date.is_empty()
+                                || due_date.as_str() <= today
+                                || weak_moves.contains(&mid)
+                        }
+                        "learn_new" => reps == 0 || !Self::is_move_mastered(reps, stability),
+                        "mistakes" => true,
+                        _ => false,
+                    };
+                    if relevant {
+                        acc.relevant_move_ids.push(mid);
+                    }
                     acc.required += 1;
                     acc.attempted += u32::from(reps > 0 || !due_date.is_empty());
                     acc.passed += u32::from(reps > 0);
@@ -3522,23 +3575,27 @@ impl SqliteStore {
 
         ranked.sort_by_key(|(priority, _)| *priority);
         // Practiced lines whose spaced line review is due come first in Review Due.
-        let mut out: Vec<String> = if mode_norm == "review_due" {
+        let mut candidate_ids: Vec<String> = if mode_norm == "review_due" {
             self.due_review_line_ids(course_id, today)?
         } else {
             Vec::new()
         };
-        for (_, line_id) in ranked {
-            if !out.contains(&line_id) {
-                out.push(line_id);
-            }
-        }
-        out.truncate(limit);
-        Ok(out)
+        candidate_ids.extend(ranked.into_iter().map(|(_, line_id)| line_id));
+        let candidates = candidate_ids
+            .into_iter()
+            .filter_map(|line_id| {
+                states
+                    .get(&line_id)
+                    .map(|state| (line_id, state.relevant_move_ids.clone()))
+            })
+            .collect();
+        Ok(select_lines_with_unique_moves(candidates, limit))
     }
 
     /// How many lines `get_smart_session_lines(course_id, "review_due", today, limit)`
     /// returns. Classifies lines in SQL, so it never loads the whole repertoire
-    /// (hundreds of thousands of rows with long line ids) into memory.
+    /// (hundreds of thousands of rows with long line ids) into memory. Move dedupe only
+    /// reorders the session (skipped lines still fill spare slots), so the count holds.
     pub fn count_review_due_lines(
         &self,
         course_id: Option<&str>,
@@ -5332,6 +5389,36 @@ mod tests {
     }
 
     #[test]
+    fn smart_session_selector_prefers_lines_with_uncovered_moves() {
+        let selected = select_lines_with_unique_moves(
+            vec![
+                ("due-shared-1".to_string(), vec![10]),
+                ("due-shared-2".to_string(), vec![10]),
+                ("due-shared-3".to_string(), vec![10]),
+                ("different-due".to_string(), vec![20]),
+            ],
+            2,
+        );
+
+        assert_eq!(selected, vec!["due-shared-1", "different-due"]);
+    }
+
+    #[test]
+    fn smart_session_selector_fills_remaining_slots_with_skipped_lines() {
+        let selected = select_lines_with_unique_moves(
+            vec![
+                ("first".to_string(), vec![1]),
+                ("duplicate".to_string(), vec![1]),
+                ("new".to_string(), vec![2]),
+            ],
+            3,
+        );
+
+        assert_eq!(selected, vec!["first", "new", "duplicate"]);
+        assert!(select_lines_with_unique_moves(vec![("line".into(), vec![1])], 0).is_empty());
+    }
+
+    #[test]
     fn smart_session_lines_ranks_weak_due_learning_undiscovered_and_mistakes() {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
@@ -5432,6 +5519,24 @@ mod tests {
             store.set_course_line_moves(id, &moves).unwrap();
         }
 
+        // Three lines share the same due move; the weak line has a different move.
+        for (id, order) in [("l_due_shared_2", 4), ("l_due_shared_3", 5)] {
+            store
+                .insert_course_line(&CourseLineRecord {
+                    id: id.to_string(),
+                    chapter_id: "ch_open".to_string(),
+                    title: id.to_string(),
+                    description: String::new(),
+                    root_node_id: r,
+                    sort_order: order,
+                    pgn: None,
+                })
+                .unwrap();
+            store
+                .set_course_line_moves(id, &[(m_due, 0, true)])
+                .unwrap();
+        }
+
         // l_due -> Review Due
         store
             .update_repertoire_move_srs(m_due, 1.0, 2.5, 1, "2026-07-10")
@@ -5470,20 +5575,39 @@ mod tests {
         let review = store
             .get_smart_session_lines(Some("c_open"), "review_due", "2026-07-10", 10)
             .unwrap();
-        assert_eq!(review, vec!["l_weak".to_string(), "l_due".to_string()]);
-        for limit in [1, 10] {
+        assert_eq!(
+            review,
+            vec![
+                "l_weak".to_string(),
+                "l_due".to_string(),
+                "l_due_shared_2".to_string(),
+                "l_due_shared_3".to_string(),
+            ]
+        );
+        let limited_review = store
+            .get_smart_session_lines(Some("c_open"), "review_due", "2026-07-10", 2)
+            .unwrap();
+        assert_eq!(
+            limited_review,
+            vec!["l_weak".to_string(), "l_due".to_string()]
+        );
+        assert!(limited_review.contains(&"l_due".to_string()));
+        for limit in [1, 2, 10] {
             assert_eq!(
                 store
                     .count_review_due_lines(Some("c_open"), "2026-07-10", limit)
                     .unwrap(),
-                limit.min(2)
+                store
+                    .get_smart_session_lines(Some("c_open"), "review_due", "2026-07-10", limit)
+                    .unwrap()
+                    .len()
             );
         }
         assert_eq!(
             store
                 .count_review_due_lines(None, "2026-07-10", 10)
                 .unwrap(),
-            2
+            4
         );
 
         let learn = store
