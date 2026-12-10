@@ -1,3 +1,4 @@
+import { ShareRow } from "share.slint";
 import { ScrollView, TextEdit } from "std-widgets.slint";
 import { GameEntry, LiveLineEntry, EvalGraphMarker, MovePairEntry } from "structs.slint";
 import { ChessBoard } from "board.slint";
@@ -623,6 +624,9 @@ export component ReviewPage inherits HorizontalLayout {
                     played-arrow-commands: root.show-review-arrows ? root.review-played-arrow : "";
                     hint-square: root.review-hint-square;
                     hint-arrow-commands: root.review-hint-arrow;
+                    // The move's rating sits on the piece that moved.
+                    badge-square: root.review-in-sideline || root.retry-mistake-active ? -1 : root.review-last-move-to;
+                    badge-kind: root.selected-move-class;
                     anim-piece: root.review-anim-piece;
                     anim-from: root.review-anim-from;
                     anim-to: root.review-anim-to;
@@ -1059,14 +1063,34 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
 
+        }
+
+        // Move Timeline (Right Column)
+        VerticalLayout {
+            min-width: 280px;
+            max-width: 420px;
+            horizontal-stretch: 1;
+            spacing: 8px;
+
+            Text {
+                text: root.selected-game-title;
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 700;
+                height: 20px;
+                overflow: elide;
+            }
+
+            // Coach, hints, retry and live lines sit right of the board.
             // Everything that changes from move to move (arrow caption, retry status,
             // coach notes, hints, live lines) scrolls in this panel. Its size never
             // depends on what is in it, so the board keeps its size as you step
             // through the game; only resizing the window changes it.
             review-details := ScrollView {
-                min-height: 140px;
-                preferred-height: 240px;
-                vertical-stretch: 1;
+                min-height: 150px;
+                preferred-height: 230px;
+                max-height: 300px;
+                vertical-stretch: 0;
                 VerticalLayout {
                     width: review-details.visible-width;
                     spacing: 8px;
@@ -1414,23 +1438,6 @@ export component ReviewPage inherits HorizontalLayout {
             }
                 }
             }
-        }
-
-        // Move Timeline (Right Column)
-        VerticalLayout {
-            min-width: 256px;
-            max-width: 360px;
-            horizontal-stretch: 1;
-            spacing: 8px;
-
-            Text {
-                text: root.selected-game-title;
-                color: #ffffff;
-                font-size: 13px;
-                font-weight: 700;
-                height: 20px;
-                overflow: elide;
-            }
 
             // Players Summary Card (White & Black Accuracy + Estimated Elo)
             Rectangle {
@@ -1627,6 +1634,7 @@ export component ReviewPage inherits HorizontalLayout {
                 }
             }
             Text { text: root.review-status; color: #94a3b8; font-size: 11px; wrap: word-wrap; }
+            ShareRow { }
             ReviewSessionCard { game-selected: root.selected-game-id != ""; }
             if (root.engine-notice != "") : Text { text: root.engine-notice; color: #f59e0b; font-size: 11px; wrap: word-wrap; }
 

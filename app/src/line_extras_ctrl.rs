@@ -294,6 +294,8 @@ pub(crate) fn tablebase_show_position(
                         "Exact result for the side to move: {}",
                         pos.result_text()
                     )));
+                    let white_to_move = fen.split_whitespace().nth(1) == Some("w");
+                    crate::endgame_ctrl::show_tb_eval(&app, white_to_move, &pos);
                     *lock(&TB_CURRENT) = Some((fen, pos));
                 }
                 None => {
@@ -314,7 +316,7 @@ pub(crate) fn tablebase_judge_user_move(
     app: &AppWindow,
     fen_before: &str,
     played_uci: &str,
-) {
+) -> Option<TbPosition> {
     let bridge = app.global::<LineExtrasBridge>();
     bridge.set_tb_result(slint::SharedString::default());
     let current = lock(&TB_CURRENT)
@@ -331,7 +333,7 @@ pub(crate) fn tablebase_judge_user_move(
             .flatten()
             .and_then(|b| parse_cached(&b))
     });
-    match pos.and_then(|p| judge_move(&p, played_uci)) {
+    match pos.as_ref().and_then(|p| judge_move(p, played_uci)) {
         Some(v) => {
             bridge.set_tb_verdict_good(v.kept);
             bridge.set_tb_verdict(slint::SharedString::from(v.text));
@@ -339,6 +341,7 @@ pub(crate) fn tablebase_judge_user_move(
         None => bridge.set_tb_verdict(slint::SharedString::default()),
     }
     *lock(&TB_CURRENT) = None;
+    pos
 }
 
 // ---------------------------------------------------------------- Wiring

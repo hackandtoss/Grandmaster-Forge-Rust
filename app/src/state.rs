@@ -121,6 +121,7 @@ pub(crate) struct AppState {
     pub(crate) endgame_hint_level: u8,
     pub(crate) endgame_hint_uci: Option<String>,
     pub(crate) endgame_hint_busy: Arc<AtomicBool>,
+    pub(crate) endgame_run: EndgameRun,
     pub(crate) endgame_engine: Arc<Mutex<Option<engine_controller::StockfishEngine>>>,
     // In-flight guards for background tasks
     pub(crate) sync_lichess_busy: Arc<AtomicBool>,
@@ -193,6 +194,31 @@ impl Drop for GameAnalysisGuard {
 }
 
 /// Puzzle results since the app started (shown under the trainer controls).
+/// The endgame drill being played: moves to take back, help used, move quality.
+#[derive(Default)]
+pub(crate) struct EndgameRun {
+    /// Position and ply count before each of the user's moves.
+    pub(crate) history: Vec<(Chess, u32)>,
+    /// Tablebase move quality (0..1) per user move; `None` where it could not judge.
+    pub(crate) scores: Vec<Option<f32>>,
+    pub(crate) hints: u32,
+    pub(crate) takebacks: u32,
+    /// Fewest moves to mate from the start, when the tablebase knows it.
+    pub(crate) optimal_moves: Option<u32>,
+}
+
+impl EndgameRun {
+    /// Mean move quality as a percentage, over the moves that could be judged.
+    pub(crate) fn accuracy(&self) -> Option<f32> {
+        let judged: Vec<f32> = self.scores.iter().flatten().copied().collect();
+        (!judged.is_empty()).then(|| judged.iter().sum::<f32>() * 100.0 / judged.len() as f32)
+    }
+
+    pub(crate) fn assisted(&self) -> bool {
+        self.hints > 0 || self.takebacks > 0
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub(crate) struct PuzzleSession {
     pub(crate) tried: u32,

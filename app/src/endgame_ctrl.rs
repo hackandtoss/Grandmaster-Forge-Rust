@@ -1,7 +1,7 @@
 use crate::state::*;
 use crate::util::*;
 use crate::*;
-use db_manager::{TrainingEventRecord, TrainingStore};
+use db_manager::{EndgameAttempt, EndgameProgress, TrainingEventRecord, TrainingStore};
 use forge_core::coach::coach_move;
 use forge_core::endgame::{
     builtin_endgame_drills, evaluate_endgame_outcome, find_drill, EndgameDrill, EndgameGoal,
@@ -34,6 +34,9 @@ fn reset_endgame_hints(st: &mut AppState, app: &AppWindow) {
     app.set_endgame_hint_arrow(slint::SharedString::default());
 }
 
+const SETTING_SHOW_EVAL: &str = "endgame_show_eval";
+
+/// Drills passed before attempts were tracked (help used unknown).
 fn completed_endgame_ids(db: &db_manager::SqliteStore) -> HashSet<String> {
     let mut completed = HashSet::new();
     if let Ok(mut stmt) = db.conn.prepare(
@@ -59,9 +62,12 @@ pub(crate) fn refresh_endgame_list(state: &Arc<Mutex<AppState>>, app: &AppWindow
     } else {
         raw_filter.as_str()
     };
-    let completed = {
+    let (legacy_passed, progress) = {
         let st = lock_state(state);
-        completed_endgame_ids(&st.db)
+        (
+            completed_endgame_ids(&st.db),
+            st.db.endgame_progress().unwrap_or_default(),
+        )
     };
     let entries: Vec<EndgameEntry> = builtin_endgame_drills()
         .iter()
@@ -72,7 +78,18 @@ pub(crate) fn refresh_endgame_list(state: &Arc<Mutex<AppState>>, app: &AppWindow
             category: slint::SharedString::from(drill.category.as_str()),
             goal: slint::SharedString::from(drill.goal.as_str()),
             difficulty: slint::SharedString::from(drill.difficulty),
-            completed: completed.contains(drill.id),
+            completed: progress.get(drill.id).is_some_and(|p| p.mastered),
+            helped: progress
+                .get(drill.id)
+                .map_or(legacy_passed.contains(drill.id), |p| {
+                    !p.mastered && (p.passed_with_help || legacy_passed.contains(drill.id))
+                }),
+            detail: progress
+                .get(drill.id)
+                .and_then(|p| p.best_accuracy)
+                .map(|a| format!("Best {}%", a.round() as u32))
+                .unwrap_or_default()
+                .into(),
         })
         .collect();
     app.set_endgame_drills(slint::ModelRc::from(Rc::new(slint::VecModel::from(
@@ -102,8 +119,20 @@ fn load_endgame_drill(st: &mut AppState, app: &AppWindow, drill_id: &str) {
     st.endgame_chess = pos;
     st.endgame_plies = 0;
     st.endgame_pending_promo = None;
+    st.endgame_run = Default::default();
     reset_endgame_hints(st, app);
     cancel_endgame_anim(app);
+    let bridge = app.global::<EndgameBridge>();
+    bridge.set_user_side(drill.side.into());
+    bridge.set_eval_ratio(0.5);
+    bridge.set_eval_label("".into());
+    let progress = st
+        .db
+        .endgame_progress()
+        .ok()
+        .and_then(|mut m| m.remove(drill.id));
+    show_mastery(app, progress.as_ref());
+    show_run(st, app);
 
     let goal_text = match drill.goal {
         EndgameGoal::Win => format!("Play {} · Win", drill.side),
@@ -157,6 +186,31 @@ fn finish_endgame_drill(
     app.set_endgame_legal_targets(empty_legal_targets());
     app.set_endgame_status(slint::SharedString::from(message));
 
+    let run = &st.endgame_run;
+    let attempt = EndgameAttempt {
+        drill_id: drill.id.to_string(),
+        passed,
+        hints: run.hints,
+        takebacks: run.takebacks,
+        user_moves: run.scores.len() as u32,
+        accuracy: run.accuracy(),
+        optimal_moves: run.optimal_moves,
+        created_at: tree::utc_timestamp_str(),
+    };
+    if let Err(e) = st.db.record_endgame_attempt(&attempt) {
+        eprintln!("endgame: could not store the attempt: {e}");
+    }
+    let progress = st
+        .db
+        .endgame_progress()
+        .ok()
+        .and_then(|mut m| m.remove(drill.id));
+    show_mastery(app, progress.as_ref());
+    show_run(st, app);
+    // A takeback can resume a failed drill.
+    app.global::<EndgameBridge>()
+        .set_can_takeback(!passed && !st.endgame_run.history.is_empty());
+
     if passed {
         let event = TrainingEventRecord {
             id: format!("evt_{}", uuid_now()),
@@ -168,13 +222,17 @@ fn finish_endgame_drill(
             created_at: tree::utc_timestamp_str(),
         };
         let _ = st.db.insert_training_event(&event);
-        app.set_endgame_coach_guidance(slint::SharedString::from(format!(
-            "Drill mastered! Key principle reinforced: {}",
-            drill.key_principle
-        )));
+        app.set_endgame_coach_guidance(slint::SharedString::from(if attempt.unassisted() {
+            format!("Mastered with no help! Key principle: {}", drill.key_principle)
+        } else {
+            format!(
+                "Passed with help. Reset and do it again without hints or takebacks to master it. Key principle: {}",
+                drill.key_principle
+            )
+        }));
     } else {
         app.set_endgame_coach_guidance(slint::SharedString::from(format!(
-            "Try again! Remember: {}",
+            "Take your move back or press Reset to try again. Remember: {}",
             drill.key_principle
         )));
     }
@@ -288,6 +346,12 @@ fn apply_endgame_engine_reply(
             ))));
             if let Some(spec) = anim_spec {
                 start_endgame_anim(&app, spec);
+            }
+
+            if let Some(cp) = opp_cp {
+                // `opp_cp` is the engine's own score (it searched with itself to move).
+                let engine_white = drill.side != "White";
+                show_cp_eval(&app, if engine_white { cp } else { -cp });
             }
 
             let losing_hold_draw = drill.goal == EndgameGoal::HoldDraw
@@ -482,7 +546,21 @@ fn handle_endgame_move(
     let anim_spec = extract_move_anim(&st.endgame_chess, &played_uci);
     let (from_idx, to_idx) = move_feedback(&st.endgame_chess, &played_uci);
     let fen_before = Fen::from_position(st.endgame_chess.clone(), EnPassantMode::Legal).to_string();
-    crate::line_extras_ctrl::tablebase_judge_user_move(&st, &app, &fen_before, &played_uci);
+    let judged =
+        crate::line_extras_ctrl::tablebase_judge_user_move(&st, &app, &fen_before, &played_uci);
+    let snapshot = (st.endgame_chess.clone(), st.endgame_plies);
+    st.endgame_run.history.push(snapshot);
+    let quality = judged
+        .as_ref()
+        .and_then(|p| forge_core::tablebase::move_quality(p, &played_uci));
+    if st.endgame_run.scores.is_empty() && drill.goal == EndgameGoal::Win {
+        st.endgame_run.optimal_moves = judged
+            .as_ref()
+            .and_then(forge_core::tablebase::mate_in_moves);
+    }
+    st.endgame_run.scores.push(quality);
+    show_run(&st, &app);
+    app.global::<EndgameBridge>().set_can_takeback(true);
 
     st.endgame_chess.play_unchecked(&m);
     st.endgame_plies = st.endgame_plies.saturating_add(1);
@@ -522,6 +600,171 @@ fn handle_endgame_move(
     trigger_endgame_engine_reply(state, app_weak, refresh_data);
 }
 
+/// White's share of the eval bar for a centipawn score from White's side.
+pub(crate) fn eval_ratio(white_cp: i32) -> f32 {
+    1.0 / (1.0 + (-(white_cp as f32) / 250.0).exp())
+}
+
+/// "+1.3" / "-0.4" / "M" for mate-range scores.
+pub(crate) fn cp_label(white_cp: i32) -> String {
+    if white_cp.abs() >= 9_000 {
+        if white_cp > 0 { "M" } else { "-M" }.to_string()
+    } else {
+        format!("{:+.1}", white_cp as f32 / 100.0)
+    }
+}
+
+fn show_cp_eval(app: &AppWindow, white_cp: i32) {
+    let b = app.global::<EndgameBridge>();
+    b.set_eval_ratio(eval_ratio(white_cp));
+    b.set_eval_label(cp_label(white_cp).into());
+}
+
+/// Exact tablebase result on the eval bar: "M5" for a forced mate, "0.0" for a draw.
+pub(crate) fn show_tb_eval(
+    app: &AppWindow,
+    white_to_move: bool,
+    pos: &forge_core::tablebase::TbPosition,
+) {
+    use forge_core::tablebase::Wdl;
+    let Some(wdl) = pos.wdl else {
+        return;
+    };
+    // Result for the side to move, then from White's side.
+    let stm = match wdl {
+        Wdl::Win => 1,
+        Wdl::Loss => -1,
+        _ => 0,
+    };
+    let white = if white_to_move { stm } else { -stm };
+    let moves = pos
+        .dtm
+        .filter(|d| *d != 0)
+        .map(|d| d.unsigned_abs().div_ceil(2));
+    let label = match (white, moves) {
+        (0, _) => "0.0".to_string(),
+        (w, Some(n)) => format!("{}M{n}", if w < 0 { "-" } else { "" }),
+        (w, None) => if w > 0 { "Win" } else { "-Win" }.to_string(),
+    };
+    let b = app.global::<EndgameBridge>();
+    b.set_eval_ratio(match white {
+        1 => 1.0,
+        -1 => 0.0,
+        _ => 0.5,
+    });
+    b.set_eval_label(label.into());
+}
+
+/// "Accuracy 92% · 6 moves (fastest mate: 5)" / help used this run.
+pub(crate) fn run_texts(run: &crate::state::EndgameRun) -> (String, String) {
+    let moves = run.scores.len();
+    let accuracy = if moves == 0 {
+        String::new()
+    } else {
+        let mut t = match run.accuracy() {
+            Some(a) => format!("Accuracy {}% · ", a.round() as u32),
+            None => String::new(),
+        };
+        t.push_str(&format!(
+            "{moves} move{}",
+            if moves == 1 { "" } else { "s" }
+        ));
+        if let Some(best) = run.optimal_moves {
+            t.push_str(&format!(" (fastest mate: {best})"));
+        }
+        t
+    };
+    let help = if run.assisted() {
+        format!(
+            "{} hint{}, {} takeback{}: this run counts as passed with help, not mastered.",
+            run.hints,
+            if run.hints == 1 { "" } else { "s" },
+            run.takebacks,
+            if run.takebacks == 1 { "" } else { "s" }
+        )
+    } else {
+        String::new()
+    };
+    (accuracy, help)
+}
+
+fn show_run(st: &AppState, app: &AppWindow) {
+    let (accuracy, help) = run_texts(&st.endgame_run);
+    let b = app.global::<EndgameBridge>();
+    b.set_accuracy(accuracy.into());
+    b.set_help_used(help.into());
+    b.set_can_takeback(!st.endgame_run.history.is_empty());
+}
+
+fn show_mastery(app: &AppWindow, progress: Option<&EndgameProgress>) {
+    let (kind, text) = match progress {
+        Some(p) if p.mastered => (
+            "mastered",
+            match p.best_accuracy {
+                Some(a) => format!("Mastered · best accuracy {}%", a.round() as u32),
+                None => "Mastered".to_string(),
+            },
+        ),
+        Some(p) if p.passed_with_help => (
+            "helped",
+            "Passed with help. Pass it without hints or takebacks to master it.".to_string(),
+        ),
+        _ => (
+            "",
+            "Not mastered yet. Pass it without hints or takebacks to master it.".to_string(),
+        ),
+    };
+    let b = app.global::<EndgameBridge>();
+    b.set_mastery(kind.into());
+    b.set_mastery_text(text.into());
+}
+
+/// Undo the user's last move (and the reply to it). Counts as help.
+fn take_back(state: &Arc<Mutex<AppState>>, app_weak: &slint::Weak<AppWindow>) {
+    let Some(app) = app_weak.upgrade() else {
+        return;
+    };
+    if app.get_endgame_thinking() {
+        return;
+    }
+    let chess = {
+        let mut st = lock_state(state);
+        let Some(drill) = st.endgame_drill_id.as_deref().and_then(find_drill) else {
+            return;
+        };
+        let Some((chess, plies)) = st.endgame_run.history.pop() else {
+            return;
+        };
+        st.endgame_run.scores.pop();
+        st.endgame_run.takebacks += 1;
+        st.endgame_generation = st.endgame_generation.wrapping_add(1);
+        st.endgame_chess = chess.clone();
+        st.endgame_plies = plies;
+        st.endgame_pending_promo = None;
+        reset_endgame_hints(&mut st, &app);
+        cancel_endgame_anim(&app);
+        app.set_endgame_active(true);
+        app.set_endgame_thinking(false);
+        app.set_endgame_promotion_open(false);
+        app.set_endgame_selected_square(-1);
+        app.set_endgame_legal_targets(empty_legal_targets());
+        app.set_endgame_last_move_from(-1);
+        app.set_endgame_last_move_to(-1);
+        let fen = Fen::from_position(chess.clone(), EnPassantMode::Legal).to_string();
+        app.set_endgame_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
+            fen_to_pieces(&fen),
+        ))));
+        app.set_endgame_status(slint::SharedString::from(format!(
+            "Move taken back. Your move as {}.",
+            drill.side
+        )));
+        show_run(&st, &app);
+        chess
+    };
+    crate::line_extras_ctrl::tablebase_clear(&app, false);
+    crate::line_extras_ctrl::tablebase_show_position(state, app_weak, &chess);
+}
+
 pub fn wire(app: &AppWindow, ctx: &AppCtx) {
     let state = ctx.state.clone();
     let app_weak = app.as_weak();
@@ -529,6 +772,35 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
 
     // Populate the initial endgame drill catalog with completion badges.
     refresh_endgame_list(&state, app);
+
+    // Eval bar on/off (remembered), and takeback.
+    {
+        let st = lock_state(&state);
+        if let Ok(Some(v)) = st.db.get_setting(SETTING_SHOW_EVAL) {
+            app.global::<EndgameBridge>().set_show_eval(v != "false");
+        }
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.global::<EndgameBridge>().on_toggle_eval(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            let b = app.global::<EndgameBridge>();
+            let show = !b.get_show_eval();
+            b.set_show_eval(show);
+            let _ = lock_state(&state)
+                .db
+                .set_setting(SETTING_SHOW_EVAL, if show { "true" } else { "false" });
+        });
+    }
+    {
+        let state = state.clone();
+        let app_weak = app_weak.clone();
+        app.global::<EndgameBridge>()
+            .on_takeback(move || take_back(&state, &app_weak));
+    }
 
     // Filter drills by category
     {
@@ -608,6 +880,10 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     return;
                 }
                 let next_level = (st.endgame_hint_level + 1).min(3);
+                if next_level > st.endgame_hint_level {
+                    st.endgame_run.hints += 1;
+                    show_run(&st, &app);
+                }
 
                 if let Some(cached_uci) = st.endgame_hint_uci.clone() {
                     st.endgame_hint_level = next_level;
@@ -772,5 +1048,35 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let uci_try = format!("{from_sq}{to_sq}{promo}");
             handle_endgame_move(&state, &app_weak, &refresh_data, &uci_try);
         });
+    }
+}
+
+#[cfg(test)]
+mod run_tests {
+    use super::*;
+    use crate::state::EndgameRun;
+
+    #[test]
+    fn eval_bar_maps_scores() {
+        assert!((eval_ratio(0) - 0.5).abs() < 1e-6);
+        assert!(eval_ratio(900) > 0.95);
+        assert!(eval_ratio(-900) < 0.05);
+        assert_eq!(cp_label(130), "+1.3");
+        assert_eq!(cp_label(-40), "-0.4");
+        assert_eq!(cp_label(10_000), "M");
+    }
+
+    #[test]
+    fn run_texts_show_accuracy_and_help() {
+        let mut run = EndgameRun::default();
+        assert_eq!(run_texts(&run), (String::new(), String::new()));
+        run.scores = vec![Some(1.0), Some(0.5), None];
+        run.optimal_moves = Some(5);
+        let (acc, help) = run_texts(&run);
+        assert_eq!(acc, "Accuracy 75% · 3 moves (fastest mate: 5)");
+        assert!(help.is_empty());
+        run.hints = 1;
+        assert!(run_texts(&run).1.starts_with("1 hint, 0 takebacks"));
+        assert!(run.assisted());
     }
 }

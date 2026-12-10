@@ -1,0 +1,133 @@
+import { ActionButton } from "widgets.slint";
+
+// State of the puzzle on the board: timer, tries, the wrong-move flash and the result.
+export global PuzzleRunBridge {
+    // Timer: counts while `running`; Rust resets `elapsed` on each new puzzle.
+    in-out property <bool> running: false;
+    in-out property <int> elapsed: 0;
+    // Moves tried on this puzzle (wrong ones plus the current right one).
+    in property <int> tries: 0;
+    // A wrong move is shown for a moment before the position resets.
+    in property <bool> flashing: false;
+    in property <int> badge-square: -1;
+    in property <string> badge-kind: "";
+    // "" while solving, then "solved" | "solved-late" | "revealed".
+    in property <string> result: "";
+    in property <string> result-title: "";
+    in property <string> result-detail: "";
+    // "First try 62% · avg 0:41"
+    in property <string> stats: "";
+    in property <int> missed-count: 0;
+    in-out property <bool> missed-mode: false;
+    callback toggle-missed-mode();
+
+    pure public function clock(secs: int) -> string {
+        floor(secs / 60) + ":" + (mod(secs, 60) < 10 ? "0" : "") + mod(secs, 60)
+    }
+}
+
+// Timer + tries strip shown above the controls.
+export component PuzzleClock inherits Rectangle {
+    height: 34px;
+    border-radius: 8px;
+    background: #1a1a1e;
+    border-width: 1px;
+    border-color: #27272a;
+
+    Timer {
+        interval: 1s;
+        running: PuzzleRunBridge.running;
+        triggered => { PuzzleRunBridge.elapsed += 1; }
+    }
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 16px;
+        Text {
+            text: "Time " + PuzzleRunBridge.clock(PuzzleRunBridge.elapsed);
+            color: PuzzleRunBridge.running ? #ffffff : #a1a1aa;
+            font-size: 14px;
+            font-weight: 700;
+            vertical-alignment: center;
+        }
+        Text {
+            text: PuzzleRunBridge.tries <= 1 ? "Try 1" : "Try " + PuzzleRunBridge.tries;
+            color: PuzzleRunBridge.tries > 1 ? #fbbf24 : #a1a1aa;
+            font-size: 13px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if (PuzzleRunBridge.stats != "") : Text {
+            text: PuzzleRunBridge.stats;
+            color: #71717a;
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// Big, unmissable result card: solved / solved after misses / solution shown.
+export component PuzzleResultCard inherits Rectangle {
+    private property <color> accent: PuzzleRunBridge.result == "solved" ? #22c55e
+        : PuzzleRunBridge.result == "solved-late" ? #f59e0b : #f43f5e;
+    border-radius: 10px;
+    border-width: 2px;
+    border-color: root.accent;
+    background: PuzzleRunBridge.result == "solved" ? #14532d66
+        : PuzzleRunBridge.result == "solved-late" ? #78350f55 : #4c051955;
+    min-height: lay.preferred-height;
+
+    lay := HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 18px;
+            background: root.accent;
+            Image {
+                x: 8px;
+                y: 8px;
+                width: 20px;
+                height: 20px;
+                source: PuzzleRunBridge.result == "revealed" ? @image-url("icons/key_move.svg") : @image-url("icons/check.svg");
+                colorize: #ffffff;
+            }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            alignment: center;
+            Text {
+                text: PuzzleRunBridge.result-title;
+                color: #ffffff;
+                font-size: 17px;
+                font-weight: 800;
+            }
+            Text {
+                text: PuzzleRunBridge.result-detail;
+                color: #e4e4e7;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+        }
+    }
+}
+
+// "Missed puzzles (12)" toggle: serve only puzzles you have not solved first try.
+export component MissedPuzzlesToggle inherits HorizontalLayout {
+    spacing: 8px;
+    ActionButton {
+        has-icon: false;
+        label: PuzzleRunBridge.missed-mode
+            ? "Back to all puzzles"
+            : "Retry missed puzzles (" + PuzzleRunBridge.missed-count + ")";
+        variant: PuzzleRunBridge.missed-mode ? "primary" : "secondary";
+        enabled: PuzzleRunBridge.missed-mode || PuzzleRunBridge.missed-count > 0;
+        horizontal-stretch: 1;
+        clicked => { PuzzleRunBridge.toggle-missed-mode(); }
+    }
+}

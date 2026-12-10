@@ -1,5 +1,6 @@
 import { Theme } from "theme.slint";
 import { PieceAssets } from "piece_assets.slint";
+import { MoveRatingIcon } from "widgets.slint";
 
 // Piece codes in the `pieces` model are FEN letters: uppercase = White,
 // lowercase = Black ("P" white pawn, "q" black queen). Index 0 is a8
@@ -22,6 +23,10 @@ export component ChessBoard inherits Rectangle {
     in property <string> best-arrow-commands: "";
     in property <string> played-arrow-commands: "";
     in property <int> hint-square: -1;
+    // A badge on the corner of one square: a move rating ("Best", "Blunder", ...),
+    // "Wrong" (red cross) or "Correct" (green check).
+    in property <int> badge-square: -1;
+    in property <string> badge-kind: "";
     in property <string> hint-arrow-commands: "";
     in property <string> anim-piece: "";
     in property <int> anim-from: -1;
@@ -371,6 +376,32 @@ export component ChessBoard inherits Rectangle {
             viewbox-height: 800;
             fill: #f59e0bdd;
             commands: root.hint-arrow-commands;
+        }
+
+        if (root.badge-square >= 0 && root.badge-square < 64 && root.badge-kind != "" && !root.animating) : badge := Rectangle {
+            property <int> vis: root.flipped ? 63 - root.badge-square : root.badge-square;
+            property <length> size: max(14px, root.cell-size * 0.4);
+            property <bool> plain: root.badge-kind == "Wrong" || root.badge-kind == "Correct";
+            x: min(parent.width - self.size - 2px, (mod(self.vis, 8) + 1) * root.cell-size - self.size * 0.72);
+            y: max(2px, floor(self.vis / 8) * root.cell-size - self.size * 0.28);
+            width: self.size;
+            height: self.size;
+            border-radius: self.size / 2;
+            background: root.badge-kind == "Wrong" ? #e11d48 : root.badge-kind == "Correct" ? #16a34a : #00000000;
+            drop-shadow-blur: 4px;
+            drop-shadow-color: #0000008c;
+            if (badge.plain) : Image {
+                x: parent.width * 0.2;
+                y: parent.height * 0.2;
+                width: parent.width * 0.6;
+                height: parent.height * 0.6;
+                source: root.badge-kind == "Wrong" ? @image-url("icons/close.svg") : @image-url("icons/check.svg");
+                colorize: #ffffff;
+            }
+            if (!badge.plain) : MoveRatingIcon {
+                rating: root.badge-kind;
+                icon-size: badge.size;
+            }
         }
 
         // One pointer surface for click-to-move and drag-to-move.

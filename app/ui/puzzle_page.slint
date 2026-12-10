@@ -4,6 +4,7 @@ import { ActionButton } from "widgets.slint";
 import { PuzzleThemeRow } from "structs.slint";
 import { PuzzleLibraryPanel } from "puzzle_library.slint";
 import { OwnPuzzlePanel } from "own_puzzles.slint";
+import { PuzzleRunBridge, PuzzleClock, PuzzleResultCard, MissedPuzzlesToggle } from "puzzle_run.slint";
 
 // PuzzlePage: board + controls. Level (relative to your puzzle rating, like Lichess)
 // and Theme pick what comes next; Fetch pulls 50 matching puzzles from Lichess.
@@ -58,6 +59,9 @@ export component PuzzlePage inherits HorizontalLayout {
         last-move-to: root.puzzle-last-move-to;
         legal-targets: root.puzzle-legal-targets;
         flipped: root.puzzle-board-flipped;
+        interactive: root.puzzle-active && !PuzzleRunBridge.flashing;
+        badge-square: PuzzleRunBridge.badge-square;
+        badge-kind: PuzzleRunBridge.badge-kind;
         show-promotion: root.puzzle-promotion-open;
         promotion-white: root.promotion-is-white;
         board-theme: root.board-theme;
@@ -104,7 +108,18 @@ export component PuzzlePage inherits HorizontalLayout {
                 }
             }
 
+            PuzzleClock { }
+            if (PuzzleRunBridge.result != "") : PuzzleResultCard { }
+            if (PuzzleRunBridge.result == "") : Text {
+                text: root.puzzle-status;
+                color: PuzzleRunBridge.flashing ? #fb7185 : #e4e4e7;
+                font-size: 15px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+
             OwnPuzzlePanel { }
+            MissedPuzzlesToggle { }
 
             // Level: relative to the puzzle rating
             VerticalLayout {
@@ -269,7 +284,7 @@ export component PuzzlePage inherits HorizontalLayout {
             }
             Text { text: root.puzzle-meta; color: #a78bfa; font-size: 13px; wrap: word-wrap; }
             Text { text: root.puzzle-progress; color: #a1a1aa; font-size: 12px; }
-            Text { text: root.puzzle-status; color: #e4e4e7; font-size: 13px; wrap: word-wrap; }
+            if (PuzzleRunBridge.result != "") : Text { text: root.puzzle-status; color: #a1a1aa; font-size: 12px; wrap: word-wrap; }
             if (root.puzzle-active) : ActionButton {
                 icon: @image-url("icons/key_move.svg");
                 label: "Show Solution";

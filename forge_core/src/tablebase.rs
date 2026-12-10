@@ -308,6 +308,38 @@ pub fn judge_move(before: &TbPosition, played_uci: &str) -> Option<MoveVerdict> 
     })
 }
 
+/// How good `played_uci` was, from 0.0 to 1.0, for move accuracy in the trainer.
+///
+/// Throwing the result away scores 0. Keeping it scores by how direct the move was:
+/// the best move's distance to mate (or DTZ) divided by the played move's, so a move
+/// that wins but takes twice as long scores 0.5. Holding a draw (or losing the least
+/// in a lost position) scores 1. Returns `None` when the data does not cover the move.
+pub fn move_quality(before: &TbPosition, played_uci: &str) -> Option<f32> {
+    let before_wdl = before.wdl?;
+    let played = before.find_move(played_uci)?;
+    let after_wdl = played.wdl_for_mover()?;
+    if after_wdl < before_wdl {
+        return Some(0.0);
+    }
+    if before_wdl != Wdl::Win {
+        return Some(1.0);
+    }
+    let best = before.best_move()?;
+    let distance = |m: &TbMove| {
+        m.mate_plies()
+            .or_else(|| m.dtz.filter(|d| *d != 0).map(|d| d.unsigned_abs() + 1))
+    };
+    match (distance(best), distance(played)) {
+        (Some(b), Some(p)) if p > 0 => Some((b as f32 / p as f32).clamp(0.0, 1.0)),
+        _ => Some(1.0),
+    }
+}
+
+/// Full moves to mate for the side to move in `pos`, when it is winning and the DTM is known.
+pub fn mate_in_moves(pos: &TbPosition) -> Option<u32> {
+    pos.dtm.filter(|d| *d > 0).map(|d| (d as u32).div_ceil(2))
+}
+
 /// A rough engine-style score (centipawns for the side to move) so callers that gate on
 /// Stockfish evaluations, like the hold-the-draw check, can use tablebase truth instead.
 pub fn wdl_to_cp(wdl: Wdl) -> i32 {
@@ -346,6 +378,35 @@ mod tests {
 
     // Real response for 8/8/4k3/8/4K3/4P3/8/8 w (draw), trimmed.
     const KPK_DRAW: &str = r#"{"checkmate":false,"stalemate":false,"variant_win":false,"variant_loss":false,"insufficient_material":false,"dtz":0,"precise_dtz":0,"dtm":0,"dtw":null,"dtc":null,"category":"draw","moves":[{"uci":"e4d3","san":"Kd3","zeroing":false,"conversion":false,"checkmate":false,"stalemate":false,"variant_win":false,"variant_loss":false,"insufficient_material":false,"dtz":0,"precise_dtz":0,"dtm":0,"dtw":null,"dtc":null,"category":"draw"}]}"#;
+
+    #[test]
+    fn move_quality_scores_by_directness() {
+        let mv = |uci: &str, wdl: Wdl, dtm: i32| TbMove {
+            uci: uci.into(),
+            san: uci.into(),
+            wdl_after: Some(wdl.flip()),
+            dtz: Some(dtm),
+            dtm: Some(dtm),
+        };
+        let pos = TbPosition {
+            wdl: Some(Wdl::Win),
+            dtz: Some(9),
+            dtm: Some(9),
+            checkmate: false,
+            stalemate: false,
+            insufficient_material: false,
+            moves: vec![
+                mv("h1h5", Wdl::Win, -8),
+                mv("h1h4", Wdl::Win, -17),
+                mv("h1e4", Wdl::Draw, 0),
+            ],
+        };
+        assert_eq!(move_quality(&pos, "h1h5"), Some(1.0));
+        assert_eq!(move_quality(&pos, "h1h4"), Some(0.5));
+        assert_eq!(move_quality(&pos, "h1e4"), Some(0.0));
+        assert_eq!(move_quality(&pos, "a1a2"), None);
+        assert_eq!(mate_in_moves(&pos), Some(5));
+    }
 
     #[test]
     fn parses_a_winning_position() {

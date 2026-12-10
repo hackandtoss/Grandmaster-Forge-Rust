@@ -141,6 +141,8 @@ fn current_filter(app: &AppWindow) -> PuzzleFilter {
         source: crate::own_puzzles_ctrl::source_filter(
             &app.global::<OwnPuzzlesBridge>().get_source(),
         ),
+        missed_only: app.global::<PuzzleRunBridge>().get_missed_mode(),
+        retry_now: None,
     }
 }
 
@@ -173,6 +175,7 @@ pub(crate) fn refresh_puzzle_panel(app: &AppWindow, db_path: &str) {
     if let Ok(stats) = svc.puzzle_stats() {
         app.set_puzzle_fsrs_status(fsrs_status_text(&stats).into());
     }
+    crate::puzzle_run::refresh_stats(app, &svc.db);
 }
 
 /// First outcome of the current puzzle, if it has not been recorded yet.
@@ -281,11 +284,30 @@ pub(crate) fn handle_puzzle_move(
         illegal_feedback();
         attempt = pending_attempt(st, false);
         st.puzzle_failed = true;
-        app.set_puzzle_status(slint::SharedString::from(
-            "Not the best move — try again, or press Show Solution.",
-        ));
+        let san = San::from_move(&st.puzzle_chess, &m).to_string();
+        let (from_idx, to_idx) = move_feedback(&st.puzzle_chess, &played);
+        let board_fen =
+            |c: &Chess| Fen::from_position(c.clone(), shakmaty::EnPassantMode::Legal).to_string();
+        let mut after = st.puzzle_chess.clone();
+        after.play_unchecked(&m);
+        crate::puzzle_run::on_wrong(
+            app,
+            from_idx,
+            to_idx,
+            fen_to_pieces(&board_fen(&after)),
+            fen_to_pieces(&board_fen(&st.puzzle_chess)),
+            (
+                app.get_puzzle_last_move_from(),
+                app.get_puzzle_last_move_to(),
+            ),
+        );
+        app.set_puzzle_status(slint::SharedString::from(format!(
+            "{san} is not it. The position resets: try again (try {}), or press Show Solution.",
+            crate::puzzle_run::wrong_moves() + 1
+        )));
     } else {
         let (mut from_idx, mut to_idx) = move_feedback(&st.puzzle_chess, &played);
+        let solver_to = to_idx;
         st.puzzle_chess.play_unchecked(&m);
         st.puzzle_index += 1;
         if let Some(reply) = st.puzzle_solution.get(st.puzzle_index).cloned() {
@@ -306,6 +328,10 @@ pub(crate) fn handle_puzzle_move(
         }
         app.set_puzzle_last_move_from(from_idx);
         app.set_puzzle_last_move_to(to_idx);
+        // The check sits on your move's square unless the reply landed there.
+        if to_idx != solver_to || st.puzzle_index >= st.puzzle_solution.len() {
+            crate::puzzle_run::on_correct(app, solver_to);
+        }
         let fen = shakmaty::fen::Fen::from_position(
             st.puzzle_chess.clone(),
             shakmaty::EnPassantMode::Legal,
@@ -317,16 +343,16 @@ pub(crate) fn handle_puzzle_move(
         if st.puzzle_index >= st.puzzle_solution.len() {
             app.set_puzzle_active(false);
             app.set_puzzle_progress(slint::SharedString::from(""));
-            app.set_puzzle_status(slint::SharedString::from(if st.puzzle_failed {
-                "Solved (after a miss) — load the next one!"
-            } else {
-                "Solved! Load the next one."
-            }));
+            app.set_puzzle_status(slint::SharedString::from(
+                "Press New Puzzle for the next one.",
+            ));
             if !st.puzzle_failed {
                 attempt = pending_attempt(st, true);
             }
         } else {
-            app.set_puzzle_status(slint::SharedString::from("Correct — keep going."));
+            app.set_puzzle_status(slint::SharedString::from(
+                "Correct! Your opponent replied: find the next move.",
+            ));
             app.set_puzzle_progress(slint::SharedString::from(puzzle_progress_text(
                 st.puzzle_index,
                 st.puzzle_solution.len(),
@@ -353,6 +379,20 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
         }
     }
     refresh_puzzle_panel(app, &db_path);
+
+    // "Retry missed puzzles": serve only puzzles not yet solved on the first try.
+    {
+        let app_weak = app_weak.clone();
+        app.global::<PuzzleRunBridge>()
+            .on_toggle_missed_mode(move || {
+                let Some(app) = app_weak.upgrade() else {
+                    return;
+                };
+                let b = app.global::<PuzzleRunBridge>();
+                b.set_missed_mode(!b.get_missed_mode());
+                app.invoke_load_puzzle();
+            });
+    }
 
     // Level / theme pickers: remember the choice, refresh labels, serve a matching puzzle.
     for (setting, is_level) in [(SETTING_PUZZLE_LEVEL, true), (SETTING_PUZZLE_THEME, false)] {
@@ -390,13 +430,17 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let Some(app) = app_weak.upgrade() else {
                 return;
             };
+            crate::puzzle_run::on_abandoned(&app, &db_path);
             let seen = {
                 let mut st = lock_state(&state);
                 st.puzzle_pending_promo = None;
                 st.puzzle_seen_ids.clone()
             };
             app.set_puzzle_promotion_open(false);
-            let filter = current_filter(&app);
+            let mut filter = current_filter(&app);
+            if !filter.missed_only {
+                filter.retry_now = crate::puzzle_run::take_due_retry();
+            }
             // Scheduling reads its own short-lived connection; no AppState lock held.
             let picked = open_service(&db_path).and_then(|svc| {
                 let sched = svc.next_filtered_puzzle(&filter, &seen)?;
@@ -414,7 +458,13 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                     app.set_puzzle_pick_reason(slint::SharedString::from(""));
                     app.set_puzzle_pick_kind(slint::SharedString::from(""));
                     app.set_puzzle_status(slint::SharedString::from(
-                        if e.contains("from your games") {
+                        if e.contains("missed puzzles") {
+                            if e.contains("this session") {
+                                "You have been through every missed puzzle this session. Press Back to all puzzles, or come back later.".to_string()
+                            } else {
+                                "No missed puzzles left. Nice work!".to_string()
+                            }
+                        } else if e.contains("from your games") {
                             "No puzzles from your games yet — press “Make puzzles from my games”."
                                 .to_string()
                         } else if let Some(t) =
@@ -515,6 +565,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             st.puzzle_failed = false;
             st.puzzle_attempt_recorded = false;
             st.puzzle_started_at = Some(std::time::Instant::now());
+            crate::puzzle_run::on_loaded(&app, &puzzle.id);
             st.puzzle_current = Some(puzzle);
         });
     }
@@ -673,10 +724,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             }
             let uci_try = format!("{from_sq}{to_sq}");
             let attempt = handle_puzzle_move(&mut st, &app, &uci_try);
+            let finished = st.puzzle_index >= st.puzzle_solution.len();
             drop(st);
             if let Some(a) = attempt {
                 commit_attempt(&state, &db_path, &app, &a);
                 refresh_data_cp();
+            }
+            if finished {
+                crate::puzzle_run::on_finished(&app, &db_path, true);
             }
         });
     }
@@ -701,10 +756,14 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             }
             let uci_try = format!("{from_sq}{to_sq}{promo}");
             let attempt = handle_puzzle_move(&mut st, &app, &uci_try);
+            let finished = st.puzzle_index >= st.puzzle_solution.len();
             drop(st);
             if let Some(a) = attempt {
                 commit_attempt(&state, &db_path, &app, &a);
                 refresh_data_cp();
+            }
+            if finished {
+                crate::puzzle_run::on_finished(&app, &db_path, true);
             }
         });
     }
@@ -736,7 +795,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             app.set_puzzle_active(false);
             app.set_puzzle_progress(slint::SharedString::from(""));
             app.set_puzzle_status(slint::SharedString::from(
-                "Solution revealed — recorded as failed. Load a new puzzle when ready.",
+                "Recorded as not solved. Press New Puzzle when ready.",
             ));
             let attempt = pending_attempt(&mut st, false);
             st.puzzle_failed = true;
@@ -745,6 +804,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 commit_attempt(&state, &db_path, &app, &a);
                 refresh_data_cp();
             }
+            crate::puzzle_run::on_finished(&app, &db_path, false);
         });
     }
 }

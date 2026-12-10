@@ -21,12 +21,14 @@ mod play_ctrl;
 mod progress_ctrl;
 mod puzzle_ctrl;
 mod puzzle_library_ctrl;
+mod puzzle_run;
 mod puzzle_status;
 mod repertoire_ctrl;
 mod review_analysis;
 mod review_ctrl;
 mod review_retry;
 mod review_session;
+mod share;
 mod sound;
 mod state;
 mod study_import_ctrl;
@@ -187,6 +189,7 @@ fn main() {
         endgame_hint_level: 0,
         endgame_hint_uci: None,
         endgame_hint_busy: Arc::new(AtomicBool::new(false)),
+        endgame_run: Default::default(),
         endgame_engine: Arc::new(Mutex::new(None)),
         sync_lichess_busy: Arc::new(AtomicBool::new(false)),
         sync_chesscom_busy: Arc::new(AtomicBool::new(false)),
@@ -351,6 +354,7 @@ fn main() {
     review_retry::wire(&app, &ctx);
     sync_ctrl::wire(&app, &ctx);
     puzzle_ctrl::wire(&app, &ctx);
+    share::wire(&app, &ctx);
     puzzle_library_ctrl::wire(&app, &ctx);
     own_puzzles_ctrl::wire(&app, &ctx);
     endgame_ctrl::wire(&app, &ctx);

@@ -31,6 +31,10 @@ dotenvy = "0.15"
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 rs-fsrs = "1.2"
 chrono = "0.4"
+# Share from Game Review: clipboard, and GIFs drawn with the same SVG renderer Slint uses.
+arboard = { version = "3", default-features = false }
+resvg = "0.47"
+gif = "0.14"
 
 [build-dependencies]
 slint-build = "=1.16.1"

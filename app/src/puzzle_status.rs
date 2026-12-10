@@ -34,14 +34,34 @@ pub(crate) fn take_attempt(
     })
 }
 
-/// "Due review (due 2026-12-03)" / "Weakness: Back rank mate, Mate in 1" / "New puzzle".
+/// "12/03/26" for "2026-12-03" (anything after the date is dropped); other text as is.
+pub(crate) fn short_date(d: &str) -> String {
+    let b = d.as_bytes();
+    let digits = |r: std::ops::Range<usize>| {
+        b.get(r.clone())
+            .is_some_and(|x| x.iter().all(u8::is_ascii_digit))
+    };
+    if b.len() >= 10
+        && digits(0..4)
+        && b[4] == b'-'
+        && digits(5..7)
+        && b[7] == b'-'
+        && digits(8..10)
+    {
+        format!("{}/{}/{}", &d[5..7], &d[8..10], &d[2..4])
+    } else {
+        d.to_string()
+    }
+}
+
+/// "Due review (due 12/03/26)" / "Weakness: Back rank mate, Mate in 1" / "New puzzle".
 /// A "due" pick whose date is still ahead is a repeat (nothing new left to serve);
 /// a new pick far from the level's target says so, since a fetch would fix it.
 pub(crate) fn pick_reason_text(s: &ScheduledPuzzle, today: &str) -> String {
     match s.reason.as_str() {
         "due" => match &s.due_date {
             Some(d) if d.as_str() > today => "Repeat — nothing new left here".to_string(),
-            Some(d) => format!("Due review (due {d})"),
+            Some(d) => format!("Due review (due {})", short_date(d)),
             None => "Due review".to_string(),
         },
         "weakness" => format!("Weakness: {}", themes_display(&s.puzzle.theme)),
@@ -126,14 +146,14 @@ pub(crate) fn fetch_label(theme: &str, level: &str) -> String {
     format!("Fetch 50 {what} puzzles ({})", level_label(level))
 }
 
-/// "Due 3 · New 120 · Learning 4 · Mature 2 · next due 2026-12-09".
+/// "Due 3 · New 120 · Learning 4 · Mature 2 · next due 12/09/26".
 pub(crate) fn fsrs_status_text(st: &PuzzleSchedulingStats) -> String {
     let mut out = format!(
         "Due {} · New {} · Learning {} · Mature {}",
         st.due_today, st.new_available, st.learning, st.mature
     );
     if let Some(d) = &st.next_due_date {
-        out.push_str(&format!(" · next due {d}"));
+        out.push_str(&format!(" · next due {}", short_date(d)));
     }
     out
 }
@@ -143,7 +163,9 @@ pub(crate) fn attempt_summary(r: &forge_core::service::PuzzleAttemptResult) -> S
     let sign = if r.rating_delta > 0 { "+" } else { "" };
     format!(
         "Puzzle rating {} ({sign}{}) · next review {}",
-        r.new_puzzle_rating, r.rating_delta, r.next_due_date
+        r.new_puzzle_rating,
+        r.rating_delta,
+        short_date(&r.next_due_date)
     )
 }
 
@@ -180,7 +202,7 @@ mod tests {
         let today = "2026-12-05";
         assert_eq!(
             pick_reason_text(&sched("due", Some("2026-12-03"), "x"), today),
-            "Due review (due 2026-12-03)"
+            "Due review (due 12/03/26)"
         );
         assert_eq!(
             pick_reason_text(&sched("due", Some("2026-12-20"), "x"), today),
@@ -253,13 +275,20 @@ mod tests {
         };
         assert_eq!(
             fsrs_status_text(&st),
-            "Due 3 · New 120 · Learning 4 · Mature 2 · next due 2026-12-09"
+            "Due 3 · New 120 · Learning 4 · Mature 2 · next due 12/09/26"
         );
         st.next_due_date = None;
         assert_eq!(
             fsrs_status_text(&st),
             "Due 3 · New 120 · Learning 4 · Mature 2"
         );
+    }
+
+    #[test]
+    fn short_date_is_month_day_year() {
+        assert_eq!(short_date("2026-12-03"), "12/03/26");
+        assert_eq!(short_date("2026-01-09T10:00:00Z"), "01/09/26");
+        assert_eq!(short_date("today"), "today");
     }
 
     #[test]

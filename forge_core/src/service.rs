@@ -2391,6 +2391,57 @@ mod tests {
     }
 
     #[test]
+    fn missed_puzzles_can_be_retried() {
+        use crate::puzzle_sched::PuzzleFilter;
+        let mut svc = test_service();
+        for id in ["p1", "p2"] {
+            svc.db
+                .insert_puzzle(&db_manager::PuzzleRecord {
+                    id: id.into(),
+                    fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1".into(),
+                    solution_uci: "a1a8".into(),
+                    theme: "mateIn1".into(),
+                    difficulty: 1500,
+                })
+                .unwrap();
+        }
+        let missed = PuzzleFilter {
+            missed_only: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            svc.next_filtered_puzzle(&missed, &[]).unwrap_err(),
+            "no missed puzzles"
+        );
+        svc.db
+            .record_puzzle_solve(&db_manager::PuzzleSolve {
+                puzzle_id: "p2".into(),
+                solved: true,
+                tries: 2,
+                seconds: 40,
+                created_at: "2026-12-09T10:00:00Z".into(),
+            })
+            .unwrap();
+        let pick = svc.next_filtered_puzzle(&missed, &[]).unwrap();
+        assert_eq!(
+            (pick.puzzle.id.as_str(), pick.reason.as_str()),
+            ("p2", "missed")
+        );
+        assert!(svc
+            .next_filtered_puzzle(&missed, &["p2".to_string()])
+            .is_err());
+        let retry = PuzzleFilter {
+            retry_now: Some("p1".into()),
+            ..Default::default()
+        };
+        let pick = svc.next_filtered_puzzle(&retry, &[]).unwrap();
+        assert_eq!(
+            (pick.puzzle.id.as_str(), pick.reason.as_str()),
+            ("p1", "retry")
+        );
+    }
+
+    #[test]
     fn create_rename_delete_course_chapter_and_export_pgn() {
         let mut svc = test_service();
 

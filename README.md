@@ -101,6 +101,8 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - The review card's Checklist walks your Misses, Mistakes and Blunders and asks for a better move before showing it; the result (found first time, without a hint) is stored with the game
 - A "What I learned" note per game; the Dashboard's "From your reviews" card lists recent notes and the mistake themes that repeat across reviewed games
 - Finishing a review puts that game's own puzzles first in the Puzzle Trainer (tagged "From your game review"), making them from the game first if it was never scanned
+- The coach card, hints and live lines sit right of the board; each move's rating badge sits on the piece that moved
+- **Share**: copy the game's PGN, copy the FEN of the position on the board, or save the whole game as an animated GIF in your Downloads folder
 
 ### Mistake Trees
 - Recurring blunders are grouped by the position they occur in, not treated as one-off errors
@@ -150,6 +152,9 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Board auto-flips so the solver's side is at the bottom (Black-to-move puzzles render Black-down); Play vs Bot flips when you play Black — both screens have a manual "Flip Board" toggle
 - Pass/fail is recorded once per puzzle to `training_events` (kind `puzzle`); the stored value is the updated puzzle rating, which feeds the dashboard's Training Rating stat
 - Dashboard "Start Activity" routes the PuzzleRush recommendation to the Puzzle Trainer
+- A timer and a try counter run on every puzzle; a wrong move stays on the board for a moment with a red cross before the position resets, and a solved puzzle shows a result card (time and tries) with a check on your last move
+- Every finished puzzle is stored with its time and tries (`puzzle_solves`). A puzzle not solved on the first try goes on the missed list (`puzzle_misses`): it comes back after three other puzzles in the same session, and **Retry missed puzzles** serves only those until you solve each one on the first try
+- Dates in the trainer read MM/DD/YY
 
 ### Dashboard: Continue card & Training Log
 - **Continue** picks up the line you worked on last and offers the right next step (Learn, Practice, Review or Drill) in one click
@@ -189,6 +194,13 @@ results by line from your games and master model games for any position.
 
 Attach your own note to any repertoire move; play a bot game from any repertoire position; the Endgame
 Trainer checks positions with 7 or fewer pieces against the Lichess tablebase.
+
+The Endgame Trainer puts your coach on the other side of the board (player cards above and below),
+with the coach card and hints to the right and an optional eval bar (the tablebase's exact "M5" when
+it knows). Takeback undoes your last move. Each of your moves is scored against the tablebase (how
+much longer than the fastest mate it makes it) for an accuracy figure, and every attempt is stored
+(`endgame_attempts`). A drill counts as mastered only when you pass it without hints or takebacks;
+passing with help is shown separately.
 
 ### Performance and optional GPU
 

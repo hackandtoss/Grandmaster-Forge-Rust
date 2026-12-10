@@ -50,6 +50,10 @@ pub struct PuzzleFilter {
     /// `None` = every puzzle, `Some("own")` = only puzzles made from the user's games,
     /// `Some("lichess")` = everything else (Lichess and bundled starters).
     pub source: Option<String>,
+    /// Serve only puzzles on the missed list (not yet solved on the first try).
+    pub missed_only: bool,
+    /// Serve this puzzle next if it exists (a second chance at one missed earlier).
+    pub retry_now: Option<String>,
 }
 
 impl Default for PuzzleFilter {
@@ -59,6 +63,8 @@ impl Default for PuzzleFilter {
             theme: None,
             max_difficulty: None,
             source: None,
+            missed_only: false,
+            retry_now: None,
         }
     }
 }
@@ -319,6 +325,37 @@ impl ForgeService {
                     "no Lichess puzzles available".to_string()
                 });
             }
+        }
+        let scheduled = |c: &Candidate, reason: &str| ScheduledPuzzle {
+            puzzle: puzzle_view(c.record.clone()),
+            reason: reason.to_string(),
+            due_date: c.card.as_ref().map(|k| k.due_date.clone()),
+            stability: c.card.as_ref().map(|k| k.stability),
+            reps: c.card.as_ref().map_or(0, |k| k.reps),
+            target_rating: target,
+        };
+        // A puzzle missed earlier in this session comes back for a second try.
+        if let Some(c) = filter
+            .retry_now
+            .as_deref()
+            .and_then(|id| cands.iter().find(|c| c.record.id == id))
+        {
+            return Ok(scheduled(c, "retry"));
+        }
+        if filter.missed_only {
+            let missed = self.db.missed_puzzle_ids()?;
+            return missed
+                .iter()
+                .filter(|id| !exclude_ids.contains(id))
+                .find_map(|id| cands.iter().find(|c| &c.record.id == id))
+                .map(|c| scheduled(c, "missed"))
+                .ok_or_else(|| {
+                    if missed.is_empty() {
+                        "no missed puzzles".to_string()
+                    } else {
+                        "no more missed puzzles this session".to_string()
+                    }
+                });
         }
         let theme = filter.theme.as_deref().filter(|t| !t.trim().is_empty());
         // Puzzles queued by a finished game review come first (unless a theme is
@@ -633,6 +670,7 @@ mod tests {
                 theme: theme.map(str::to_string),
                 max_difficulty: None,
                 source: None,
+                ..PuzzleFilter::default()
             };
             svc.next_filtered_puzzle(&f, &[]).expect("pick")
         };

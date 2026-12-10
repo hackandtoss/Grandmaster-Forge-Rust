@@ -1,0 +1,52 @@
+import { ActionButton } from "widgets.slint";
+
+// Share from Game Review: PGN, FEN of the shown position, or the whole game as a GIF.
+export global ShareBridge {
+    in property <string> status: "";
+    in property <bool> busy: false;
+    callback copy-pgn();
+    callback copy-fen();
+    callback save-gif();
+}
+
+export component ShareRow inherits VerticalLayout {
+    private property <bool> open: false;
+    spacing: 6px;
+    ActionButton {
+        has-icon: false;
+        label: root.open ? "Close share" : "Share";
+        variant: root.open ? "primary" : "secondary";
+        tooltip: "Copy the PGN or FEN, or save the game as a GIF";
+        clicked => { root.open = !root.open; }
+    }
+    if (root.open) : HorizontalLayout {
+        spacing: 6px;
+        ActionButton {
+            has-icon: false;
+            label: "Copy PGN";
+            horizontal-stretch: 1;
+            clicked => { ShareBridge.copy-pgn(); }
+        }
+        ActionButton {
+            has-icon: false;
+            label: "Copy FEN";
+            horizontal-stretch: 1;
+            tooltip: "The position on the board";
+            clicked => { ShareBridge.copy-fen(); }
+        }
+        ActionButton {
+            has-icon: false;
+            label: ShareBridge.busy ? "Making GIF…" : "Save GIF";
+            enabled: !ShareBridge.busy;
+            horizontal-stretch: 1;
+            tooltip: "Saved to your Downloads folder";
+            clicked => { ShareBridge.save-gif(); }
+        }
+    }
+    if (root.open && ShareBridge.status != "") : Text {
+        text: ShareBridge.status;
+        color: #a1a1aa;
+        font-size: 11px;
+        wrap: word-wrap;
+    }
+}
