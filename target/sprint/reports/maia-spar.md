@@ -16,15 +16,15 @@ app/tests/mock_lc0.rs — integration tests for candidate output and no-stat bes
 <schema>none</schema>
 <tests>
 New tests: parses_verbose_move_stats_with_spacing_and_mate_tokens; maia_spar_selects_plausible_weakness_target_deterministically; maia_spar_ignores_below_floor_steering_candidate; mock_lc0_candidate_call_returns_verbose_policy_moves; candidate_call_falls_back_to_bestmove_without_verbose_stats.
-PASS — `cargo fmt --all -- --check` (with `$env:CARGO_TARGET_DIR="D:\Grandmaster-Forge-Rust\.worktrees\maia-spar\target-temp"; $env:CARGO_BUILD_JOBS="5"`).
-PASS — `cargo clippy -p engine_controller -p forge_core --all-targets -- -D warnings` (required target dir `D:\Grandmaster-Forge-Rust\target\pool-dsh`, jobs 5).
-PASS — `cargo clippy -p app --all-targets -- -D warnings` (target dir `D:\Grandmaster-Forge-Rust\.worktrees\maia-spar\target-temp`, jobs 5).
-PASS — `cargo test -p engine_controller` (target dir `D:\Grandmaster-Forge-Rust\.worktrees\maia-spar\target-temp`, jobs 5; 39 passed).
-PASS — `cargo test -p forge_core` (same isolated target; 300 passed).
-PASS — `cargo test -p app` (same isolated target; 143 passed, 2 ignored, integration tests 5 passed).
-PASS — `cargo check -p app` (same isolated target, jobs 5).
+All Cargo commands below used `$env:CARGO_TARGET_DIR="D:\Grandmaster-Forge-Rust\target\pool-maia"; $env:CARGO_BUILD_JOBS="4"` from the sprint worktree.
+PASS — `cargo fmt --all -- --check`.
+PASS — `cargo clippy -p engine_controller -p forge_core -p app --all-targets -- -D warnings`.
+PASS — `cargo test -p engine_controller` (39 passed).
+PASS — `cargo test -p forge_core` (300 passed).
+PASS — `cargo test -p app` (143 passed, 2 ignored; mock-lc0 integration tests 5 passed).
+PASS — `cargo check -p app`.
 PASS — `git diff --check`.
-Several initial builds against the shared target directory timed out while other sprint builds contended for its lock. The successful checks above used a worktree-local target directory for cargo execution; target directory is ignored and not part of the patch.
+The first dedicated-pool app test build timed out during compilation; rerunning the same command completed successfully. No other cargo jobs were left running when requested to use the dedicated pool.
 </tests>
 <ui_changes>None. The existing Bot Mode “Spar Weak” control selects SparWeaknesses; selecting Maia in the same custom-engine tab now retains policy-based weakness steering.</ui_changes>
 <risks>
