@@ -326,6 +326,77 @@ component FormatPillButton inherits Rectangle {
     }
 }
 
+// A labelled "- N s +" row for a number-of-seconds setting.
+component SecondsStepperRow inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <int> seconds;
+    in property <int> min-seconds: 5;
+    in property <int> max-seconds: 120;
+    callback adjust(int);
+
+    height: 64px;
+    border-radius: 10px;
+    background: #1b1e27;
+    border-width: 1px;
+    border-color: #2a2f3c;
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text { text: root.title; color: #f4f4f5; font-size: 13px; font-weight: 700; }
+            Text { text: root.description; color: #9ca3af; font-size: 11px; overflow: elide; }
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: center;
+            VerticalLayout {
+                alignment: center;
+                ActionButton {
+                    icon: @image-url("icons/minus.svg");
+                    variant: "ghost";
+                    button-height: 30px;
+                    enabled: root.seconds > root.min-seconds;
+                    clicked => { root.adjust(-5); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 72px;
+                    height: 30px;
+                    border-radius: 6px;
+                    background: #11131a;
+                    border-width: 1px;
+                    border-color: #2d3242;
+                    Text {
+                        text: root.seconds + " s";
+                        color: #f4f4f5;
+                        font-size: 12px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ActionButton {
+                    icon: @image-url("icons/plus.svg");
+                    variant: "ghost";
+                    button-height: 30px;
+                    enabled: root.seconds < root.max-seconds;
+                    clicked => { root.adjust(5); }
+                }
+            }
+        }
+    }
+}
+
 export component GameSettingsModal inherits Rectangle {
     in property <string> board-theme;
     in property <string> piece-set;
@@ -335,6 +406,8 @@ export component GameSettingsModal inherits Rectangle {
     in property <bool> show-review-arrows: false;
     in property <bool> hints-enabled: true;
     in property <bool> show-drill-arrows: false;
+    in property <int> drill-hesitation-secs: 15;
+    in property <int> puzzle-hesitation-secs: 30;
     in property <string> course-sort: "recent";
     in property <bool> sound-enabled: true;
     in property <bool> console-visible: false;
@@ -351,6 +424,8 @@ export component GameSettingsModal inherits Rectangle {
     callback toggle-show-review-arrows();
     callback toggle-hints-enabled();
     callback toggle-show-drill-arrows();
+    callback adjust-drill-hesitation(int);
+    callback adjust-puzzle-hesitation(int);
     callback reset-all-progress();                        // forget all Learn/Practice progress (confirm first)
     in property <string> last-backup-label: "";           // e.g. "Last backup: today 09:14 (7 kept)"
     callback backup-now();
@@ -573,6 +648,20 @@ export component GameSettingsModal inherits Rectangle {
                         description: "Draw a move arrow on the board as the final drill hint — Off by default (hints stay text + square highlight)";
                         checked: root.show-drill-arrows;
                         toggled => { root.toggle-show-drill-arrows(); }
+                    }
+
+                    SecondsStepperRow {
+                        title: "Drill Hesitation (seconds)";
+                        description: "Correct answers slower than this count as Hard (Repertoire Drills, 5–120, default 15)";
+                        seconds: root.drill-hesitation-secs;
+                        adjust(d) => { root.adjust-drill-hesitation(d); }
+                    }
+
+                    SecondsStepperRow {
+                        title: "Puzzle Hesitation (seconds)";
+                        description: "Correct answers slower than this count as Hard (Puzzles, 5–120, default 30)";
+                        seconds: root.puzzle-hesitation-secs;
+                        adjust(d) => { root.adjust-puzzle-hesitation(d); }
                     }
 
                     // Repertoire browser ordering for started courses

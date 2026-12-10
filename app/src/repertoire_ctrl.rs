@@ -513,10 +513,11 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
             .map(|t| t.elapsed().as_millis() as u64);
         let elapsed = elapsed_ms.map_or(0, |ms| ms / 1000);
         if !ungraded {
+            let hesitation = fsrs::drill_hesitation_secs(&state.db);
             if let Err(e) = tree::grade_edge_timed(
                 &mut state.db,
                 &edge,
-                fsrs::drill_rating(true, elapsed),
+                fsrs::drill_rating(true, elapsed, hesitation),
                 today_days,
                 "drill",
                 course_opt,

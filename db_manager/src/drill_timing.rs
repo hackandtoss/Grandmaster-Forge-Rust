@@ -48,6 +48,30 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Stored answer durations (ms, NULL = not timed) of one target's review events,
+    /// oldest first.
+    pub fn review_durations_for_target(
+        &self,
+        target_type: &str,
+        target_id: &str,
+    ) -> Result<Vec<Option<u64>>, String> {
+        let mut stmt = self
+            .conn
+            .prepare(
+                "SELECT duration_ms FROM review_events
+                 WHERE target_type = ?1 AND target_id = ?2 ORDER BY created_at, rowid",
+            )
+            .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map([target_type, target_id], |r| r.get::<_, Option<i64>>(0))
+            .map_err(|e| e.to_string())?;
+        let mut out = Vec::new();
+        for row in rows {
+            out.push(row.map_err(|e| e.to_string())?.map(|ms| ms.max(0) as u64));
+        }
+        Ok(out)
+    }
+
     /// Average seconds per timed drill answer (each capped at [`MAX_ANSWER_MS`]).
     pub fn avg_drill_timing(&self) -> Result<Option<DrillTiming>, String> {
         self.conn
