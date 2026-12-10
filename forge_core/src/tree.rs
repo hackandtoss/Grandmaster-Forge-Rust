@@ -341,6 +341,25 @@ pub fn grade_edge_with_event(
     course_id: Option<&str>,
     line_id: Option<&str>,
 ) -> Result<(), String> {
+    grade_edge_timed(
+        db, edge, rating, today_days, source, course_id, line_id, None,
+    )
+}
+
+/// [`grade_edge_with_event`] that also stores how long the answer took
+/// (`duration_ms`), so the plan can estimate drill time. A failure to store the
+/// duration never fails the grade.
+#[allow(clippy::too_many_arguments)]
+pub fn grade_edge_timed(
+    db: &mut SqliteStore,
+    edge: &db_manager::RepertoireMoveRecord,
+    rating: crate::fsrs::Rating,
+    today_days: u64,
+    source: &str,
+    course_id: Option<&str>,
+    line_id: Option<&str>,
+    duration_ms: Option<u64>,
+) -> Result<(), String> {
     let schedule = crate::fsrs::next_schedule(edge, rating, today_days);
     let (y, m, d) = days_to_ymd(today_days);
     let now_secs = std::time::SystemTime::now()
@@ -383,7 +402,13 @@ pub fn grade_edge_with_event(
         schedule.reps,
         &schedule.due_date,
         &event,
-    )
+    )?;
+    if let Some(ms) = duration_ms {
+        if let Err(e) = db.set_review_event_duration(&event.id, ms) {
+            eprintln!("review timing not stored: {e}");
+        }
+    }
+    Ok(())
 }
 
 /// Today's date as `YYYY-MM-DD` from the system clock (UTC epoch-days math).
@@ -783,6 +808,39 @@ mod tests {
             Some("Black".to_string())
         );
         assert_eq!(user_side_for_game("a", "b"), None);
+    }
+
+    #[test]
+    fn timed_grading_records_the_answer_duration() {
+        let mut db = mem_store();
+        let (id, _, _) = add_move_edge(&mut db, START, "e2e4", "White", "manual").unwrap();
+        let edge = db.get_repertoire_move(id).unwrap().unwrap();
+        grade_edge_timed(
+            &mut db,
+            &edge,
+            crate::fsrs::Rating::Good,
+            20635,
+            "drill",
+            None,
+            None,
+            Some(7_500),
+        )
+        .unwrap();
+        // Untimed grading leaves the duration empty and out of the average.
+        let edge = db.get_repertoire_move(id).unwrap().unwrap();
+        grade_edge_with_event(
+            &mut db,
+            &edge,
+            crate::fsrs::Rating::Good,
+            20640,
+            "drill",
+            None,
+            None,
+        )
+        .unwrap();
+        let t = db.avg_drill_timing().unwrap().unwrap();
+        assert_eq!(t.samples, 1);
+        assert!((t.avg_seconds - 7.5).abs() < 1e-9);
     }
 
     #[test]

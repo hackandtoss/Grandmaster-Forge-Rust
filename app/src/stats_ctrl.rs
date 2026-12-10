@@ -395,7 +395,7 @@ pub(crate) fn mistake_samples(
 }
 
 /// A username from Settings, else from the environment variable.
-fn username(db: &db_manager::SqliteStore, key: &str, env: &str) -> String {
+pub(crate) fn username(db: &db_manager::SqliteStore, key: &str, env: &str) -> String {
     db.get_setting(key)
         .ok()
         .flatten()
