@@ -485,12 +485,19 @@ fn main() {
         let app_weak = app.as_weak();
         app.on_adjust_drill_hesitation(move |delta: i32| {
             if let Some(app) = app_weak.upgrade() {
-                let next =
-                    forge_core::fsrs::step_hesitation_secs(app.get_drill_hesitation_secs(), delta);
-                app.set_drill_hesitation_secs(next);
-                let _ = lock_state(&state)
-                    .db
-                    .set_setting(forge_core::fsrs::DRILL_HESITATION_KEY, &next.to_string());
+                let saved = forge_core::fsrs::save_stepped_hesitation(
+                    app.get_drill_hesitation_secs(),
+                    delta,
+                    |v| {
+                        lock_state(&state)
+                            .db
+                            .set_setting(forge_core::fsrs::DRILL_HESITATION_KEY, v)
+                    },
+                );
+                match saved {
+                    Ok(next) => app.set_drill_hesitation_secs(next),
+                    Err(e) => eprintln!("settings: could not save the drill hesitation: {e}"),
+                }
             }
         });
     }
@@ -499,12 +506,19 @@ fn main() {
         let app_weak = app.as_weak();
         app.on_adjust_puzzle_hesitation(move |delta: i32| {
             if let Some(app) = app_weak.upgrade() {
-                let next =
-                    forge_core::fsrs::step_hesitation_secs(app.get_puzzle_hesitation_secs(), delta);
-                app.set_puzzle_hesitation_secs(next);
-                let _ = lock_state(&state)
-                    .db
-                    .set_setting(forge_core::fsrs::PUZZLE_HESITATION_KEY, &next.to_string());
+                let saved = forge_core::fsrs::save_stepped_hesitation(
+                    app.get_puzzle_hesitation_secs(),
+                    delta,
+                    |v| {
+                        lock_state(&state)
+                            .db
+                            .set_setting(forge_core::fsrs::PUZZLE_HESITATION_KEY, v)
+                    },
+                );
+                match saved {
+                    Ok(next) => app.set_puzzle_hesitation_secs(next),
+                    Err(e) => eprintln!("settings: could not save the puzzle hesitation: {e}"),
+                }
             }
         });
     }

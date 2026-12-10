@@ -97,6 +97,29 @@ pub fn phases_for_game(fens: &[&str]) -> Vec<GamePhase> {
         .collect()
 }
 
+/// Monotonic phase for every row of a mixed list of positions from many games.
+/// Each row is `(game key, ply, pre-move FEN)` in any order; the result lines up with
+/// the input, with each game's rows classified in ply order via [`phases_for_game`].
+pub fn phases_for_rows(rows: &[(&str, i64, &str)]) -> Vec<GamePhase> {
+    let mut order: Vec<usize> = (0..rows.len()).collect();
+    order.sort_by(|&a, &b| (rows[a].0, rows[a].1).cmp(&(rows[b].0, rows[b].1)));
+    let mut out = vec![GamePhase::Opening; rows.len()];
+    let mut i = 0;
+    while i < order.len() {
+        let game = rows[order[i]].0;
+        let mut j = i;
+        while j < order.len() && rows[order[j]].0 == game {
+            j += 1;
+        }
+        let fens: Vec<&str> = order[i..j].iter().map(|&k| rows[k].2).collect();
+        for (&k, phase) in order[i..j].iter().zip(phases_for_game(&fens)) {
+            out[k] = phase;
+        }
+        i = j;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -143,5 +166,18 @@ mod tests {
             vec![GamePhase::Opening, GamePhase::Endgame, GamePhase::Endgame]
         );
         assert!(phases.windows(2).all(|w| w[0] <= w[1]));
+    }
+
+    #[test]
+    fn rows_are_classified_per_game_in_ply_order() {
+        let opening = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+        let ending = "8/8/8/8/8/4k3/4P3/4K3 w - - 0 11";
+        // Game "a" given out of order; game "b" never reaches the ending.
+        let rows = [("a", 20, opening), ("b", 1, opening), ("a", 10, ending)];
+        let phases = phases_for_rows(&rows);
+        assert_eq!(
+            phases,
+            vec![GamePhase::Endgame, GamePhase::Opening, GamePhase::Endgame]
+        );
     }
 }

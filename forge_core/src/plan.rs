@@ -431,6 +431,14 @@ pub fn build_plan(inp: &PlanInputs) -> Vec<PlanStep> {
         cands.remove(drop);
     }
 
+    // If even the last activity's usual minimum overruns the budget (slow puzzles on a
+    // short plan), let it take fewer items, down to one, so the plan fits.
+    if let [only] = cands.as_mut_slice() {
+        while only.min_items > 1 && only.cost(only.min_items) > minutes {
+            only.min_items -= 1;
+        }
+    }
+
     // Greedy fill in priority order. Each takes what is left after reserving the
     // minimums of the lower-ranked ones, up to the variety cap.
     let cap = if cands.len() > 1 {
@@ -842,6 +850,19 @@ mod tests {
         assert_eq!(total(&build_plan(&full(20, 30))), 20);
         // Unknown lengths fall back to 20.
         assert_eq!(total(&build_plan(&full(33, 30))), 20);
+    }
+
+    #[test]
+    fn slow_puzzles_still_fit_the_budget() {
+        for minutes in [10, 20, 40] {
+            for due in [0, 30] {
+                let mut inp = full(minutes, due);
+                inp.avg_puzzle_secs = Some(300.0);
+                let p = build_plan(&inp);
+                assert!(total(&p) <= minutes, "{minutes}/{due}: {p:?}");
+                assert!(p.iter().any(|s| s.key == STEP_PUZZLES));
+            }
+        }
     }
 
     #[test]

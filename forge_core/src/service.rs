@@ -805,47 +805,68 @@ impl ForgeService {
         }
     }
 
-    /// Aggregate analyzed-position weaknesses (shared by `status` and puzzle scheduling).
-    pub(crate) fn weakness_report(&self) -> weakness::WeaknessReport {
-        let all_positions: Vec<weakness::PositionSummary> = self
+    /// The user's analysed positions with a per-game monotonic phase, the same phase
+    /// the accuracy stats use (a piece retreating never turns a later move "Opening").
+    pub(crate) fn weakness_positions(&self) -> Vec<weakness::PositionSummary> {
+        type Row = (
+            String,
+            u32,
+            String,
+            Option<i32>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            String,
+            String,
+        );
+        // Every position is read (not only analysed ones) so each game's phase is
+        // computed over its whole move list.
+        let rows: Vec<Row> = self
             .db
             .conn
             .prepare(
-                "SELECT p.ply, p.fen, p.centipawn_loss, p.mistake_class, g.eco, p.tactical_theme, g.white, g.black
-                 FROM positions p JOIN games g ON g.id = p.game_id
-                 WHERE p.centipawn_loss IS NOT NULL",
+                "SELECT p.game_id, p.ply, p.fen, p.centipawn_loss, p.mistake_class, g.eco, p.tactical_theme, g.white, g.black
+                 FROM positions p JOIN games g ON g.id = p.game_id",
             )
             .ok()
             .and_then(|mut stmt| {
                 let rows = stmt
                     .query_map([], |row| {
                         Ok((
-                            row.get::<_, u32>(0)?,
-                            row.get::<_, String>(1)?,
-                            row.get::<_, Option<i32>>(2)?,
-                            row.get::<_, Option<String>>(3)?,
-                            row.get::<_, Option<String>>(4)?,
-                            row.get::<_, Option<String>>(5)?,
-                            row.get::<_, String>(6)?,
-                            row.get::<_, String>(7)?,
+                            row.get(0)?,
+                            row.get(1)?,
+                            row.get(2)?,
+                            row.get(3)?,
+                            row.get(4)?,
+                            row.get(5)?,
+                            row.get(6)?,
+                            row.get(7)?,
+                            row.get(8)?,
                         ))
                     })
                     .ok()?;
-                Some(
-                    rows.filter_map(|r| r.ok())
-                        .filter(|(_, fen, _, _, _, _, white, black)| {
-                            match tree::user_side_for_game(white, black) {
-                                Some(side) => side_to_move_label(fen) == side,
-                                None => true,
-                            }
-                        })
-                        .map(|(ply, fen, loss, class, eco, motif, _, _)| {
-                            (ply, loss, class, eco, motif, phase::phase_of(&fen))
-                        })
-                        .collect(),
-                )
+                Some(rows.filter_map(|r| r.ok()).collect())
             })
             .unwrap_or_default();
+        let keyed: Vec<(&str, i64, &str)> = rows
+            .iter()
+            .map(|r| (r.0.as_str(), i64::from(r.1), r.2.as_str()))
+            .collect();
+        let phases = phase::phases_for_rows(&keyed);
+        rows.iter()
+            .zip(phases)
+            .filter(|(r, _)| r.3.is_some())
+            .filter(|(r, _)| match tree::user_side_for_game(&r.7, &r.8) {
+                Some(side) => side_to_move_label(&r.2) == side,
+                None => true,
+            })
+            .map(|(r, ph)| (r.1, r.3, r.4.clone(), r.5.clone(), r.6.clone(), ph))
+            .collect()
+    }
+
+    /// Aggregate analyzed-position weaknesses (shared by `status` and puzzle scheduling).
+    pub(crate) fn weakness_report(&self) -> weakness::WeaknessReport {
+        let all_positions = self.weakness_positions();
 
         let avg_endgame_acc: Option<f32> = self
             .db
@@ -2498,6 +2519,24 @@ mod tests {
         store.bootstrap().unwrap();
         store.run_migrations().unwrap();
         ForgeService::from_store(store, ":memory:", "mock-stockfish")
+    }
+
+    #[test]
+    fn weakness_positions_use_the_games_monotonic_phase() {
+        let svc = test_service();
+        svc.db
+            .conn
+            .execute_batch(
+                "INSERT INTO games (id, source, white, black, pgn) VALUES ('g', 't', 'a', 'b', '');
+                 INSERT INTO positions (id, game_id, ply, fen, played_move, centipawn_loss, mistake_class) VALUES
+                 ('p1', 'g', 1, '8/8/8/8/8/4k3/4P3/4K3 w - - 0 11', 'e2e3', 300, 'Blunder'),
+                 ('p3', 'g', 3, 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1', 'e2e4', 300, 'Blunder');",
+            )
+            .unwrap();
+        let rows = svc.weakness_positions();
+        assert_eq!(rows.len(), 2);
+        // The later position looks like an opening in isolation but the game is past it.
+        assert!(rows.iter().all(|r| r.5 == phase::GamePhase::Endgame));
     }
 
     #[test]
