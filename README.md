@@ -49,7 +49,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 
 ### FSRS Spaced Repetition Drills
 - FSRS memory state (stability, difficulty, last review) lives on each **move edge** of the repertoire tree (one card per position→move), not per whole line, scheduled by `rs-fsrs` (long-term scheduler, deterministic)
-- Ratings are automatic — no self-grading buttons: correct → Good, correct but hesitant (>15s) → Hard, wrong move → Again
+- Ratings are automatic — no self-grading buttons: correct → Good, correct but hesitant (over the Hard threshold, 15 s by default) → Hard, wrong move → Again
 - Again collapses stability so the edge returns soon and resets the rep count — a single wrong branch reschedules just that edge, not the entire line
 - Daily queue shows only edges due today, sorted by due date; SM-2 state from older databases is converted at startup without changing any due date
 
@@ -63,6 +63,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - **Drill** plays every lesson-done line of the course in a random shuffle, or with **Weak spots** first: the lines you missed most recently in Practice or Drill (switching the order restarts the drill). Streak tracker: current streak (correct moves in a row; resets on a miss), best this round, and all-time best per course (`drill_records`). Drills don't count toward Practice
 - A progress strip above the board shows one segment per move (correct / missed / opponent / current) and the run summary
 - **Line reviews**: each practiced line is scheduled for review on a 1 → 3 → 7 → 14 → 30 → 60 → 120 day ladder. A clean Practice run when the line is due moves it up the ladder; a run with a mistake or hint brings it back tomorrow. Lines show "Review due" or "Review in N days", courses show "· N due", and **Review Due (N)** starts with the due lines. The completion card says when the next review is
+- Smart Session (Review Due, Learn New, Mistakes) skips lines whose due moves an earlier line in the same session already covers, so lines that share an opening trunk don't drill the same moves over and over; skipped lines only fill spare slots
 - Line status: New → Lesson done → Practiced → Review due. **Reset line**, **Reset progress** (course) and Settings → **Reset all learning progress** start lessons and practice over after a confirmation. Shared FSRS review data is kept
 
 ### Drill Screen UX
