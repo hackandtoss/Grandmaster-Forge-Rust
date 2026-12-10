@@ -121,22 +121,12 @@ impl SqliteStore {
             .map_err(|e| e.to_string())?;
         // Tables made before moves were counted.
         for col in ["correct_moves", "wrong_moves"] {
-            let has: bool = self
-                .conn
-                .query_row(
-                    "SELECT COUNT(*) FROM pragma_table_info('puzzle_solves') WHERE name = ?1",
-                    [col],
-                    |r| r.get::<_, i64>(0),
-                )
-                .map_err(|e| e.to_string())?
-                > 0;
-            if !has {
-                self.conn
-                    .execute_batch(&format!(
-                        "ALTER TABLE puzzle_solves ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0"
-                    ))
-                    .map_err(|e| e.to_string())?;
-            }
+            crate::add_column_if_missing(
+                &self.conn,
+                "puzzle_solves",
+                col,
+                "INTEGER NOT NULL DEFAULT 0",
+            )?;
         }
         Ok(())
     }

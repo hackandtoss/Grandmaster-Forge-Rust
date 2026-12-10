@@ -10,21 +10,7 @@ use std::collections::HashMap;
 impl SqliteStore {
     /// Add `positions.tactical_motifs` when missing (safe to call repeatedly).
     pub fn init_position_motifs(&mut self) -> Result<(), String> {
-        let has: bool = self
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM pragma_table_info('positions') WHERE name = 'tactical_motifs'",
-                [],
-                |r| r.get::<_, i64>(0),
-            )
-            .map_err(|e| e.to_string())?
-            > 0;
-        if !has {
-            self.conn
-                .execute("ALTER TABLE positions ADD COLUMN tactical_motifs TEXT", [])
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        crate::add_column_if_missing(&self.conn, "positions", "tactical_motifs", "TEXT")
     }
 
     /// Store the motif list for one position (`None` clears it).

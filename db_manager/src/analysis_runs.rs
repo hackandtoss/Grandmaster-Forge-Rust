@@ -48,17 +48,7 @@ impl SqliteStore {
                 ON analysis_runs(game_id, started_at DESC, id DESC);",
             )
             .map_err(|e| e.to_string())?;
-        let has_column: bool = self.conn.query_row(
-            "SELECT COUNT(*) FROM pragma_table_info('positions') WHERE name = 'analysis_run_id'",
-            [],
-            |row| row.get::<_, i64>(0),
-        ).map_err(|e| e.to_string())? > 0;
-        if !has_column {
-            self.conn
-                .execute_batch("ALTER TABLE positions ADD COLUMN analysis_run_id TEXT")
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        crate::add_column_if_missing(&self.conn, "positions", "analysis_run_id", "TEXT")
     }
 
     /// Start a run before its first ply is analyzed.

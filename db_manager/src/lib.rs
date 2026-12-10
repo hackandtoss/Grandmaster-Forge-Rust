@@ -11,6 +11,7 @@ pub use player_stats::{PlatformRating, ReviewedMove, ThemeStat};
 pub use practice_stats::{EndgameAttempt, EndgameProgress, PuzzleSolve, PuzzleSolveStats};
 pub mod drill_timing;
 pub mod drills;
+mod fen_keys;
 pub mod insights;
 mod puzzle_sources;
 pub use drills::{DrillBest, DrillRun};
@@ -629,6 +630,7 @@ pub struct SqliteStore {
 }
 
 /// Selects lines that add uncovered relevant moves first, then fills any spare slots.
+/// Lines without relevant moves keep their ranked place.
 fn select_lines_with_unique_moves(
     candidates: Vec<(String, Vec<i64>)>,
     limit: usize,
@@ -651,9 +653,12 @@ fn select_lines_with_unique_moves(
         if selected.len() == limit {
             break;
         }
-        if move_ids
-            .iter()
-            .any(|move_id| !covered_moves.contains(move_id))
+        // A line with no relevant move ids (say, a whole-line review that is due while
+        // each of its moves is scheduled later) has nothing to dedupe on: keep its place.
+        if move_ids.is_empty()
+            || move_ids
+                .iter()
+                .any(|move_id| !covered_moves.contains(move_id))
         {
             covered_moves.extend(move_ids);
             selected.push(line_id);
@@ -3787,6 +3792,7 @@ impl TrainingStore for SqliteStore {
         self.ensure_progress_tables()?;
         self.init_line_extras()?;
         self.init_drill_timing()?;
+        self.migrate_fen_keys()?;
         Ok(())
     }
 
@@ -3824,8 +3830,13 @@ impl TrainingStore for SqliteStore {
     }
 
     fn insert_position(&mut self, position: &PositionRecord) -> Result<(), String> {
-        self.conn
-            .execute(
+        // A plain re-import (no analysis fields and no analysis run) keeps the stored
+        // analysis and the run it came from; any analysis write replaces all of it,
+        // including a failed ply that clears its old results under the new run.
+        const PLAIN_IMPORT: &str =
+            "(excluded.analysis_run_id IS NULL AND excluded.eval_cp IS NULL \
+             AND excluded.centipawn_loss IS NULL AND excluded.mistake_class IS NULL)";
+        let sql = format!(
                 "INSERT INTO positions
                  (id, game_id, ply, fen, played_move, centipawn_loss, mistake_class,
                   best_move, tactical_theme, tactical_note, eval_cp, analysis_run_id)
@@ -3833,13 +3844,17 @@ impl TrainingStore for SqliteStore {
                  ON CONFLICT(id) DO UPDATE SET
                     fen = excluded.fen,
                     played_move = excluded.played_move,
-                    centipawn_loss = excluded.centipawn_loss,
-                    mistake_class = excluded.mistake_class,
-                    best_move = excluded.best_move,
-                    tactical_theme = excluded.tactical_theme,
-                    tactical_note = excluded.tactical_note,
-                    eval_cp = excluded.eval_cp,
-                    analysis_run_id = COALESCE(excluded.analysis_run_id, positions.analysis_run_id)",
+                    centipawn_loss = CASE WHEN {PLAIN_IMPORT} THEN positions.centipawn_loss ELSE excluded.centipawn_loss END,
+                    mistake_class = CASE WHEN {PLAIN_IMPORT} THEN positions.mistake_class ELSE excluded.mistake_class END,
+                    best_move = CASE WHEN {PLAIN_IMPORT} THEN positions.best_move ELSE excluded.best_move END,
+                    tactical_theme = CASE WHEN {PLAIN_IMPORT} THEN positions.tactical_theme ELSE excluded.tactical_theme END,
+                    tactical_note = CASE WHEN {PLAIN_IMPORT} THEN positions.tactical_note ELSE excluded.tactical_note END,
+                    eval_cp = CASE WHEN {PLAIN_IMPORT} THEN positions.eval_cp ELSE excluded.eval_cp END,
+                    analysis_run_id = CASE WHEN {PLAIN_IMPORT} THEN positions.analysis_run_id ELSE excluded.analysis_run_id END"
+        );
+        self.conn
+            .execute(
+                &sql,
                 rusqlite::params![
                     position.id,
                     position.game_id,
@@ -3889,7 +3904,35 @@ pub fn parse_line_uci(line: &str) -> Vec<String> {
     line.split_whitespace().map(|m| m.to_string()).collect()
 }
 
-/// Normalize a FEN for transposition keys: keep board/side/castling/ep, zero the clocks.
+/// Add `column` (with its SQL type/default `decl`) to `table` unless it is already there.
+/// Two processes can open an old database at once and both see the column missing; the
+/// loser's ALTER then fails with "duplicate column name", which is treated as success.
+pub(crate) fn add_column_if_missing(
+    conn: &rusqlite::Connection,
+    table: &str,
+    column: &str,
+    decl: &str,
+) -> Result<(), String> {
+    let has: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info(?1) WHERE name = ?2",
+            [table, column],
+            |r| r.get::<_, i64>(0),
+        )
+        .map_err(|e| e.to_string())?
+        > 0;
+    if has {
+        return Ok(());
+    }
+    match conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {decl}")) {
+        Ok(()) => Ok(()),
+        Err(e) if e.to_string().contains("duplicate column name") => Ok(()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+/// Normalize a FEN for transposition keys: keep board/side/castling, keep the en passant
+/// square only when a capture is actually possible, and zero the clocks.
 pub fn normalize_fen(fen: &str) -> String {
     use shakmaty::{CastlingMode, Chess, EnPassantMode};
 
@@ -3971,6 +4014,66 @@ mod tests {
     }
 
     #[test]
+    fn plain_reimport_keeps_analysis_but_an_analysis_write_replaces_it() {
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        store.run_migrations().unwrap();
+        store
+            .insert_game(&GameRecord {
+                id: "g".to_string(),
+                source: "pgn".to_string(),
+                white: "a".to_string(),
+                black: "b".to_string(),
+                result: None,
+                eco: None,
+                pgn: "1. e4".to_string(),
+                played_at: None,
+            })
+            .unwrap();
+        let plain = PositionRecord {
+            id: "g_1".to_string(),
+            game_id: "g".to_string(),
+            ply: 1,
+            fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".to_string(),
+            played_move: "e4".to_string(),
+            centipawn_loss: None,
+            mistake_class: None,
+            best_move: None,
+            tactical_theme: None,
+            tactical_note: None,
+            eval_cp: None,
+            analysis_run_id: None,
+        };
+        let analysed = PositionRecord {
+            centipawn_loss: Some(12),
+            mistake_class: Some("Good".to_string()),
+            best_move: Some("d2d4".to_string()),
+            eval_cp: Some(30),
+            analysis_run_id: Some("run1".to_string()),
+            ..plain.clone()
+        };
+        store.insert_position(&analysed).unwrap();
+
+        // Importing the same PGN again must not erase the analysis or its provenance.
+        store.insert_position(&plain).unwrap();
+        let p = &store.get_positions_for_game("g").unwrap()[0];
+        assert_eq!(p.centipawn_loss, Some(12));
+        assert_eq!(p.eval_cp, Some(30));
+        assert_eq!(p.analysis_run_id.as_deref(), Some("run1"));
+
+        // A failed ply in a new run clears the old results and records the new run.
+        let failed = PositionRecord {
+            analysis_run_id: Some("run2".to_string()),
+            ..plain.clone()
+        };
+        store.insert_position(&failed).unwrap();
+        let p = &store.get_positions_for_game("g").unwrap()[0];
+        assert_eq!(p.centipawn_loss, None);
+        assert_eq!(p.best_move, None);
+        assert_eq!(p.analysis_run_id.as_deref(), Some("run2"));
+    }
+
+    #[test]
     fn dedup_lichess_sync() {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
@@ -4026,6 +4129,31 @@ mod tests {
         let children = store.get_children(None).unwrap();
         assert_eq!(children.len(), 1);
         assert_eq!(children[0].move_san, "e4");
+    }
+
+    #[test]
+    fn add_column_if_missing_is_idempotent_and_tolerates_a_lost_race() {
+        let store = SqliteStore::new_in_memory().unwrap();
+        store
+            .conn
+            .execute_batch("CREATE TABLE t (a INTEGER)")
+            .unwrap();
+        add_column_if_missing(&store.conn, "t", "b", "TEXT").unwrap();
+        add_column_if_missing(&store.conn, "t", "b", "TEXT").unwrap();
+        // Another process added it between our check and our ALTER: the ALTER fails
+        // with "duplicate column name", which must count as success.
+        let err = store
+            .conn
+            .execute_batch("ALTER TABLE t ADD COLUMN b TEXT")
+            .unwrap_err();
+        assert!(err.to_string().contains("duplicate column name"));
+        let cols: i64 = store
+            .conn
+            .query_row("SELECT COUNT(*) FROM pragma_table_info('t')", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(cols, 2);
     }
 
     #[test]
@@ -5401,6 +5529,19 @@ mod tests {
         );
 
         assert_eq!(selected, vec!["due-shared-1", "different-due"]);
+    }
+
+    #[test]
+    fn smart_session_selector_keeps_a_due_line_with_no_due_moves() {
+        // A whole-line review is due first, but none of its moves is due on its own.
+        let selected = select_lines_with_unique_moves(
+            vec![
+                ("line-review-due".to_string(), vec![]),
+                ("move-due".to_string(), vec![10]),
+            ],
+            1,
+        );
+        assert_eq!(selected, vec!["line-review-due"]);
     }
 
     #[test]

@@ -361,6 +361,32 @@ fn clear_stale_analysis(position: &mut PositionRecord, run_id: &str) {
     position.analysis_run_id = Some(run_id.to_string());
 }
 
+/// One ply's analysis result. A run keeps these in memory and writes them all at once
+/// when it completes, so a cancelled or failed run leaves the previous analysis intact.
+struct PlyWrite {
+    position: PositionRecord,
+    motifs: Option<String>,
+}
+
+/// A ply the engine failed on: its old results and motif list are cleared and it is
+/// tagged with this run.
+fn failed_ply_write(position: &PositionRecord, run_id: &str) -> PlyWrite {
+    let mut stale = position.clone();
+    clear_stale_analysis(&mut stale, run_id);
+    PlyWrite {
+        position: stale,
+        motifs: None,
+    }
+}
+
+fn write_ply_results(db: &mut SqliteStore, writes: &[PlyWrite]) -> Result<(), String> {
+    for write in writes {
+        db.insert_position(&write.position)?;
+        db.set_position_motifs(&write.position.id, write.motifs.as_deref())?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct AnalysisPlyProgress {
     pub ply_index: usize,
@@ -1476,6 +1502,7 @@ impl ForgeService {
         }
         let total_plies = positions.len();
         let mut failed_plies = 0u32;
+        let mut ply_writes: Vec<PlyWrite> = Vec::with_capacity(positions.len());
         let mut eval_outcomes: Vec<PlyOutcome> = Vec::with_capacity(total_plies);
 
         for (ply_index, pos) in positions.iter().enumerate() {
@@ -1521,9 +1548,7 @@ impl ForgeService {
                 &limits,
             ) else {
                 failed_plies += 1;
-                let mut stale = pos.clone();
-                clear_stale_analysis(&mut stale, &run_id);
-                self.db.insert_position(&stale)?;
+                ply_writes.push(failed_ply_write(pos, &run_id));
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1542,9 +1567,7 @@ impl ForgeService {
             };
             let Some(top_var) = analysis.variations.first() else {
                 failed_plies += 1;
-                let mut stale = pos.clone();
-                clear_stale_analysis(&mut stale, &run_id);
-                self.db.insert_position(&stale)?;
+                ply_writes.push(failed_ply_write(pos, &run_id));
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1631,9 +1654,7 @@ impl ForgeService {
 
             let Some(played_score) = played_score else {
                 failed_plies += 1;
-                let mut stale = pos.clone();
-                clear_stale_analysis(&mut stale, &run_id);
-                self.db.insert_position(&stale)?;
+                ply_writes.push(failed_ply_write(pos, &run_id));
                 eval_outcomes.push(PlyOutcome {
                     loss: None,
                     eval_pair: None,
@@ -1746,11 +1767,10 @@ impl ForgeService {
             updated.tactical_note = Some(coach_note);
             updated.eval_cp = Some(white_eval_cp);
             updated.analysis_run_id = Some(run_id.clone());
-            self.db.insert_position(&updated)?;
-            self.db.set_position_motifs(
-                &updated.id,
-                diagnosis.as_ref().and_then(motif_list).as_deref(),
-            )?;
+            ply_writes.push(PlyWrite {
+                motifs: diagnosis.as_ref().and_then(motif_list),
+                position: updated,
+            });
 
             on_ply(AnalysisPlyProgress {
                 ply_index,
@@ -1761,13 +1781,6 @@ impl ForgeService {
                 class_name,
             });
         }
-
-        self.db.finish_analysis_run(
-            &run_id,
-            &tree::utc_timestamp_str(),
-            total_plies as u32,
-            failed_plies,
-        )?;
 
         let acc_input: Vec<accuracy::EvalMove> = positions
             .iter()
@@ -1790,13 +1803,19 @@ impl ForgeService {
             .map(|pos| (pos.ply, pos.fen.as_str()))
             .collect();
         let acc = accuracy::side_game_accuracy(&acc_input, &phase_fens, user_is_white);
-        self.db.update_game_accuracy(
-            game_id,
-            acc.overall,
-            acc.opening,
-            acc.middlegame,
-            acc.endgame,
-        )?;
+        // Publish the whole run at once: every ply, the run's finish and the accuracy.
+        let finished_at = tree::utc_timestamp_str();
+        self.db.run_in_savepoint(|db| {
+            write_ply_results(db, &ply_writes)?;
+            db.finish_analysis_run(&run_id, &finished_at, total_plies as u32, failed_plies)?;
+            db.update_game_accuracy(
+                game_id,
+                acc.overall,
+                acc.opening,
+                acc.middlegame,
+                acc.endgame,
+            )
+        })?;
 
         let mut mistake_lines_created = 0usize;
         if let Some(ref side) = user_side {
@@ -2434,6 +2453,46 @@ mod tests {
         assert_eq!(position.analysis_run_id.as_deref(), Some("new-run"));
     }
 
+    #[test]
+    fn failed_ply_also_clears_its_stored_motif_list() {
+        let mut svc = test_service();
+        svc.db
+            .insert_game(&db_manager::GameRecord {
+                id: "g1".into(),
+                source: "t".into(),
+                white: "You".into(),
+                black: "Bot".into(),
+                result: None,
+                eco: None,
+                pgn: String::new(),
+                played_at: None,
+            })
+            .unwrap();
+        let position = PositionRecord {
+            id: "g1_1".into(),
+            game_id: "g1".into(),
+            ply: 1,
+            fen: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".into(),
+            played_move: "e2e4".into(),
+            centipawn_loss: Some(120),
+            mistake_class: Some("Blunder".into()),
+            best_move: Some("d2d4".into()),
+            tactical_theme: Some("fork".into()),
+            tactical_note: None,
+            eval_cp: Some(-200),
+            analysis_run_id: Some("old-run".into()),
+        };
+        svc.db.insert_position(&position).unwrap();
+        svc.db
+            .set_position_motifs("g1_1", Some("fork,hanging_piece"))
+            .unwrap();
+        write_ply_results(&mut svc.db, &[failed_ply_write(&position, "new-run")]).unwrap();
+        assert!(svc.db.position_motifs_for_game("g1").unwrap().is_empty());
+        let stored = &svc.db.get_positions_for_game("g1").unwrap()[0];
+        assert_eq!(stored.tactical_theme, None);
+        assert_eq!(stored.analysis_run_id.as_deref(), Some("new-run"));
+    }
+
     fn test_service() -> ForgeService {
         let mut store = SqliteStore::new_in_memory().unwrap();
         store.bootstrap().unwrap();
@@ -2997,5 +3056,39 @@ mod tests {
                 .into_position::<Chess>(CastlingMode::Standard)
                 .is_ok());
         }
+    }
+
+    #[test]
+    fn cancelled_reanalysis_leaves_the_previous_run_untouched() {
+        let Some(engine_path) = test_engine_path() else {
+            eprintln!("no stockfish or mock-stockfish binary available; skipping");
+            return;
+        };
+        let mut store = SqliteStore::new_in_memory().unwrap();
+        store.bootstrap().unwrap();
+        store.run_migrations().unwrap();
+        let mut svc = ForgeService::from_store(store, ":memory:", &engine_path);
+        let game_id = svc
+            .ingest_pgn_game(
+                "[White \"You\"]\n[Black \"Opponent\"]\n\n1. e4 e5 2. Nf3 Nc6 *",
+                "pgn",
+            )
+            .unwrap();
+        svc.analyze_game_with_progress(&game_id, 1, |_| {}).unwrap();
+        let first_run = svc.db.latest_analysis_run(&game_id).unwrap().unwrap();
+        let before = svc.db.get_positions_for_game(&game_id).unwrap();
+
+        // Cancel the second run after its first ply.
+        let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        svc.cancel = Some(cancel.clone());
+        let result = svc.analyze_game_with_progress(&game_id, 2, |_| {
+            cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        });
+        assert_eq!(result.unwrap_err(), ANALYSIS_CANCELLED);
+
+        assert_eq!(svc.db.get_positions_for_game(&game_id).unwrap(), before);
+        let latest = svc.db.latest_analysis_run(&game_id).unwrap().unwrap();
+        assert_eq!(latest.id, first_run.id);
+        assert_eq!(latest.depth, 1);
     }
 }

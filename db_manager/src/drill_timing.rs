@@ -20,21 +20,7 @@ pub struct DrillTiming {
 impl SqliteStore {
     /// Add `review_events.duration_ms` to databases made before it existed (idempotent).
     pub fn init_drill_timing(&mut self) -> Result<(), String> {
-        let has: bool = self
-            .conn
-            .query_row(
-                "SELECT COUNT(*) FROM pragma_table_info('review_events') WHERE name = 'duration_ms'",
-                [],
-                |r| r.get::<_, i64>(0),
-            )
-            .map_err(|e| e.to_string())?
-            > 0;
-        if !has {
-            self.conn
-                .execute_batch("ALTER TABLE review_events ADD COLUMN duration_ms INTEGER")
-                .map_err(|e| e.to_string())?;
-        }
-        Ok(())
+        crate::add_column_if_missing(&self.conn, "review_events", "duration_ms", "INTEGER")
     }
 
     /// Store how long the answer behind a review event took.
