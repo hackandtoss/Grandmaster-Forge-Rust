@@ -4,7 +4,8 @@ use crate::*;
 use db_manager::{EndgameAttempt, EndgameProgress, TrainingEventRecord, TrainingStore};
 use forge_core::coach::coach_move;
 use forge_core::endgame::{
-    builtin_endgame_drills, evaluate_endgame_outcome, find_drill, EndgameDrill, EndgameGoal,
+    builtin_endgame_drills, evaluate_endgame_outcome_with_history, find_drill, EndgameDrill,
+    EndgameGoal,
 };
 use forge_core::service::uuid_now;
 use forge_core::tree;
@@ -116,6 +117,7 @@ fn load_endgame_drill(st: &mut AppState, app: &AppWindow, drill_id: &str) {
 
     st.endgame_generation = st.endgame_generation.wrapping_add(1);
     st.endgame_drill_id = Some(drill.id.to_string());
+    st.endgame_history = vec![pos.clone()];
     st.endgame_chess = pos;
     st.endgame_plies = 0;
     st.endgame_pending_promo = None;
@@ -334,6 +336,8 @@ fn apply_endgame_engine_reply(
             let anim_spec = extract_move_anim(&st.endgame_chess, &uci);
             let (from_idx, to_idx) = move_feedback(&st.endgame_chess, &uci);
             st.endgame_chess.play_unchecked(&mv);
+            let after = st.endgame_chess.clone();
+            st.endgame_history.push(after);
             st.endgame_plies = st.endgame_plies.saturating_add(1);
             reset_endgame_hints(&mut st, &app);
 
@@ -362,8 +366,8 @@ fn apply_endgame_engine_reply(
                 drill.draw_target_plies
             };
 
-            if let Some((passed, msg)) = evaluate_endgame_outcome(
-                &st.endgame_chess,
+            if let Some((passed, msg)) = evaluate_endgame_outcome_with_history(
+                &st.endgame_history,
                 drill.side,
                 drill.goal,
                 st.endgame_plies,
@@ -563,6 +567,8 @@ fn handle_endgame_move(
     app.global::<EndgameBridge>().set_can_takeback(true);
 
     st.endgame_chess.play_unchecked(&m);
+    let after = st.endgame_chess.clone();
+    st.endgame_history.push(after);
     st.endgame_plies = st.endgame_plies.saturating_add(1);
     reset_endgame_hints(&mut st, &app);
 
@@ -576,11 +582,14 @@ fn handle_endgame_move(
         start_endgame_anim(&app, spec);
     }
 
-    // Resolve immediate terminal outcomes (checkmate, stalemate, insufficient material) right away.
+    // Resolve immediate terminal outcomes (checkmate, stalemate, insufficient material,
+    // threefold repetition, 50-move rule) right away.
     // For HoldDraw ply survival, let Stockfish's reply check that the position is non-losing first.
-    if st.endgame_chess.is_game_over() {
-        if let Some((passed, msg)) = evaluate_endgame_outcome(
-            &st.endgame_chess,
+    if st.endgame_chess.is_game_over()
+        || forge_core::draw_rules::draw_by_rule(&st.endgame_history).is_some()
+    {
+        if let Some((passed, msg)) = evaluate_endgame_outcome_with_history(
+            &st.endgame_history,
             drill.side,
             drill.goal,
             st.endgame_plies,
@@ -739,6 +748,7 @@ fn take_back(state: &Arc<Mutex<AppState>>, app_weak: &slint::Weak<AppWindow>) {
         st.endgame_run.takebacks += 1;
         st.endgame_generation = st.endgame_generation.wrapping_add(1);
         st.endgame_chess = chess.clone();
+        st.endgame_history.truncate(plies as usize + 1);
         st.endgame_plies = plies;
         st.endgame_pending_promo = None;
         reset_endgame_hints(&mut st, &app);

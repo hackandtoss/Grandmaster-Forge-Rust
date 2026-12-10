@@ -275,6 +275,25 @@ pub fn evaluate_endgame_outcome(
     plies_played: u32,
     draw_target_plies: u32,
 ) -> Option<(bool, String)> {
+    evaluate_endgame_outcome_with_history(
+        std::slice::from_ref(pos),
+        user_side,
+        goal,
+        plies_played,
+        draw_target_plies,
+    )
+}
+
+/// Like [`evaluate_endgame_outcome`], but `history` (oldest first, ending at the current
+/// position) also lets threefold repetition and the 50-move rule end the drill as a draw.
+pub fn evaluate_endgame_outcome_with_history(
+    history: &[Chess],
+    user_side: &str,
+    goal: EndgameGoal,
+    plies_played: u32,
+    draw_target_plies: u32,
+) -> Option<(bool, String)> {
+    let pos = history.last()?;
     let user_color = if user_side == "Black" {
         Color::Black
     } else {
@@ -312,6 +331,17 @@ pub fn evaluate_endgame_outcome(
                 Some((passed, message))
             }
         };
+    }
+
+    if let Some(rule) = crate::draw_rules::draw_by_rule(history) {
+        let reason = rule.text();
+        let passed = goal == EndgameGoal::HoldDraw;
+        let message = if passed {
+            format!("{reason} — draw secured! Drill passed.")
+        } else {
+            format!("{reason} — let the win slip into a draw. Hit Reset to try again!")
+        };
+        return Some((passed, message));
     }
 
     if goal == EndgameGoal::HoldDraw && draw_target_plies > 0 && plies_played >= draw_target_plies {
@@ -471,6 +501,42 @@ mod tests {
         let draw_insuff =
             evaluate_endgame_outcome(&bare_kings, "Black", EndgameGoal::HoldDraw, 12, 16);
         assert!(matches!(draw_insuff, Some((true, ref msg)) if msg.contains("Insufficient")));
+    }
+
+    #[test]
+    fn repetition_and_fifty_move_draws_count_as_draws_for_both_drill_kinds() {
+        use crate::draw_rules::{position_from_fen, positions_from_uci};
+        let start = position_from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 0 1").unwrap();
+        let cycle = ["a1a2", "e8d8", "a2a1", "d8e8"];
+        let moves: Vec<String> = cycle
+            .iter()
+            .cycle()
+            .take(8)
+            .map(|s| s.to_string())
+            .collect();
+        let rep = positions_from_uci(&start, &moves);
+        let hold =
+            evaluate_endgame_outcome_with_history(&rep, "Black", EndgameGoal::HoldDraw, 8, 40)
+                .unwrap();
+        assert!(hold.0 && hold.1.contains("threefold repetition"));
+        let win =
+            evaluate_endgame_outcome_with_history(&rep, "White", EndgameGoal::Win, 8, 0).unwrap();
+        assert!(!win.0 && win.1.contains("threefold repetition"));
+        // Not yet a draw one ply earlier.
+        assert_eq!(
+            evaluate_endgame_outcome_with_history(&rep[..8], "White", EndgameGoal::Win, 7, 0),
+            None
+        );
+
+        let start = position_from_fen("4k3/8/8/8/8/8/8/R3K3 w - - 99 80").unwrap();
+        let fifty = positions_from_uci(&start, &["a1a2".to_string()]);
+        let hold =
+            evaluate_endgame_outcome_with_history(&fifty, "Black", EndgameGoal::HoldDraw, 1, 40)
+                .unwrap();
+        assert!(hold.0 && hold.1.contains("50-move rule"));
+        let win =
+            evaluate_endgame_outcome_with_history(&fifty, "White", EndgameGoal::Win, 1, 0).unwrap();
+        assert!(!win.0 && win.1.contains("50-move rule"));
     }
 
     #[test]

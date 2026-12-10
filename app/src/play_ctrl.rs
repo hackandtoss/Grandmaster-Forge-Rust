@@ -123,6 +123,26 @@ fn apply_play_hint_visual(st: &AppState, app: &AppWindow, hint_uci: &str, level:
     }
 }
 
+/// Rule-based draw (threefold repetition / 50-move rule) in the current bot game, rebuilt
+/// from the start position and the recorded moves.
+pub(crate) fn play_draw_rule(st: &AppState) -> Option<forge_core::draw_rules::DrawRule> {
+    use forge_core::draw_rules::{draw_by_rule, position_from_fen, positions_from_uci};
+    let start = crate::line_extras_ctrl::play_start_fen()
+        .and_then(|f| position_from_fen(&f))
+        .unwrap_or_default();
+    draw_by_rule(&positions_from_uci(&start, &st.play_moves_uci))
+}
+
+/// True when the bot game is over: mate, stalemate, insufficient material or a rule draw.
+fn play_game_over(st: &AppState) -> bool {
+    st.play_chess.is_game_over() || play_draw_rule(st).is_some()
+}
+
+/// Reason text for the end-of-game summary ("Game over" unless a rule draw applies).
+fn play_end_reason(st: &AppState) -> &'static str {
+    play_draw_rule(st).map_or("Game over", |r| r.text())
+}
+
 /// Determine a finished bot game's PGN result tag and a user-facing header,
 /// from the user's perspective (`side` is `state.play_side`).
 pub(crate) fn bot_game_outcome(
@@ -408,7 +428,7 @@ pub(crate) fn handle_play_move(
     st.play_eval_history.push(None);
     app.set_play_can_takeback(!st.play_moves_uci.is_empty());
     let fen = Fen::from_position(st.play_chess.clone(), EnPassantMode::Legal).to_string();
-    let game_over = st.play_chess.is_game_over();
+    let game_over = play_game_over(&st);
     app.set_play_board_pieces(slint::ModelRc::from(Rc::new(slint::VecModel::from(
         fen_to_pieces(&fen),
     ))));
@@ -423,7 +443,8 @@ pub(crate) fn handle_play_move(
             None,
             Some(&fen),
         )));
-        let pgn = finish_play_game(&mut st, &app, "Game over", None);
+        let reason = play_end_reason(&st);
+        let pgn = finish_play_game(&mut st, &app, reason, None);
         drop(st);
         if let Some(pgn) = pgn {
             if let Some(gid) = import_and_analyze_pgn(state, app_weak, refresh_data, &pgn, false) {
@@ -509,7 +530,7 @@ pub(crate) fn apply_bot_turn_outcome(
                 fen_to_pieces(&fen),
             ))));
             sync_play_captured_pieces(&app, &fen);
-            let need_bg_eval = eval_cp_white.is_none() && !st.play_chess.is_game_over();
+            let need_bg_eval = eval_cp_white.is_none() && !play_game_over(&st);
             let bg_eval_args = if need_bg_eval {
                 Some((
                     st.play_generation,
@@ -522,7 +543,7 @@ pub(crate) fn apply_bot_turn_outcome(
             } else {
                 None
             };
-            if eval_cp_white.is_some() || st.play_chess.is_game_over() {
+            if eval_cp_white.is_some() || play_game_over(&st) {
                 app.set_play_eval_ratio(board_ui::eval_white_ratio_for_fen(
                     eval_cp_white,
                     Some(&fen),
@@ -534,11 +555,14 @@ pub(crate) fn apply_bot_turn_outcome(
             if let Some(spec) = anim_spec {
                 start_play_anim(&app, spec);
             }
-            if st.play_chess.is_game_over() {
-                app.set_play_status(slint::SharedString::from(format!(
-                    "Bot played {san}. Game over."
-                )));
-                let pgn = finish_play_game(&mut st, &app, "Game over", None);
+            if play_game_over(&st) {
+                let reason = play_end_reason(&st);
+                app.set_play_status(slint::SharedString::from(if reason == "Game over" {
+                    format!("Bot played {san}. Game over.")
+                } else {
+                    format!("Bot played {san}. {reason}.")
+                }));
+                let pgn = finish_play_game(&mut st, &app, reason, None);
                 drop(st);
                 if let Some(pgn) = pgn {
                     if let Some(gid) =
@@ -701,7 +725,7 @@ pub(crate) fn trigger_bot_turn(
         game_over,
     ) = {
         let st = lock_state(state);
-        if st.play_chess.is_game_over() {
+        if play_game_over(&st) {
             (
                 st.play_generation,
                 st.play_bot_mode,
@@ -1270,7 +1294,10 @@ pub(crate) fn finish_play_game(
                 },
             )
         }
-        None => bot_game_outcome(&state.play_chess, &state.play_side, reason == "Resigned"),
+        None => match (reason == "Resigned", play_draw_rule(state)) {
+            (false, Some(rule)) if !state.play_chess.is_game_over() => ("1/2-1/2", rule.text()),
+            _ => bot_game_outcome(&state.play_chess, &state.play_side, reason == "Resigned"),
+        },
     };
     let header = base_header.replace("Forge Bot", opp_name);
     if !state.play_moves_uci.is_empty() {
