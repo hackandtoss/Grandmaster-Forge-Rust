@@ -20,9 +20,9 @@ pub(crate) struct PlanView {
     pub minutes: u32,
 }
 
-/// Due-line count and stored puzzle themes: the slow inputs (they scan the whole
-/// repertoire and puzzle tables).
-type SlowInputs = (u32, Vec<(String, u32)>);
+/// Due-line count, stored puzzle themes and the mean forgetting of due moves: the slow
+/// inputs (they scan the whole repertoire and puzzle tables).
+type SlowInputs = (u32, Vec<(String, u32)>, Option<f64>);
 
 /// The slow inputs, kept for the rest of the day so changing the plan length is
 /// instant. The plan itself is built once a day, so day-old counts are what it uses.
@@ -42,7 +42,11 @@ fn slow_inputs(db: &SqliteStore, today: &str) -> SlowInputs {
                 )
             })
             .unwrap_or_default();
-        (due_lines, stored)
+        let forgetting = db
+            .due_fsrs_states(today.get(..10).unwrap_or(today), 2000)
+            .ok()
+            .and_then(|s| plan::mean_forgetting(&s));
+        (due_lines, stored, forgetting)
     };
     if cfg!(test) {
         return compute();
@@ -59,15 +63,56 @@ fn slow_inputs(db: &SqliteStore, today: &str) -> SlowInputs {
     v
 }
 
+/// The user's mistakes in reviewed games (Settings usernames decide which side is theirs).
+fn user_mistakes(db: &SqliteStore) -> Vec<plan::MistakeRow> {
+    let lichess = crate::stats_ctrl::username(db, "lichess_username", "LICHESS_USERNAME");
+    let chesscom = crate::stats_ctrl::username(db, "chesscom_username", "CHESSCOM_USERNAME");
+    let reviewed = db.reviewed_moves().unwrap_or_default();
+    let (samples, _, _) = crate::stats_ctrl::mistake_samples(&reviewed, &lichess, &chesscom);
+    samples
+        .into_iter()
+        .map(|m| plan::MistakeRow {
+            ply: m.ply,
+            motif: m.theme,
+            loss_cp: m.loss,
+        })
+        .collect()
+}
+
 fn gather_inputs(db: &SqliteStore, today: &str, minutes: u32, motif: Option<&str>) -> PlanInputs {
-    let (due_lines, stored) = slow_inputs(db, today);
+    let (due_lines, stored, review_forgetting) = slow_inputs(db, today);
     let attempts = db.puzzle_attempt_themes().unwrap_or_default();
-    let weak_theme = plan::weakest_theme(&attempts, &stored, motif);
+    let rows = user_mistakes(db);
+    let mistakes = plan::summarize_mistakes(&rows);
+    let theme = plan::best_theme(
+        plan::theme_evidence(&attempts, &stored, &rows),
+        mistakes.total,
+    )
+    .or_else(|| {
+        // No evidence of its own: the older rule (failure rate, then the top motif).
+        plan::weakest_theme(&attempts, &stored, motif).map(|(key, name)| plan::ThemeEvidence {
+            key,
+            name,
+            ..Default::default()
+        })
+    });
     let drills: Vec<(String, String)> = forge_core::endgame::builtin_endgame_drills()
         .iter()
         .map(|d| (d.id.to_string(), d.title.to_string()))
         .collect();
     let endgame = plan::pick_endgame_drill(&drills, &db.endgame_last_passed().unwrap_or_default());
+    let endgame_mastery = endgame
+        .as_ref()
+        .and_then(|(id, _)| db.endgame_progress().ok()?.remove(id))
+        .map_or(plan::Mastery::NotMastered, |p| {
+            if p.mastered {
+                plan::Mastery::Mastered
+            } else if p.passed_with_help {
+                plan::Mastery::PassedWithHelp
+            } else {
+                plan::Mastery::NotMastered
+            }
+        });
     let review_game = db
         .latest_unreviewed_game()
         .ok()
@@ -80,12 +125,29 @@ fn gather_inputs(db: &SqliteStore, today: &str, minutes: u32, motif: Option<&str
             };
             (id, label)
         });
+    let avg_puzzle_secs = db
+        .puzzle_solve_stats()
+        .ok()
+        .filter(|s| s.solved >= plan::MIN_TIMING_SAMPLES)
+        .and_then(|s| s.avg_solve_seconds)
+        .map(f64::from);
+    let avg_drill_secs = db
+        .avg_drill_timing()
+        .ok()
+        .flatten()
+        .filter(|t| t.samples >= plan::MIN_TIMING_SAMPLES)
+        .map(|t| t.avg_seconds);
     PlanInputs {
         minutes,
         due_lines,
-        weak_theme,
+        review_forgetting,
+        theme,
+        mistakes,
         endgame,
+        endgame_mastery,
         review_game,
+        avg_puzzle_secs,
+        avg_drill_secs,
     }
 }
 
@@ -108,7 +170,7 @@ pub(crate) fn evaluate(
             .map(|s| PlanRow {
                 step: s.key.to_string(),
                 title: s.title,
-                detail: s.detail,
+                detail: s.why,
                 target: s.target,
                 goal: s.goal,
                 est_min: s.est_min,
@@ -360,11 +422,18 @@ mod tests {
         .unwrap();
         let today = "2026-12-08";
         let v = evaluate(&mut db, today, "2026-12-08T09:00:00Z", None).unwrap();
-        let keys: Vec<&str> = v.steps.iter().map(|s| s.0.as_str()).collect();
-        assert_eq!(keys, ["puzzles", "endgame", "game"]); // no due lines
+        let mut keys: Vec<&str> = v.steps.iter().map(|s| s.0.as_str()).collect();
+        keys.sort_unstable(); // the order follows the priority scores
+        assert_eq!(keys, ["endgame", "game", "puzzles"]); // no due lines
         assert!(!v.all_done);
-        assert_eq!(v.steps[2].6, "g1");
-        let goal: u32 = v.steps[0].4.split('/').nth(1).unwrap().parse().unwrap();
+        assert!(
+            v.steps.iter().all(|s| !s.2.is_empty()),
+            "every step says why"
+        );
+        let game = v.steps.iter().find(|s| s.0 == "game").unwrap();
+        assert_eq!(game.6, "g1");
+        let puzzles = v.steps.iter().find(|s| s.0 == "puzzles").unwrap();
+        let goal: u32 = puzzles.4.split('/').nth(1).unwrap().parse().unwrap();
 
         // Finish everything with real events.
         let mut n = 0;

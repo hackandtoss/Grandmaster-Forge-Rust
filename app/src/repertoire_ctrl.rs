@@ -507,13 +507,13 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
     if let Some(edge) = matched {
         let hinted = state.drill_hint_level > 0;
         let ungraded = mode == RunMode::Learn || (mode == RunMode::Practice && state.guided_ply);
-        let elapsed = state
+        let elapsed_ms = state
             .drill_prompt_at
             .take()
-            .map(|t| t.elapsed().as_secs())
-            .unwrap_or(0);
+            .map(|t| t.elapsed().as_millis() as u64);
+        let elapsed = elapsed_ms.map_or(0, |ms| ms / 1000);
         if !ungraded {
-            if let Err(e) = tree::grade_edge_with_event(
+            if let Err(e) = tree::grade_edge_timed(
                 &mut state.db,
                 &edge,
                 fsrs::drill_rating(true, elapsed),
@@ -521,6 +521,7 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
                 "drill",
                 course_opt,
                 line_opt,
+                elapsed_ms,
             ) {
                 eprintln!(
                     "drill: failed to persist FSRS grade for edge {}: {e}",

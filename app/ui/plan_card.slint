@@ -105,7 +105,7 @@ export component PlanCard inherits Rectangle {
         }
 
         for step in PlanBridge.steps: Rectangle {
-            height: 30px;
+            height: 40px;
             opacity: PlanBridge.busy ? 0.4 : 1.0;
             animate opacity { duration: 150ms; }
             HorizontalLayout {
@@ -127,14 +127,24 @@ export component PlanCard inherits Rectangle {
                         colorize: #22c55e;
                     }
                 }
-                Text {
-                    text: step.title;
-                    color: step.done ? #64748b : #f8fafc;
-                    font-size: 13px;
-                    font-weight: 700;
-                    vertical-alignment: center;
+                VerticalLayout {
                     horizontal-stretch: 1;
-                    overflow: elide;
+                    alignment: center;
+                    spacing: 1px;
+                    Text {
+                        text: step.title;
+                        color: step.done ? #64748b : #f8fafc;
+                        font-size: 13px;
+                        font-weight: 700;
+                        overflow: elide;
+                    }
+                    // Why this step is in the plan.
+                    Text {
+                        text: step.detail;
+                        color: #64748b;
+                        font-size: 10.5px;
+                        overflow: elide;
+                    }
                 }
                 Text {
                     text: step.progress + (step.progress == "" ? "" : "  ") + step.estimate;
