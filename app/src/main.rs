@@ -4,6 +4,7 @@ mod analysis_worker;
 mod backup;
 mod board_ui;
 mod builder_ctrl;
+mod coach_recommend;
 mod console_win;
 mod course_catalog;
 mod course_ctrl;

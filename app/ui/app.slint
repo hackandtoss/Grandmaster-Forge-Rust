@@ -209,6 +209,11 @@ export component AppWindow inherits Window {
     in-out property <string> drill-name: "";
     in-out property <string> drill-instructions: "Select a line to drill.";
     in-out property <string> drill-coach-guidance: "";
+    // Coach suggestion while no line is loaded (dashboard_ctrl::set_recommendation).
+    in-out property <string> coach-recommend-kind: "";   // line | course | ""
+    in-out property <string> coach-recommend-id: "";
+    in-out property <string> coach-recommend-label: "";
+    in-out property <string> coach-recommend-text: "";
     in-out property <int> drill-hint-level: 0;
     in-out property <int> drill-hint-square: -1;
     in-out property <string> drill-hint-arrow: "";
@@ -642,6 +647,10 @@ export component AppWindow inherits Window {
                         root.drill-practice-again();
                     } else if (!root.drill-active && root.drill-line-id != "") {
                         root.start-drill();
+                    } else if (root.drill-line-id == "" && root.coach-recommend-kind == "line") {
+                        root.select-repertoire-line(root.coach-recommend-id);
+                    } else if (root.drill-line-id == "" && root.coach-recommend-kind == "course") {
+                        root.select-course(root.coach-recommend-id);
                     } else {
                         return reject;
                     }
@@ -957,6 +966,10 @@ export component AppWindow inherits Window {
             drill-board-flipped <=> root.drill-board-flipped;
             drill-branch-info <=> root.drill-branch-info;
             drill-coach-guidance <=> root.drill-coach-guidance;
+            coach-recommend-kind <=> root.coach-recommend-kind;
+            coach-recommend-id <=> root.coach-recommend-id;
+            coach-recommend-label <=> root.coach-recommend-label;
+            coach-recommend-text <=> root.coach-recommend-text;
             drill-hint-level <=> root.drill-hint-level;
             drill-hint-square <=> root.drill-hint-square;
             drill-hint-arrow <=> root.drill-hint-arrow;

@@ -62,6 +62,10 @@ export component RepertoirePage inherits HorizontalLayout {
     in-out property <bool> drill-board-flipped;
     in-out property <string> drill-branch-info;
     in-out property <string> drill-coach-guidance;
+    in-out property <string> coach-recommend-kind;   // line | course | "" (what Start opens)
+    in-out property <string> coach-recommend-id;
+    in-out property <string> coach-recommend-label;
+    in-out property <string> coach-recommend-text;
     in-out property <int> drill-hint-level;
     in-out property <int> drill-hint-square;
     in-out property <string> drill-hint-arrow;
@@ -370,10 +374,18 @@ export component RepertoirePage inherits HorizontalLayout {
             border-radius: 10px;
             border-color: #27272a;
             border-width: 1px;
-            height: 156px;
+            vertical-stretch: 0;
             VerticalLayout {
                 padding: 12px;
                 spacing: 8px;
+            // Title on its own row, wrapping, so a long course name is never cut off.
+            Text {
+                text: root.selected-course-title;
+                color: #ffffff;
+                font-size: 16px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
             HorizontalLayout {
                 spacing: 12px;
                 height: 70px;
@@ -398,13 +410,6 @@ export component RepertoirePage inherits HorizontalLayout {
                     horizontal-stretch: 1;
                     alignment: center;
                     spacing: 5px;
-                    Text {
-                        text: root.selected-course-title;
-                        color: #ffffff;
-                        font-size: 16px;
-                        font-weight: 700;
-                        overflow: elide;
-                    }
                     Text {
                         text: root.selected-course-progress;
                         color: #a78bfa;
@@ -706,11 +711,12 @@ export component RepertoirePage inherits HorizontalLayout {
             }
         }
 
-        // Coach card: scales with the board. Fixed height (title + 4 lines) so the board
-        // never jumps when the coach text changes length.
+        // Coach card: scales with the board. At least title + 4 lines tall, so the board
+        // stays put for ordinary text; a longer explanation grows the card instead of
+        // spilling over the row below it.
         Rectangle {
             max-width: root.board-col-max-width;
-            height: max(root.coach-avatar-size + 24px, root.coach-font-size * 6.4 + 30px);
+            min-height: max(root.coach-avatar-size + 24px, root.coach-font-size * 6.4 + 30px);
             background: #1e1b2e;
             border-color: #4c1d95;
             border-width: 1px;
@@ -760,11 +766,11 @@ export component RepertoirePage inherits HorizontalLayout {
                             : root.drill-line-id != "" ? (root.drill-mode == "learn" ? "I'll show you each move of the line and explain the idea behind it."
                                 : root.drill-mode == "practice" ? "Play the line from memory. Miss a move twice and I'll walk you through it."
                                 : "Play every line from memory. Each correct move adds to your streak.")
+                            : root.coach-recommend-text != "" ? root.coach-recommend-text
                             : "Pick a line from the course and I'll walk you through it.";
-                        color: root.drill-coach-guidance != "" ? #e4e4e7 : #a1a1aa;
+                        color: root.drill-coach-guidance != "" || (root.drill-line-id == "" && root.coach-recommend-text != "") ? #e4e4e7 : #a1a1aa;
                         font-size: root.coach-font-size;
                         wrap: word-wrap;
-                        overflow: elide;
                         vertical-stretch: 1;
                     }
                 }
@@ -809,6 +815,21 @@ export component RepertoirePage inherits HorizontalLayout {
                             label: "Try Again";
                             variant: "warning";
                             clicked => { root.drill-retry(); }
+                        }
+                    }
+                    if (root.drill-line-id == "" && root.coach-recommend-kind != "" && !root.drill-wrong-move) : VerticalLayout {
+                        alignment: center;
+                        ActionButton {
+                            icon: @image-url("icons/play.svg");
+                            label: root.coach-recommend-label;
+                            variant: "primary";
+                            clicked => {
+                                if (root.coach-recommend-kind == "line") {
+                                    root.select-repertoire-line(root.coach-recommend-id);
+                                } else {
+                                    root.select-course(root.coach-recommend-id);
+                                }
+                            }
                         }
                     }
                     if (root.drill-line-complete && !root.drill-wrong-move) : VerticalLayout {

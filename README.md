@@ -68,7 +68,9 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - Line status: New → Lesson done → Practiced → Review due. **Reset line**, **Reset progress** (course) and Settings → **Reset all learning progress** start lessons and practice over after a confirmation. Shared FSRS review data is kept
 
 ### Drill Screen UX
-- Drill title, mode selector, progress info, and a Coach card that scales with the board size sit above the board
+- Drill title, mode selector, progress info, and a Coach card that scales with the board size sit above the board (it grows to fit a long explanation instead of spilling over)
+- With no line loaded, the coach recommends what to do next, with a button (or Space) to start it. Inside a course: a line due for review, then a lesson done but not yet practiced, then the next new lesson, then a line with recent mistakes. In the course list: the course with the most reviews due, else the one you were working on, else the started course closest to done
+- Course cards and the course header show the full course name on its own rows, with the chips below it
 - Off-repertoire moves are shown on the board and explained: the move isn't in your repertoire. FSRS still records the lapse once. A **Try Again** button puts the piece back
 - Playing a different move that *is* in your repertoire (but not the line being practiced) is shown the same way, without a penalty
 - When a line is finished: **Practice Again** or **Next Line**. While a line is loaded, **Restart** and **Skip** are always available

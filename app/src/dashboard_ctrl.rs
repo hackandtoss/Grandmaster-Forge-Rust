@@ -725,6 +725,20 @@ pub fn make_refresh_data(
                 app.get_course_sort().as_ref(),
             )
         };
+        let course_pick = {
+            let rows: Vec<crate::coach_recommend::CourseRow> = line_entries
+                .iter()
+                .map(|e| crate::coach_recommend::CourseRow {
+                    id: e.id.as_str(),
+                    name: e.name.as_str(),
+                    is_current: e.is_current,
+                    review_due: e.review_due.max(0) as u32,
+                    lessons_done: e.lessons_done.max(0) as u32,
+                    line_total: e.line_total.max(0) as u32,
+                })
+                .collect();
+            crate::coach_recommend::recommend_course(&rows)
+        };
         app.set_opening_lines(slint::ModelRc::from(Rc::new(slint::VecModel::from(
             line_entries,
         ))));
@@ -798,8 +812,36 @@ pub fn make_refresh_data(
             app.set_selected_course_weak(weak as i32);
             app.set_selected_course_side(slint::SharedString::from(course.side.clone()));
             app.set_selected_course_avatar(slint::SharedString::from(selected_avatar));
+            let line_pick = {
+                let rows: Vec<crate::coach_recommend::LineRow> = detail
+                    .iter()
+                    .filter(|e| !e.is_chapter)
+                    .map(|e| crate::coach_recommend::LineRow {
+                        id: e.id.as_str(),
+                        title: e.title.as_str(),
+                        status: e.status.as_str(),
+                    })
+                    .collect();
+                let weak_ids = lock_state(&state)
+                    .db
+                    .weak_line_ids(&course.id)
+                    .unwrap_or_default();
+                crate::coach_recommend::recommend_line(&rows, &weak_ids)
+            };
+            set_recommendation(
+                &app,
+                "line",
+                line_pick,
+                crate::coach_recommend::ALL_PRACTICED,
+            );
             app.set_course_detail(slint::ModelRc::from(Rc::new(slint::VecModel::from(detail))));
         } else {
+            set_recommendation(
+                &app,
+                "course",
+                course_pick,
+                crate::coach_recommend::NO_COURSE_STARTED,
+            );
             app.set_selected_course_id(slint::SharedString::from(""));
             app.set_selected_course_title(slint::SharedString::from(""));
             app.set_selected_course_progress(slint::SharedString::from(""));
@@ -821,6 +863,30 @@ pub fn make_refresh_data(
             log_list,
         ))));
     })
+}
+
+/// The coach's suggestion on the Repertoire page while no line is loaded: a line of the
+/// selected course (`kind` "line") or a course of the catalog ("course").
+fn set_recommendation(
+    app: &AppWindow,
+    kind: &str,
+    pick: Option<crate::coach_recommend::Recommendation>,
+    fallback: &str,
+) {
+    let pick = pick.unwrap_or_default();
+    let text = if pick.text.is_empty() {
+        fallback
+    } else {
+        pick.text.as_str()
+    };
+    app.set_coach_recommend_kind(slint::SharedString::from(if pick.id.is_empty() {
+        ""
+    } else {
+        kind
+    }));
+    app.set_coach_recommend_id(slint::SharedString::from(pick.id.as_str()));
+    app.set_coach_recommend_label(slint::SharedString::from(pick.label.as_str()));
+    app.set_coach_recommend_text(slint::SharedString::from(text));
 }
 
 #[cfg(test)]

@@ -211,7 +211,10 @@ export component CourseCard inherits Rectangle {
     private property <float> practice-ratio:
         max(0.0, min(1.0, root.course.practiced * 1.0 / max(1, root.course.line_total)));
 
-    height: 104px;
+    // Grows with the title: a wrapped title inside the scrolling list is not sized by the
+    // layout pass, so the card reads the title's measured height. The rest is the chips,
+    // bars and two text rows, the spacing between them and the padding.
+    height: max(104px, title.preferred-height + 98px);
     border-radius: 10px;
     border-width: root.course.is_current ? 1.5px : 1px;
     border-color: root.course.is_current ? #8b5cf6 : area.has-hover ? #3f3f46 : #27272a;
@@ -236,7 +239,7 @@ export component CourseCard inherits Rectangle {
             flipped: root.course.side == "Black";
             board-theme: root.board-theme;
             piece-set: root.piece-set;
-            image-size: 84px;
+            image-size: 72px;
         }
 
         VerticalLayout {
@@ -244,17 +247,18 @@ export component CourseCard inherits Rectangle {
             alignment: center;
             spacing: 5px;
 
+            // Title section: the full name on its own rows; the chips sit below it.
+            title := Text {
+                text: root.course.name;
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+
             HorizontalLayout {
                 spacing: 6px;
-                Text {
-                    text: root.course.name;
-                    color: #ffffff;
-                    font-size: 13px;
-                    font-weight: 700;
-                    overflow: elide;
-                    horizontal-stretch: 1;
-                    vertical-alignment: center;
-                }
+                alignment: start;
                 if (root.course.review_due > 0) : VerticalLayout {
                     alignment: center;
                     Rectangle {
