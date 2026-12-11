@@ -698,6 +698,13 @@ pub(crate) fn handle_drill_move(state: &mut AppState, app: &AppWindow, uci_try: 
     }
 }
 
+/// Inside a Smart Session, a lesson finished with a mistake is not done yet, so the
+/// same lesson runs again before the session moves on. Practice runs move on either way
+/// (a missed review is rescheduled for tomorrow).
+fn session_repeats_line(mode: RunMode, clean: bool) -> bool {
+    mode == RunMode::Learn && !clean
+}
+
 /// End of a loaded line: record the Learn/Practice run, or move on inside a Drill round.
 fn finish_line(st: &mut AppState, app: &AppWindow) {
     app.set_drill_guided(false);
@@ -742,6 +749,15 @@ fn finish_line(st: &mut AppState, app: &AppWindow) {
     insert_line_run_event(st, &line_id, clean);
     st.run_dirty = true;
     if st.drill_session_mode.is_some() {
+        if session_repeats_line(st.run_mode, clean)
+            && load_line(st, app, &line_id, Some(RunMode::Learn), true)
+        {
+            app.set_drill_session_banner(slint::SharedString::from(format!(
+                "Smart Session: Line {} of {} \u{2014} once more: finish the lesson without a mistake to move on",
+                st.drill_session_index, st.drill_session_total
+            )));
+            return;
+        }
         start_next_smart_session_line(st, app);
         return;
     }
@@ -1380,5 +1396,18 @@ pub(crate) fn reload_drill_after_reset(st: &mut AppState, app: &AppWindow) {
         st.drill_queue.clear();
         // Auto-picks Learn or Practice from the (possibly reset) progress.
         let _ = load_line(st, app, &id, None, false);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_session_repeats_a_lesson_finished_with_a_mistake() {
+        assert!(session_repeats_line(RunMode::Learn, false));
+        assert!(!session_repeats_line(RunMode::Learn, true));
+        assert!(!session_repeats_line(RunMode::Practice, false));
+        assert!(!session_repeats_line(RunMode::Practice, true));
     }
 }

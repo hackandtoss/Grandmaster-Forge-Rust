@@ -64,6 +64,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - A progress strip above the board shows one segment per move (correct / missed / opponent / current) and the run summary
 - **Line reviews**: each practiced line is scheduled for review on a 1 → 3 → 7 → 14 → 30 → 60 → 120 day ladder. A clean Practice run when the line is due moves it up the ladder; a run with a mistake or hint brings it back tomorrow. Lines show "Review due" or "Review in N days", courses show "· N due", and **Review Due (N)** starts with the due lines. The completion card says when the next review is
 - Smart Session (Review Due, Learn New, Mistakes) skips lines whose due moves an earlier line in the same session already covers, so lines that share an opening trunk don't drill the same moves over and over; skipped lines only fill spare slots
+- In a Smart Session, a lesson finished with a mistake runs again before the session moves on; the next line comes once the lesson is done without a mistake
 - Line status: New → Lesson done → Practiced → Review due. **Reset line**, **Reset progress** (course) and Settings → **Reset all learning progress** start lessons and practice over after a confirmation. Shared FSRS review data is kept
 
 ### Drill Screen UX
