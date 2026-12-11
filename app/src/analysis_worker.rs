@@ -93,6 +93,15 @@ impl AnalysisWorker {
     }
 }
 
+impl AnalysisWorker {
+    /// Tell the worker to stop and let it finish on its own, without waiting for it
+    /// (for app exit, where waiting on another thread can hang).
+    pub fn detach(mut self) {
+        self.send(Cmd::Shutdown);
+        self.handle.take();
+    }
+}
+
 impl Drop for AnalysisWorker {
     fn drop(&mut self) {
         self.send(Cmd::Shutdown);
@@ -389,6 +398,33 @@ mod tests {
         eprintln!("worker drop took {took:?}");
         assert!(took < Duration::from_secs(2), "drop took {took:?}");
         assert!(erx.try_recv().is_err());
+    }
+
+    #[test]
+    fn detach_does_not_wait_for_a_busy_worker() {
+        let Some(p) = mock_path() else { return };
+        let (tx, rx) = mpsc::channel::<()>();
+        let tx = Mutex::new(tx);
+        // Every update keeps the worker thread busy for two seconds, so waiting for
+        // it (as a plain drop does) would take at least that long.
+        let worker = AnalysisWorker::spawn(
+            p.to_string_lossy().to_string(),
+            1,
+            move |_| {
+                if let Ok(t) = tx.lock() {
+                    let _ = t.send(());
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            },
+            |_| {},
+        );
+        worker.set_position(START);
+        rx.recv_timeout(Duration::from_secs(5))
+            .expect("worker busy");
+        let t = Instant::now();
+        worker.detach();
+        let took = t.elapsed();
+        assert!(took < Duration::from_millis(500), "detach took {took:?}");
     }
 
     #[test]

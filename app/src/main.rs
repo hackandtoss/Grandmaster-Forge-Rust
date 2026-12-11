@@ -604,4 +604,11 @@ fn main() {
     }
 
     app.run().expect("failed to run Slint application");
+    // The window is closed. Exiting still runs this thread's thread-local destructors,
+    // and dropping the live-analysis worker there waits for its engine thread: seconds
+    // mid-search, and sometimes forever, leaving a windowless process behind. Stop it
+    // without waiting, then leave. Nothing is saved on close (every change is written
+    // when it is made), and the engines quit when their input pipe closes.
+    live_ctrl::shutdown();
+    std::process::exit(0);
 }

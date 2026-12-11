@@ -55,6 +55,13 @@ thread_local! {
     static CTX: RefCell<Option<(AppCtx, slint::Weak<AppWindow>)>> = const { RefCell::new(None) };
 }
 
+/// Stop the live-analysis worker without waiting for it (app exit).
+pub(crate) fn shutdown() {
+    if let Some((worker, _)) = LIVE.with(|l| l.borrow_mut().worker.take()) {
+        worker.detach();
+    }
+}
+
 // ---------------------------------------------------------------- pure helpers
 
 pub(crate) fn fen_of(pos: &Chess) -> String {
