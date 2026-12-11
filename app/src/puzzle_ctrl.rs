@@ -142,7 +142,6 @@ fn current_filter(app: &AppWindow) -> PuzzleFilter {
             &app.global::<OwnPuzzlesBridge>().get_source(),
         ),
         missed_only: app.global::<PuzzleRunBridge>().get_missed_mode(),
-        retry_now: None,
     }
 }
 
@@ -189,49 +188,88 @@ fn pending_attempt(st: &mut AppState, solved: bool) -> Option<PendingAttempt> {
     )
 }
 
-/// Write one attempt (training_event + review_event + rating, one savepoint) and
-/// refresh the FSRS status line. Call WITHOUT the AppState lock held.
-/// Persist the first outcome. If the write fails (e.g. the DB stayed busy past the
-/// timeout), the puzzle is re-armed so its next outcome is recorded instead of lost.
+/// Write one attempt (training_event + review_event + rating, one savepoint) on a
+/// worker thread, then update the rating, session and FSRS lines and refresh the
+/// dashboard. Call WITHOUT the AppState lock held.
+///
+/// The write and the stats it needs (every stored puzzle is replayed) used to run on
+/// the UI thread before the board repainted, so the final or wrong move showed late.
+/// If the write fails (e.g. the DB stayed busy past the timeout), the puzzle is
+/// re-armed so its next outcome is recorded instead of lost.
 pub(crate) fn commit_attempt(
     state: &Arc<Mutex<AppState>>,
     db_path: &str,
     app: &AppWindow,
     a: &PendingAttempt,
+    refresh: &RefreshFn,
 ) {
-    let result = open_service(db_path).and_then(|mut svc| {
-        let r = svc.record_puzzle_attempt(&a.puzzle_id, a.solved, a.elapsed_secs)?;
-        Ok((r, svc.puzzle_stats().ok()))
+    let state = state.clone();
+    let db_path = db_path.to_string();
+    let weak = app.as_weak();
+    let a = a.clone();
+    let refresh = refresh.clone();
+    std::thread::spawn(move || {
+        let result = open_service(&db_path).and_then(|mut svc| {
+            let r = svc.record_puzzle_attempt(&a.puzzle_id, a.solved, a.elapsed_secs)?;
+            Ok((r, svc.puzzle_stats().ok()))
+        });
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(app) = weak.upgrade() else {
+                return;
+            };
+            apply_attempt_result(&state, &app, &a, result);
+            // After the opponent's reply has played: the dashboard refresh is heavy
+            // and nothing on the puzzle board waits for it.
+            slint::Timer::single_shot(std::time::Duration::from_millis(900), move || refresh());
+        });
     });
+}
+
+fn apply_attempt_result(
+    state: &Arc<Mutex<AppState>>,
+    app: &AppWindow,
+    a: &PendingAttempt,
+    result: Result<
+        (
+            forge_core::service::PuzzleAttemptResult,
+            Option<forge_core::service::PuzzleSchedulingStats>,
+        ),
+        String,
+    >,
+) {
+    let still_on_it = |st: &AppState| {
+        st.puzzle_current
+            .as_ref()
+            .is_some_and(|p| p.id == a.puzzle_id)
+    };
     match result {
         Ok((r, stats)) => {
-            let status = app.get_puzzle_status();
-            app.set_puzzle_status(slint::SharedString::from(format!(
-                "{status} {}",
-                attempt_summary(&r)
-            )));
-            if let Some(stats) = stats {
-                app.set_puzzle_fsrs_status(slint::SharedString::from(fsrs_status_text(&stats)));
-            }
-            app.set_puzzle_rating(r.new_puzzle_rating);
-            app.set_puzzle_rating_delta(r.rating_delta);
             let session = {
                 let mut st = lock_state(state);
                 st.puzzle_session.tried += 1;
                 st.puzzle_session.solved += u32::from(a.solved);
                 st.puzzle_session.rating_change += r.rating_delta;
-                st.puzzle_session
+                (st.puzzle_session, still_on_it(&st))
             };
-            app.set_puzzle_session(session_text(&session).into());
+            // The summary belongs to this puzzle's status line only.
+            if session.1 {
+                let status = app.get_puzzle_status();
+                app.set_puzzle_status(slint::SharedString::from(format!(
+                    "{status} {}",
+                    attempt_summary(&r)
+                )));
+            }
+            if let Some(stats) = stats {
+                app.set_puzzle_fsrs_status(slint::SharedString::from(fsrs_status_text(&stats)));
+            }
+            app.set_puzzle_rating(r.new_puzzle_rating);
+            app.set_puzzle_rating_delta(r.rating_delta);
+            app.set_puzzle_session(session_text(&session.0).into());
         }
         Err(e) => {
             eprintln!("puzzle: failed to record attempt for {}: {e}", a.puzzle_id);
             let mut st = lock_state(state);
-            if st
-                .puzzle_current
-                .as_ref()
-                .is_some_and(|p| p.id == a.puzzle_id)
-            {
+            if still_on_it(&st) {
                 st.puzzle_attempt_recorded = false;
             }
         }
@@ -459,10 +497,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
                 st.puzzle_seen_ids.clone()
             };
             app.set_puzzle_promotion_open(false);
-            let mut filter = current_filter(&app);
-            if !filter.missed_only {
-                filter.retry_now = crate::puzzle_run::take_due_retry();
-            }
+            let filter = current_filter(&app);
             // Scheduling reads its own short-lived connection; no AppState lock held.
             let picked = open_service(&db_path).and_then(|svc| {
                 let sched = svc.next_filtered_puzzle(&filter, &seen)?;
@@ -749,8 +784,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let finished = st.puzzle_index >= st.puzzle_solution.len();
             drop(st);
             if let Some(a) = attempt {
-                commit_attempt(&state, &db_path, &app, &a);
-                refresh_data_cp();
+                commit_attempt(&state, &db_path, &app, &a, &refresh_data_cp);
             }
             if finished {
                 crate::puzzle_run::on_finished(&app, &db_path, true);
@@ -781,8 +815,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             let finished = st.puzzle_index >= st.puzzle_solution.len();
             drop(st);
             if let Some(a) = attempt {
-                commit_attempt(&state, &db_path, &app, &a);
-                refresh_data_cp();
+                commit_attempt(&state, &db_path, &app, &a, &refresh_data_cp);
             }
             if finished {
                 crate::puzzle_run::on_finished(&app, &db_path, true);
@@ -823,8 +856,7 @@ pub fn wire(app: &AppWindow, ctx: &AppCtx) {
             st.puzzle_failed = true;
             drop(st);
             if let Some(a) = attempt {
-                commit_attempt(&state, &db_path, &app, &a);
-                refresh_data_cp();
+                commit_attempt(&state, &db_path, &app, &a, &refresh_data_cp);
             }
             crate::puzzle_run::on_finished(&app, &db_path, false);
         });

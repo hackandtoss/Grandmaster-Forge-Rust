@@ -52,8 +52,6 @@ pub struct PuzzleFilter {
     pub source: Option<String>,
     /// Serve only puzzles on the missed list (not yet solved on the first try).
     pub missed_only: bool,
-    /// Serve this puzzle next if it exists (a second chance at one missed earlier).
-    pub retry_now: Option<String>,
 }
 
 impl Default for PuzzleFilter {
@@ -64,7 +62,6 @@ impl Default for PuzzleFilter {
             max_difficulty: None,
             source: None,
             missed_only: false,
-            retry_now: None,
         }
     }
 }
@@ -334,14 +331,6 @@ impl ForgeService {
             reps: c.card.as_ref().map_or(0, |k| k.reps),
             target_rating: target,
         };
-        // A puzzle missed earlier in this session comes back for a second try.
-        if let Some(c) = filter
-            .retry_now
-            .as_deref()
-            .and_then(|id| cands.iter().find(|c| c.record.id == id))
-        {
-            return Ok(scheduled(c, "retry"));
-        }
         if filter.missed_only {
             let missed = self.db.missed_puzzle_ids()?;
             return missed
@@ -431,7 +420,15 @@ impl ForgeService {
         let rating =
             fsrs::puzzle_rating(solved, elapsed_secs, fsrs::puzzle_hesitation_secs(&self.db));
         let current = self.db.get_puzzle_rating(USER)?;
-        let prior_attempts = self.db.get_review_events_by_type("puzzle")?.len();
+        let prior_attempts: usize = self
+            .db
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM review_events WHERE target_type = 'puzzle'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(|e| e.to_string())? as usize;
         let (new_rating, rating_delta) =
             rated_update(current, puzzle.difficulty, solved, prior_attempts);
         let now_ts = tree::utc_timestamp_str();

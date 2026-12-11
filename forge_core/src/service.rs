@@ -2591,6 +2591,30 @@ mod tests {
     }
 
     #[test]
+    fn a_just_missed_puzzle_is_not_served_again_in_the_same_session() {
+        use crate::puzzle_sched::PuzzleFilter;
+        let mut svc = test_service();
+        for id in ["p1", "p2"] {
+            svc.db
+                .insert_puzzle(&db_manager::PuzzleRecord {
+                    id: id.into(),
+                    fen: "6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1".into(),
+                    solution_uci: "a1a8".into(),
+                    theme: "mateIn1".into(),
+                    difficulty: 1500,
+                })
+                .unwrap();
+        }
+        // Missed: FSRS makes it due again right away.
+        svc.record_puzzle_attempt("p1", false, Some(20)).unwrap();
+        let seen = vec!["p1".to_string()];
+        let pick = svc
+            .next_filtered_puzzle(&PuzzleFilter::default(), &seen)
+            .unwrap();
+        assert_eq!(pick.puzzle.id, "p2");
+    }
+
+    #[test]
     fn missed_puzzles_can_be_retried() {
         use crate::puzzle_sched::PuzzleFilter;
         let mut svc = test_service();
@@ -2631,15 +2655,6 @@ mod tests {
         assert!(svc
             .next_filtered_puzzle(&missed, &["p2".to_string()])
             .is_err());
-        let retry = PuzzleFilter {
-            retry_now: Some("p1".into()),
-            ..Default::default()
-        };
-        let pick = svc.next_filtered_puzzle(&retry, &[]).unwrap();
-        assert_eq!(
-            (pick.puzzle.id.as_str(), pick.reason.as_str()),
-            ("p1", "retry")
-        );
     }
 
     #[test]

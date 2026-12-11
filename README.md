@@ -160,7 +160,7 @@ Near-term direction: add a tactical scrutinizer on top of the existing game-revi
 - A timer and a try counter run on every puzzle; a wrong move stays on the board with a red cross until you press **Try again** (or Show Solution), and a solved puzzle shows a result card with a check on your last move
 - Your move glides in first and the opponent's reply follows half a second later, so you see both
 - Accuracy is counted per move: "2 of 3 moves right (67%)" on the result card; the stats line shows clean solves (no wrong move), move accuracy and average time
-- Every finished puzzle is stored with its time, tries and right/wrong moves (`puzzle_solves`). A puzzle not solved on the first try goes on the missed list (`puzzle_misses`): it comes back after three other puzzles in the same session, and **Retry missed puzzles** serves only those until you solve each one on the first try
+- Every finished puzzle is stored with its time, tries and right/wrong moves (`puzzle_solves`). A puzzle not solved on the first try goes on the missed list (`puzzle_misses`): it does not come back later in the same session (spaced repetition schedules it for another day), and **Retry missed puzzles** serves only those until you solve each one on the first try. Recording an attempt and refreshing the stats run off the UI thread, so the final or wrong move shows at once
 - Dates in the trainer read MM/DD/YY
 
 ### Dashboard: Continue card & Training Log

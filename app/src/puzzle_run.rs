@@ -1,14 +1,13 @@
 //! The puzzle on the board right now: tries, timer, a wrong move held on the board
-//! until you press Try again, the result card, and missed puzzles coming back for a
-//! second try later in the session.
+//! until you press Try again, and the result card. Missed puzzles go on the Missed
+//! list and come back through spaced repetition, not later in the same session.
 //!
 //! Lives on the UI thread (thread-local); `puzzle_ctrl` calls in at each step.
 
 use crate::*;
 use db_manager::{PuzzleSolve, SqliteStore};
 use forge_core::puzzle_session::{
-    abandon_counts_as_miss, finished_tries, needs_second_try, result_texts, stats_text,
-    try_again_status, RetryQueue,
+    abandon_counts_as_miss, finished_tries, result_texts, stats_text, try_again_status,
 };
 use std::cell::RefCell;
 use std::time::Instant;
@@ -25,8 +24,6 @@ struct Run {
     started: Option<Instant>,
     /// The result for this puzzle was already written.
     finished: bool,
-    /// Missed puzzles waiting for a second try.
-    retry: RetryQueue,
     /// Board and last-move squares to put back when the user presses Try again.
     pending_restore: Option<(Vec<slint::SharedString>, (i32, i32))>,
     /// Bumped on each new puzzle so a late reply never lands on the wrong board.
@@ -62,11 +59,6 @@ pub(crate) fn refresh_stats(app: &AppWindow, db: &SqliteStore) {
     }
 }
 
-/// A missed puzzle that is due for its second try, if any.
-pub(crate) fn take_due_retry() -> Option<String> {
-    RUN.with_borrow_mut(|r| r.retry.take_due())
-}
-
 /// A new puzzle is on the board.
 pub(crate) fn on_loaded(app: &AppWindow, puzzle_id: &str) {
     RUN.with_borrow_mut(|r| {
@@ -78,7 +70,6 @@ pub(crate) fn on_loaded(app: &AppWindow, puzzle_id: &str) {
         r.pending_restore = None;
         r.pending_reply = None;
         r.generation += 1;
-        r.retry.on_loaded(puzzle_id);
     });
     let b = bridge(app);
     b.set_tries(1);
@@ -210,7 +201,7 @@ pub(crate) fn retry(app: &AppWindow) {
 }
 
 /// The puzzle ended (solved or solution shown): stop the clock, show the result,
-/// store it, and queue a second try if it was not solved first time.
+/// and store it.
 pub(crate) fn on_finished(app: &AppWindow, db_path: &str, solved: bool) {
     // Settle the board first: a wrong move goes back, a waiting reply is played.
     if RUN.with_borrow(|r| !r.finished && r.pending_restore.is_some()) {
@@ -230,9 +221,6 @@ pub(crate) fn on_finished(app: &AppWindow, db_path: &str, solved: bool) {
         r.generation += 1;
         let secs = r.started.map_or(0, |t| t.elapsed().as_secs());
         let tries = finished_tries(solved, r.wrong);
-        if needs_second_try(solved, r.wrong) {
-            r.retry.push_missed(&r.puzzle_id);
-        }
         Some((r.puzzle_id.clone(), tries, r.correct, r.wrong, secs))
     }) else {
         return;
@@ -303,21 +291,5 @@ mod tests {
             assert!(r.pending_restore.is_none());
             assert!(r.started.is_none());
         });
-    }
-
-    #[test]
-    fn due_retry_comes_through_the_run_state() {
-        RUN.with_borrow_mut(|r| {
-            *r = Run::default();
-            r.retry.on_loaded("p1");
-            r.retry.push_missed("p1");
-        });
-        assert_eq!(take_due_retry(), None);
-        RUN.with_borrow_mut(|r| {
-            for id in ["a", "b", "c"] {
-                r.retry.on_loaded(id);
-            }
-        });
-        assert_eq!(take_due_retry().as_deref(), Some("p1"));
     }
 }

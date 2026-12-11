@@ -89,11 +89,6 @@ pub fn finished_tries(solved: bool, wrong: u32) -> u32 {
     (wrong + u32::from(solved)).max(1)
 }
 
-/// A puzzle that was not solved cleanly comes back for a second try.
-pub fn needs_second_try(solved: bool, wrong: u32) -> bool {
-    !(solved && wrong == 0)
-}
-
 /// Leaving a puzzle mid-way counts as unsolved only after a wrong move.
 pub fn abandon_counts_as_miss(finished: bool, wrong: u32, has_puzzle: bool) -> bool {
     !finished && wrong > 0 && has_puzzle
@@ -102,58 +97,6 @@ pub fn abandon_counts_as_miss(finished: bool, wrong: u32, has_puzzle: bool) -> b
 /// Status line after Try again: "Your move again (try 2). Take your time."
 pub fn try_again_status(wrong: u32) -> String {
     format!("Your move again (try {}). Take your time.", wrong + 1)
-}
-
-// ---------------------------------------------------------- second-try queue
-
-/// A puzzle missed this session comes back after this many other puzzles.
-pub const RETRY_AFTER: u32 = 3;
-
-/// Missed puzzles waiting for a second try, oldest first.
-#[derive(Debug, Default, Clone)]
-pub struct RetryQueue {
-    /// Puzzles loaded this session.
-    loaded: u32,
-    /// (puzzle id, `loaded` when it was missed).
-    waiting: Vec<(String, u32)>,
-}
-
-impl RetryQueue {
-    /// A puzzle was put on the board: it counts as loaded, and a puzzle being played
-    /// is no longer waiting.
-    pub fn on_loaded(&mut self, puzzle_id: &str) {
-        self.loaded += 1;
-        self.waiting.retain(|(id, _)| id != puzzle_id);
-    }
-
-    /// The puzzle just played was missed: queue it for later.
-    pub fn push_missed(&mut self, puzzle_id: &str) {
-        self.waiting.push((puzzle_id.to_string(), self.loaded));
-    }
-
-    /// The first missed puzzle that has waited long enough, removed from the queue.
-    pub fn take_due(&mut self) -> Option<String> {
-        let loaded = self.loaded;
-        let pos = self
-            .waiting
-            .iter()
-            .position(|(_, at)| loaded.saturating_sub(*at) >= RETRY_AFTER)?;
-        Some(self.waiting.remove(pos).0)
-    }
-
-    /// Puzzles loaded so far this session.
-    pub fn loaded(&self) -> u32 {
-        self.loaded
-    }
-
-    /// Puzzles waiting for a second try.
-    pub fn len(&self) -> usize {
-        self.waiting.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.waiting.is_empty()
-    }
 }
 
 // ------------------------------------------------------- puzzle result texts
@@ -485,9 +428,6 @@ mod tests {
         assert_eq!(finished_tries(true, 2), 3);
         assert_eq!(finished_tries(false, 0), 1);
         assert_eq!(finished_tries(false, 2), 2);
-        assert!(!needs_second_try(true, 0));
-        assert!(needs_second_try(true, 1));
-        assert!(needs_second_try(false, 0));
         assert!(abandon_counts_as_miss(false, 1, true));
         assert!(!abandon_counts_as_miss(true, 1, true));
         assert!(!abandon_counts_as_miss(false, 0, true));
@@ -496,42 +436,6 @@ mod tests {
             try_again_status(1),
             "Your move again (try 2). Take your time."
         );
-    }
-
-    #[test]
-    fn missed_puzzle_returns_after_three_others() {
-        let mut q = RetryQueue::default();
-        q.on_loaded("p1");
-        q.push_missed("p1");
-        assert_eq!(q.take_due(), None);
-        for id in ["a", "b"] {
-            q.on_loaded(id);
-        }
-        assert_eq!(q.take_due(), None, "only two others so far");
-        q.on_loaded("c");
-        assert_eq!(q.take_due().as_deref(), Some("p1"));
-        assert_eq!(q.take_due(), None);
-        assert!(q.is_empty());
-        assert_eq!(q.loaded(), 4);
-    }
-
-    #[test]
-    fn retry_queue_serves_oldest_due_first_and_drops_replayed() {
-        let mut q = RetryQueue::default();
-        q.on_loaded("p1");
-        q.push_missed("p1");
-        q.on_loaded("p2");
-        q.push_missed("p2");
-        assert_eq!(q.len(), 2);
-        q.on_loaded("x");
-        q.on_loaded("y");
-        q.on_loaded("z");
-        // p1 waited 5 loads, p2 waited 4: both due, oldest first.
-        assert_eq!(q.take_due().as_deref(), Some("p1"));
-        // Loading p2 by other means removes it from the queue.
-        q.on_loaded("p2");
-        assert_eq!(q.take_due(), None);
-        assert!(q.is_empty());
     }
 
     #[test]
